@@ -98,6 +98,25 @@ export function readNumber(text: string, kind: NumberKind): number | null {
 /** Money typed into a field: "1.150" is a thousand one hundred and fifty. */
 export const readAmount = (text: string): number | null => readNumber(text, 'amount')
 
+/** Whether an amount as typed is below zero, a minus with nothing after it included. */
+export function belowZero(text: string): boolean {
+  const amount = readAmount(text)
+  return amount === null ? /^\s*[-−]/.test(text) : amount < 0
+}
+
+/**
+ * An amount as typed, on the other side of zero, for the button that turns it (components/BelowZero.tsx).
+ * Its digits stay as they were typed. With none yet the minus alone goes on or off.
+ */
+export function turnedAmount(text: string): string {
+  const typed = text.trim()
+  if (/^[-−]/.test(typed)) return typed.replace(/^[-−]\s*/, '')
+  const amount = readAmount(typed)
+  // A minus after the currency ("€-20"), and zero, which has no other side.
+  if (amount !== null && amount <= 0) return writeAmount(Math.abs(amount))
+  return `-${typed.replace(/^\+\s*/, '')}`
+}
+
 /** A rate, a share count, a price per unit: "1,150" is one and fifteen hundredths. */
 export const readQuantity = (text: string): number | null => readNumber(text, 'quantity')
 

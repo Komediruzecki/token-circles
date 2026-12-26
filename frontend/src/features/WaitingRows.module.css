@@ -215,6 +215,25 @@
   gap: 4px;
 }
 
+/* The button that turns the balance, and beside it what a card's balance above zero means. */
+.below {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.below > button {
+  flex: none;
+  margin-top: 4px;
+}
+
+.ahead {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
 .error {
   margin: 0;
   font-size: 13px;

@@ -7,10 +7,12 @@
 import { describe, expect, it } from 'vitest'
 import { withLanguage } from '../../../../shared/i18n/testing'
 import {
+  belowZero,
   readAmount,
   readQuantity,
   readTyped,
   sentAmount,
+  turnedAmount,
   typedAmount,
   typedQuantity,
   writeAmount,
@@ -317,5 +319,26 @@ describe('an amount field opened on a stored amount', () => {
   it('reads a field opened on nothing as typed', () => {
     expect(sentAmount('1.150', null)).toBe(1150)
     expect(sentAmount('', undefined)).toBeNull()
+  })
+})
+
+describe('a typed amount turned below zero, and back', () => {
+  it.each([
+    ['535.90', '-535.90', false],
+    ['-535.90', '535.90', true],
+    ['1.150,50', '-1.150,50', false],
+    ['+20', '-20', false],
+    ['−20', '20', true],
+    ['€-20', '20', true],
+    // Nothing yet, or what is no number: the minus alone goes on or off.
+    ['', '-', false],
+    ['-', '', true],
+    [' − ', '', true],
+    ['abc', '-abc', false],
+    // Nothing is owed: zero has no other side.
+    ['0', '0', false],
+  ])('%s becomes %s', (text, turned, below) => {
+    expect(belowZero(text)).toBe(below)
+    expect(turnedAmount(text)).toBe(turned)
   })
 })

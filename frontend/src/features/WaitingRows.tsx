@@ -19,6 +19,7 @@
  */
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { ANCHOR_MESSAGES, checkDayLabel } from '../../../shared/balanceAnchors'
+import { shortSymbol } from '../../../shared/i18n/format'
 import { toCents } from '../../../shared/money'
 import {
   checkShortLabel,
@@ -27,6 +28,7 @@ import {
   waitingFigures,
   waitingQuestion,
 } from '../../../shared/waitingQuestion'
+import BelowZero, { cardAhead } from '../components/BelowZero'
 import FloatingInput from '../components/form/FloatingInput'
 import { Writable } from '../components/WriteGate'
 import { apiPost, formatCurrency, toast } from '../core/api'
@@ -42,6 +44,7 @@ import {
 } from '../core/checkedPeriod'
 import { WAITING_OUTCOMES } from '../core/checkedPeriod.messages'
 import { slots, withSlots } from '../core/richText'
+import { getLocalCurrency } from '../core/shownCurrency'
 import { readAmount } from '../core/typedNumber'
 import { localToday } from '../utils/period'
 import { WAITING_ROWS } from './waitingRows.messages'
@@ -117,6 +120,8 @@ export function WaitingRows(props: {
   const ownButtons = (item: CheckedPeriodItemView) => !twinOpen(item) && !counted().has(item.id)
 
   const typedAmount = () => readAmount(typed())
+  /** What a card's balance above zero means. */
+  const ahead = () => cardAhead(props.account?.type, typed())
   /** The figure the answer stands for: a picked one, or the one another amount is nearer. */
   const answer = (): 'keep' | 'move' | null => {
     const choice = picked()
@@ -137,6 +142,7 @@ export function WaitingRows(props: {
   }
   const order = (): Picked[] => [...options().map((o) => o.key), 'other']
   const radios: Partial<Record<Picked, HTMLButtonElement>> = {}
+  let otherAmount: HTMLInputElement | undefined
   const onKey = (event: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
     if (step === undefined) return
@@ -460,10 +466,31 @@ export function WaitingRows(props: {
                     props.account?.type === 'cash' ? WAITING_ROWS.cashNow : WAITING_ROWS.bankNow
                   }
                   inputmode="decimal"
+                  sign={shortSymbol(getLocalCurrency())}
+                  describedby={ahead() && `${id}-ahead`}
                   value={typed()}
                   onInput={setTyped}
                   testId="waiting-other-amount"
+                  ref={(el) => {
+                    otherAmount = el
+                  }}
                 />
+                <div class={styles.below}>
+                  <BelowZero
+                    type={props.account?.type}
+                    value={typed()}
+                    onInput={setTyped}
+                    field={() => otherAmount}
+                    testId="waiting-other-below"
+                  />
+                  <Show when={ahead()}>
+                    {(said) => (
+                      <span id={`${id}-ahead`} class={styles.ahead}>
+                        {said()}
+                      </span>
+                    )}
+                  </Show>
+                </div>
                 <Show when={typed().trim() !== '' && typedAmount() === null}>
                   <p class={styles.error} role="alert">
                     {ANCHOR_MESSAGES.balance}

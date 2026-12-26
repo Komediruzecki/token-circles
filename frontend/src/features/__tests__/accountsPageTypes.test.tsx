@@ -14,6 +14,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import type { AnchorReport } from '../../../../shared/balanceAnchors'
 
 const row = (id: number, name: string, type: string) => ({
   id,
@@ -35,6 +36,16 @@ const serverAccounts = [
   row(6, 'Visa', 'credit'),
 ]
 
+/** What the Worker answers for an account no balance was ever typed for. */
+const noChecks: AnchorReport = {
+  account_id: 6,
+  balance: 400,
+  drift_tolerance: 0,
+  drift_check: 1,
+  works_back_from: null,
+  anchors: [],
+}
+
 // The Accounts page reads the profile list through the read it shares with App
 // (core/profileList.ts).
 vi.mock('../../core/profileList', () => ({
@@ -47,6 +58,9 @@ vi.mock('../../core/api', async (importOriginal) => ({
   apiGet: vi.fn(async (path: string) => {
     if (path === '/api/accounts') return serverAccounts.map((a) => ({ ...a }))
     if (path === '/api/profiles') return [{ id: 1, name: 'Me' }]
+    if (path.endsWith('/anchors')) return noChecks
+    if (path.startsWith('/api/transfer-reviews/checked-period'))
+      return { total: 0, checks: [], items: [], accounts: [] }
     return []
   }),
 }))
@@ -153,6 +167,37 @@ describe('the Accounts page shows a stored type as the app reads it', () => {
     expect(shown.Visa.word).toBe('Credit card')
     expect(shown.Visa.icon).not.toBe(shown.Everyday.icon)
     expect(shown.Visa.icon).not.toBe(shown['Sock drawer'].icon)
+  })
+
+  it("opens an account's balance check in the words of its type", async () => {
+    const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
+    dispose = render(() => <AccountsRedesign />, host)
+    const press = (testId: string) =>
+      vi.waitFor(() => {
+        const button = document.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)
+        expect(button).not.toBeNull()
+        button!.click()
+      })
+    const below = async (name: string) => {
+      await vi.waitFor(() => {
+        const row = Array.from(
+          host.querySelectorAll<HTMLButtonElement>('[data-test-id="account-name"]')
+        ).find((b) => b.textContent === name)
+        expect(row).toBeDefined()
+        row!.click()
+      })
+      await press('drawer-balance-check-btn')
+      await press('balance-check-enter-today')
+      const word = await vi.waitFor(() => {
+        const button = document.querySelector('[data-test-id="balance-check-today-input-below"]')
+        expect(button).not.toBeNull()
+        return button!.textContent
+      })
+      await press('balance-check-close')
+      return word
+    }
+    expect(await below('Visa')).toBe('Owed')
+    expect(await below('Everyday')).toBe('Overdrawn')
   })
 
   it("names the type in the account circles' legend the same way", async () => {

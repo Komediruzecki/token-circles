@@ -20,6 +20,7 @@ const MOVED = [
   'components/AccountSelect.tsx',
   'components/AutoCategorizeModal.tsx',
   'components/BadgeRail.tsx',
+  'components/BelowZero.tsx',
   'components/BillingPlans.tsx',
   'components/CaptchaCheck.tsx',
   'components/captchaGate.ts',

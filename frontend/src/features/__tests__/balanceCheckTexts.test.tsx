@@ -130,11 +130,14 @@ const scene = (
     says = {},
     rows = NONE_WAIT,
     opening = false,
+    type: kind,
     act = async () => {},
   }: {
     says?: Record<string, Answer>
     rows?: Answer
     opening?: boolean
+    /** The account's type. */
+    type?: string
     act?: () => Promise<unknown>
   } = {}
 ): Scene => [
@@ -146,7 +149,7 @@ const scene = (
     const { BalanceCheckDialog } = await import('../BalanceCheck')
     await draw(() => (
       <BalanceCheckDialog
-        account={{ id: 10, name: 'Checking' }}
+        account={{ id: 10, name: 'Checking', type: kind }}
         opening={opening}
         onClose={() => {}}
       />
@@ -231,6 +234,7 @@ const CHECKS: readonly Scene[] = [
   scene('accepted', report([OFF]), { act: accept }),
   scene('not accepted', report([OFF]), { says: { [ACCEPT]: 'breaks' }, act: accept }),
   scene('today', report([OFF]), { act: today }),
+  scene('today, a card that is ahead', report([OFF]), { type: 'credit', act: then(today, fifty) }),
   scene('today, no number', report([OFF]), { act: then(today, sendToday) }),
   scene('today, sent', report([OFF]), {
     says: { [TODAY]: 'waits' },
@@ -529,9 +533,18 @@ describe("today's balance and the opening one, word for word", () => {
     await play(SCENES, scene)
     expect(form('balance-check-today-form')).toEqual([
       ...notice,
-      ...["Your bank's balance now", '1250.00'],
+      ...["Your bank's balance now", '€', '1250.00', 'Overdrawn'],
       ...error,
       ...['Cancel', save],
+    ])
+  })
+
+  it('today, a card that is ahead', async () => {
+    await play(SCENES, 'today, a card that is ahead')
+    expect(form('balance-check-today-form')).toEqual([
+      ...["Your bank's balance now", '€', '1250.00', 'Owed'],
+      'That is money the bank owes you. If you owe it, press "Owed".',
+      ...['Cancel', 'Save'],
     ])
   })
 
@@ -577,7 +590,8 @@ describe("today's balance and the opening one, word for word", () => {
       const said = (text?: string) => (text === undefined ? [] : [text])
       expect(form('balance-check-opening-form')).toEqual([
         ...said(notice),
-        ...['Opened on', ...said(day), 'Balance', '1250.00', ...said(balance), 'Balance on'],
+        ...['Opened on', ...said(day), 'Balance', '€', '1250.00', 'Overdrawn', ...said(balance)],
+        'Balance on',
         'Leave it empty if the balance is from the opening day. A later day works too, up to 30 Nov 2026.',
         ...said(on),
         ...['Cancel', save],

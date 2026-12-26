@@ -21,7 +21,7 @@ import { entityVersion } from '../core/dataVersions'
 import { sentAmount, writeAmount } from '../core/typedNumber'
 import { WORDS } from '../core/words.messages'
 import { localToday } from '../utils/period'
-import { AccountSheet, FormFoot, openInPlace } from './AccountSheet'
+import { AccountSheet, FormFoot, MoneyInput, openInPlace } from './AccountSheet'
 import styles from './BalanceCheck.module.css'
 import { PROPERTY_VALUE } from './propertyValue.messages'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
@@ -218,16 +218,12 @@ export function PropertyValueDialog(props: {
                   labelClass={styles.label}
                 >
                   {(control) => (
-                    <input
-                      {...control}
-                      class={styles.input}
-                      type="text"
-                      inputmode="decimal"
-                      autocomplete="off"
+                    <MoneyInput
+                      control={control}
                       placeholder={formatFixed(230000, 0)}
                       value={form.values.balance}
-                      onInput={(e) => form.set('balance', e.currentTarget.value)}
-                      data-test-id="property-value-worth"
+                      onInput={(worth) => form.set('balance', worth)}
+                      testId="property-value-worth"
                     />
                   )}
                 </Field>

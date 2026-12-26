@@ -1401,29 +1401,32 @@ export default function AccountsRedesign() {
 
       {/* Balance Check Dialog */}
       <Show when={checking()} keyed>
-        {(account) => (
-          <Show
-            when={isPropertyAccount(accounts().find((a) => a.id === account.id)?.type)}
-            fallback={
-              <BalanceCheckDialog
+        {(account) => {
+          const type = () => accounts().find((a) => a.id === account.id)?.type
+          return (
+            <Show
+              when={isPropertyAccount(type())}
+              fallback={
+                <BalanceCheckDialog
+                  account={{ id: account.id, name: account.name, type: type() }}
+                  opening={account.opening}
+                  onClose={() => {
+                    setChecking(null)
+                  }}
+                />
+              }
+            >
+              {/* A home's or a car's worth: its own words, and never a drift to look at. */}
+              <PropertyValueDialog
                 account={{ id: account.id, name: account.name }}
-                opening={account.opening}
                 onClose={() => {
                   setChecking(null)
+                  void loadAccounts()
                 }}
               />
-            }
-          >
-            {/* A home's or a car's worth: its own words, and never a drift to look at. */}
-            <PropertyValueDialog
-              account={{ id: account.id, name: account.name }}
-              onClose={() => {
-                setChecking(null)
-                void loadAccounts()
-              }}
-            />
-          </Show>
-        )}
+            </Show>
+          )
+        }}
       </Show>
 
       {/* Add / Edit Account Modal */}

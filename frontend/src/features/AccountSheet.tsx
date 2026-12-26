@@ -7,13 +7,15 @@
  * form's own: Cancel and Save (`FormFoot`).
  */
 import { createUniqueId } from 'solid-js'
+import { shortSymbol } from '../../../shared/i18n/format'
 import { SubmitButton } from '../components/form'
+import { getLocalCurrency } from '../core/shownCurrency'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './BalanceCheck.module.css'
 import type { JSX } from 'solid-js'
-import type { Form, FormValues } from '../components/form'
+import type { FieldControl, Form, FormValues } from '../components/form'
 
 export function AccountSheet(props: {
   title: string
@@ -85,6 +87,45 @@ export function AccountSheet(props: {
         {props.foot}
       </div>
     </div>
+  )
+}
+
+/**
+ * A field for an amount. The sign of the currency it counts in stands in it, which is the profile's main one
+ * whatever the account's bank keeps it in.
+ */
+export function MoneyInput(props: {
+  control: FieldControl
+  value: string
+  onInput: (value: string) => void
+  placeholder: string
+  testId: string
+  ref?: (el: HTMLInputElement) => void
+}) {
+  const sign = () => shortSymbol(getLocalCurrency())
+  const signId = createUniqueId()
+  return (
+    <span class={styles.money} style={{ '--sign': sign().length }}>
+      <span id={signId} class={styles.sign} data-sign="" aria-hidden="true">
+        {sign()}
+      </span>
+      <input
+        {...props.control}
+        // Hidden where it stands, and said with the field.
+        aria-describedby={[signId, props.control['aria-describedby']].filter(Boolean).join(' ')}
+        ref={(el) => props.ref?.(el)}
+        class={styles.input}
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        placeholder={props.placeholder}
+        value={props.value}
+        onInput={(e) => {
+          props.onInput(e.currentTarget.value)
+        }}
+        data-test-id={props.testId}
+      />
+    </span>
   )
 }
 
