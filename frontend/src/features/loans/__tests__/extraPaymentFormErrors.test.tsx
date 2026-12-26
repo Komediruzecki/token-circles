@@ -77,7 +77,12 @@ beforeEach(async () => {
       { id: 2, month: 4, amount: 300, note: '' },
     ],
   })
-  await loan(OLD, { name: 'Old', term_months: 12, start_date: '', prepayments: [] })
+  await loan(OLD, {
+    name: 'Old',
+    term_months: 12,
+    start_date: '',
+    prepayments: [{ id: 1, month: 15, amount: 50, note: '' }],
+  })
   for (const toast of toasts()) removeToast(toast.id)
 
   setProfiles([{ id: 1, name: 'Me' }] as never)
@@ -272,6 +277,16 @@ describe('adding an extra payment', () => {
     expect(offered).toEqual(['Today', '15 Jan', '15 Feb', '15 Mar'])
   })
 
+  it('offers none past its last payment', async () => {
+    vi.setSystemTime(new Date('2027-11-20T12:00:00Z'))
+    await openAdd(VAN)
+    field('Paid on').click()
+    const offered = [...byTestId('loans-extra-paid-on-calendar')!.querySelectorAll('button')]
+      .filter((button) => button.dataset.value === undefined && !button.hasAttribute('aria-label'))
+      .map((button) => button.textContent)
+    expect(offered).toEqual(['Today', '15 Dec'])
+  })
+
   it('marks the day when the runtime refuses its payment: another tab shortened the loan', async () => {
     await openAdd(CAR)
     typeInto('Paid on', '2029-12-15')
@@ -384,7 +399,10 @@ it('asks for the payment by its number on a loan without dates', async () => {
   type(field('Amount'), '100')
   submit()
   await vi.waitFor(async () => {
-    expect(await extras(OLD)).toEqual([{ month: 3, amount: 100, note: '' }])
+    expect(await extras(OLD)).toEqual([
+      { month: 15, amount: 50, note: '' },
+      { month: 3, amount: 100, note: '' },
+    ])
   })
 })
 
@@ -409,6 +427,7 @@ describe('changing an extra payment', () => {
   it('changes the amount of one with a payment a shortened term has passed, and keeps it there', async () => {
     await openChange(VAN, 'Change the extra payment with payment 36')
     expect(valueOf(field('Paid on'))).toBe('2028-12-15')
+    expect(hint()).toBe('Goes with payment 36, due 15 Dec 2028.')
     type(field('Amount'), '750')
 
     submit()
@@ -417,6 +436,19 @@ describe('changing an extra payment', () => {
       expect(await extras(VAN)).toEqual([{ month: 36, amount: 750, note: 'Old' }])
     })
     expect(failureToasts()).toEqual([])
+  })
+
+  it('has the payment of one without dates among its choices, past the last one too', async () => {
+    await openChange(OLD, 'Change the extra payment with payment 15')
+    expect(valueOf(field('When'))).toBe('15')
+    expect(choicesOf(field('When')).at(-1)).toEqual({ value: '15', label: 'Payment 15' })
+  })
+
+  it('waits to be pressed on a phone: nothing in it has the focus', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    await openChange(CAR, 'Change the extra payment with payment 6')
+    await settle()
+    expect(document.activeElement).toBe(form())
   })
 
   it('marks a refused change under the field, sends nothing, and stays open', async () => {
