@@ -88,6 +88,7 @@ import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
+import { pressBeside } from '../../utils/pressBeside'
 import { handFocusOn } from '../../utils/returnFocus'
 import { bulkCharges } from '../loans/loanPaymentCharges'
 import { createFlowMarks } from '../redesignShell/flowMarks'
@@ -4212,9 +4213,9 @@ export default function TransactionsRedesign() {
           <div
             class={shell.modalOverlay}
             data-test-id="receipt-modal"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) closeReceiptViewer()
-            }}
+            {...pressBeside(() => {
+              closeReceiptViewer()
+            })}
           >
             <div
               ref={(el) => {

@@ -11,6 +11,7 @@ import rawChangelog from '../../../CHANGELOG.md?raw'
 import { formatDate } from '../../../shared/dateFormat'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import { CHANGES } from './changelog.messages'
 import styles from './ChangelogModal.module.css'
 import type { JSX } from 'solid-js'
@@ -111,7 +112,12 @@ function renderInline(text: string): JSX.Element {
 export default function ChangelogModal(props: { onClose: () => void }) {
   useSheetViewport(() => true)
   return (
-    <div class={styles.overlay} onClick={props.onClose}>
+    <div
+      class={styles.overlay}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
+    >
       <div
         ref={(el) => {
           dialogFocus(el, {

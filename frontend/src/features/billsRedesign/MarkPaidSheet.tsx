@@ -20,6 +20,7 @@ import { apiGet, errorStatus, formatCurrency, getLocalCurrency } from '../../cor
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { chargesForBill, likelyCharge } from '../billCharges'
 import { payeeName, payeeText } from '../recurringPayments'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -164,9 +165,9 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
   return (
     <div
       class={shell.modalOverlay}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

@@ -28,6 +28,7 @@ import { matchBrand } from '../features/subscriptionBrands'
 import { CATALOG_ITEMS, SUBSCRIPTION_CATALOG } from '../features/subscriptionCatalog'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
+import { pressBeside } from '../utils/pressBeside'
 import { createForm, FormNotice, SubmitButton } from './form'
 import { refusedMessages } from './refusedSubscriptions'
 import { CATALOG } from './SubscriptionCatalogModal.messages'
@@ -374,9 +375,9 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
       // Faded out while shut but still on the page: inert then, out of the tab order and the
       // accessibility tree, as the Guided Orbit is.
       inert={!props.isOpen()}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       {/* Modal only while open: it stays in the page when closed. */}
       <div

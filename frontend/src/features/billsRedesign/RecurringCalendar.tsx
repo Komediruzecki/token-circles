@@ -28,6 +28,7 @@ import { usePeriod } from '../../core/periodStore'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, toYYYYMM } from '../../utils/period'
+import { pressBeside } from '../../utils/pressBeside'
 import { cellsAfterMonth, weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
@@ -474,9 +475,9 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
         <div
           class={styles.overlay}
           data-test-id="calendar-day-drawer"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedDay(null)
-          }}
+          {...pressBeside(() => {
+            setSelectedDay(null)
+          })}
         >
           <div
             ref={(el) => {

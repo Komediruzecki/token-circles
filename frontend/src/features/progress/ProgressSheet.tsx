@@ -12,6 +12,7 @@ import { Portal } from 'solid-js/web'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import Icon from './icons'
 import styles from './Sheet.module.css'
 import type { JSX } from 'solid-js'
@@ -40,9 +41,9 @@ export default function ProgressSheet(props: {
       <div
         class={styles.overlay}
         data-opening={opening() ? '' : undefined}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          props.onClose()
+        })}
       >
         <div
           ref={(el) => {

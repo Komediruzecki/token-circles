@@ -9,6 +9,7 @@ import {
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import styles from './ConfirmDialog.module.css'
 import { OrbitSpinner } from './OrbitSpinner'
 
@@ -61,9 +62,9 @@ export default function ConfirmDialog() {
         return (
           <div
             class={styles.overlay}
-            onClick={() => {
+            {...pressBeside(() => {
               resolveConfirm(req().id, false)
-            }}
+            })}
           >
             <div
               ref={(el) => {

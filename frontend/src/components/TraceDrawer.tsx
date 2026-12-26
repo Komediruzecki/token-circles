@@ -36,6 +36,7 @@ import { SHARED_PROFILE } from '../core/sharedProfile.messages'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import { FigureBar } from './Figure'
 import { TRACE } from './TraceDrawer.messages'
 import styles from './TraceDrawer.module.css'
@@ -506,9 +507,9 @@ export default function TraceDrawer(props: TraceDrawerProps) {
         <div
           class={styles.overlay}
           data-test-id="trace-drawer-overlay"
-          onClick={() => {
+          {...pressBeside(() => {
             props.onClose()
-          }}
+          })}
         >
           <div
             ref={(el) => {

@@ -10,6 +10,7 @@ import OverflowMenu from '../../components/OverflowMenu'
 import { tagColour } from '../../core/categoryColour'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -336,9 +337,9 @@ export default function BulkBar(props: BulkBarProps) {
       <Show when={showCategoryModal()}>
         <div
           class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCategoryModal(false)
-          }}
+          {...pressBeside(() => {
+            setShowCategoryModal(false)
+          })}
         >
           <div
             ref={(el) => {
@@ -448,9 +449,9 @@ export default function BulkBar(props: BulkBarProps) {
       <Show when={showTypeModal()}>
         <div
           class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowTypeModal(false)
-          }}
+          {...pressBeside(() => {
+            setShowTypeModal(false)
+          })}
         >
           <div
             ref={(el) => {
@@ -533,9 +534,9 @@ export default function BulkBar(props: BulkBarProps) {
       <Show when={showTagModal()}>
         <div
           class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowTagModal(false)
-          }}
+          {...pressBeside(() => {
+            setShowTagModal(false)
+          })}
         >
           <div
             ref={(el) => {
@@ -706,9 +707,9 @@ export default function BulkBar(props: BulkBarProps) {
       <Show when={showLoanModal()}>
         <div
           class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowLoanModal(false)
-          }}
+          {...pressBeside(() => {
+            setShowLoanModal(false)
+          })}
         >
           <div
             ref={(el) => {

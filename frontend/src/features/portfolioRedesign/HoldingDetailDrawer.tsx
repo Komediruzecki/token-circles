@@ -16,6 +16,7 @@ import { showConfirm } from '../../core/confirmStore'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { HOLDING } from './holding.messages'
 import { formatShares, formatSignedPct, signedExactMoney } from './portfolioModel'
@@ -79,9 +80,9 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
     <div
       class={styles.overlay}
       data-test-id="holding-detail-drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

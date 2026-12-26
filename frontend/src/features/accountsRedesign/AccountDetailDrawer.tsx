@@ -34,6 +34,7 @@ import { activeIsReadOnly } from '../../core/profileAccess'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { WaitingRows } from '../WaitingRows'
@@ -226,9 +227,9 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
     <div
       class={styles.overlay}
       data-test-id="account-detail-drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

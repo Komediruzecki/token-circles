@@ -58,7 +58,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A form on the line stays open when you select its text and let go of the mouse beside it.** It closed, and what you had typed was gone.
+- **A window stays open when you select its text and let go of the mouse beside it.** It closed, and what you had typed in it was gone.
+- **After the browser's Back with a form open, the page you come to scrolls.** It stood still until you went back to the form and closed it. The form still waits on its page with what you typed.
 - **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
 - **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
 - **An entry in another currency counts at the rate you give.** $100 at 0.92 counted as €100 until you worked out the €92 and typed it. The form does that now and says so, and an entry put back into your own currency counts as its amount. A sum you type yourself always stands, and a copy keeps the rate and the sum saved with the first.

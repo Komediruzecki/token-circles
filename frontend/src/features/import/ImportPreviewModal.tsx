@@ -13,6 +13,7 @@ import { Show } from 'solid-js'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { ImportMappingStep } from './ImportMappingStep'
 import { IMPORT_PREVIEW } from './importPreview.messages'
@@ -34,9 +35,9 @@ export function ImportPreviewModal(props: {
     <Show when={props.isOpen()}>
       <div
         class={styles.overlay}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          props.onClose()
+        })}
       >
         <div
           ref={(el) => {

@@ -23,6 +23,7 @@ import { rowIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dayText } from '../../utils/dayText'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { brandInk } from '../brandInk'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './Remembered.module.css'
@@ -727,9 +728,9 @@ function AddWord(props: {
       ref={(el) => {
         dialogFocus(el, { onEscape: props.onClose })
       }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div class={shell.modal}>
         <div class={shell.modalHeader}>

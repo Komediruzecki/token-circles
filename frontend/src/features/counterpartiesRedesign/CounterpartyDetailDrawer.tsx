@@ -13,6 +13,7 @@ import { buildTransactionFilterHash } from '../../../../shared/transactionFilter
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './CounterpartiesRedesign.module.css'
@@ -75,9 +76,9 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
     <div
       class={styles.overlay}
       data-test-id="counterparty-detail-drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

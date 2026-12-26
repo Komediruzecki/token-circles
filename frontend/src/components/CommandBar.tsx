@@ -25,6 +25,7 @@ import { quickEntrySave } from '../core/quickEntryLists'
 import { useSheetViewport } from '../core/visualViewport'
 import { isTouchPrimary, keepTabIn } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
+import { pressBeside } from '../utils/pressBeside'
 import { returnFocus } from '../utils/returnFocus'
 import CategoryDot from './CategoryDot'
 import styles from './CommandBar.module.css'
@@ -305,9 +306,9 @@ export function CommandBar(props: CommandBarProps) {
       // Mounted while shut so it can fade, and inert then: out of the accessibility tree and the
       // tab order, so no screen reader finds a modal dialog nobody can see.
       inert={!props.isOpen()}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       {/* Modal only while open: the bar stays in the page when closed, and an open dialog sends
           a phone's toasts to the top (Toast.module.css). */}

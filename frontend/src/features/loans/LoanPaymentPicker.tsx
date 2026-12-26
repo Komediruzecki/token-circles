@@ -22,6 +22,7 @@ import { hasToastOnChannel } from '../../core/toastStore'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import LoanForm from './LoanForm'
 import { readHistory, takeBackRun } from './loanHistoryApi'
 import { LoanIcon } from './LoanIcon'
@@ -236,9 +237,9 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
           aria-modal="true"
           aria-labelledby="loan-payment-title"
           data-test-id="loan-payment-picker"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) props.onClose()
-          }}
+          {...pressBeside(() => {
+            props.onClose()
+          })}
         >
           <div class={styles.modal}>
             <div class={styles.modalHeader}>

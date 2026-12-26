@@ -12,6 +12,7 @@ import { setOrbitOpen, usePeriod } from '../core/periodStore'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { isoDate, monthPeriod, periodPills, yearPeriod, yearPill } from '../utils/period'
+import { pressBeside } from '../utils/pressBeside'
 import { weekdayColumn, weekdayNames } from '../utils/weekStart'
 import styles from './PeriodOrbit.module.css'
 import type { Period } from '../utils/period'
@@ -193,9 +194,9 @@ export default function PeriodOrbit(props: Props) {
     <Portal>
       <div
         class={styles.overlay}
-        onClick={() => {
+        {...pressBeside(() => {
           props.onClose()
-        }}
+        })}
       >
         <div
           ref={(el) => {
