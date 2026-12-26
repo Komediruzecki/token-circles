@@ -75,9 +75,10 @@ describe('the price list', () => {
       { publishedAt: '2027-03-01T06:00:00.000Z', lines: ['second'] },
     ];
     const linked = (at: string) => priceListLinks(new Date(at), ADDRESS, lists);
-    const [today, earlier] = linked('2027-03-31T06:00:00.000Z');
+    const [today, earlier] = linked('2027-03-31T21:59:59.999Z');
     expect(today.path).toBe('/api/price-list.csv');
-    expect(linked('2027-03-31T06:00:00.001Z')).toEqual([today]);
+    // Midnight in Zagreb, on summer time by then.
+    expect(linked('2027-03-31T22:00:00.000Z')).toEqual([today]);
 
     const name = decodeURIComponent(earlier.path.replace('/api/price-lists/', ''));
     expect(name).toBe(`webshop_${ADDRESS}_P-01_1_01.01.2027_07:00.csv`);
