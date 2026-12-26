@@ -4,7 +4,8 @@
  * from coming back — each one fails if the corresponding rule is removed.
  */
 import { createComputed, createRoot } from 'solid-js'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setProfiles } from '../appStore'
 import {
   __resetDataVersionsForTest,
   asOneWrite,
@@ -13,6 +14,7 @@ import {
   invalidateAllEntities,
   invalidateEntity,
   invalidateForRequest,
+  setWriteListener,
   sharedRead,
   tagsForPath,
 } from '../dataVersions'
@@ -240,6 +242,52 @@ describe('a settings write that saves the base currency', () => {
   it('a restore, sent without apiFetch, is delivered as a write is', () => {
     deliverWrite(['profiles'])
     expect(entityVersion('profiles')).toBe(1)
+  })
+})
+
+// The first account saved in such a profile names its currency, and a statement does (worker/src/
+// base-currency.ts). The list went on saying none, so the profile was shown in the currency of the one
+// open before it, and the next account saved there was refused.
+describe('a write to a profile nobody chose a currency for', () => {
+  const HOME = 1
+  const PARTNER = 2
+  beforeEach(() => {
+    setProfiles([
+      { id: HOME, name: 'Home', created_at: '2026-01-01', currency: 'USD' },
+      { id: PARTNER, name: 'Partner', created_at: '2026-01-01', currency: null },
+    ])
+  })
+  afterEach(() => {
+    setWriteListener(null)
+    setProfiles([])
+  })
+
+  it.each([
+    ['POST', '/api/accounts'],
+    ['PUT', '/api/accounts/7'],
+    ['POST', '/api/import/execute'],
+  ])('moves the profile list too: %s %s', (method, path) => {
+    invalidateForRequest(path, method, true, '{}', PARTNER)
+    expect(entityVersion('accounts')).toBe(1)
+    expect(entityVersion('profiles')).toBe(1)
+  })
+
+  it('tells the other tabs so, whichever profile they show', () => {
+    const told: string[] = []
+    setWriteListener((tags) => told.push(...tags))
+    invalidateForRequest('/api/accounts', 'POST', true, '{}', PARTNER)
+    expect(told).toEqual(['accounts', 'profiles'])
+  })
+
+  it.each([
+    ['a profile that has one', 'POST', '/api/accounts', HOME],
+    ['no profile named', 'POST', '/api/accounts', undefined],
+    ['a write that names no currency', 'POST', '/api/transactions', PARTNER],
+    ['a statement that is only read', 'POST', '/api/import/upload', PARTNER],
+    ['an import tried out', 'POST', '/api/import/execute?dry_run=1', PARTNER],
+  ])('leaves the list alone for %s', (_, method, path, profileId) => {
+    invalidateForRequest(path, method, true, '{}', profileId)
+    expect(entityVersion('profiles')).toBe(0)
   })
 })
 
