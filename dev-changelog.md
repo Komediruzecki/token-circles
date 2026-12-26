@@ -364,10 +364,14 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **A typed day is read by `core/typedDate.ts`.** Without a year it is the nearest one, or for what has happened
   (`looks="behind"`) the last there was, and so is a day alone in this month: the next one, or the last. Typed over a day
   of another month it is of that month. The calendar is `lineForm/Calendar.tsx`; `type="date"` is left to other forms.
+- **Safari's engine has its own order for a press.** `select()` in the frame a smooth scroll begins ends the scroll, so
+  a question scrolls into view a frame after it opens (`lineForm/lines.ts`). Marked while a mouse button is down, a field
+  gets its caret back after the click, and "15" went behind the day that stood there; a date is marked on the click
+  (`DateLine.tsx`). A finger marks nothing: the first key does.
 - **"Last day" says that it was the last day.** `DateLine` hands `last` to `onInput`. A recurring rule keeps it as
   `day_of_month` 31 and asks where the date alone can mean two things (`last_day`, `features/recurringForm.ts`). A
-  monthly bill keeps its date's day alone, so there it is offered in a month of 31 days only (`everyMonth`). Neither
-  form asks for the day of the month any more.
+  monthly bill keeps its date's day alone, so there it is offered in a month of 31 days only (`everyMonth`). A recurring
+  rule's form no longer asks for the day of the month beside its date.
 - **A new account sends one balance.** `starting_balance` is worked out from it as an edit's always was, so the two
   can't disagree (`features/accountForm.ts`).
 - **A new tag takes the next of the five category colours** (`defaultTagColor`, `shared/tagSchema.ts`), in the app, the
@@ -408,8 +412,13 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The form sends `amount_local` where it follows from the answers** (`localOf`, `features/transactionForm.ts`): the
   amount at the rate for a new entry, and for an edit whose currency or rate changed, the amount itself for one put into
   the base currency. One typed goes before either. Left out, both runtimes took the amount as it stood for a new entry and
-  kept the old one for an edit, so a dollar entry changed to euros still moved its account by the old sum. The question
-  says what it will count as.
+  kept the old one for an edit, so a dollar entry changed to euros still moved its account by the old sum.
+- **The rate goes with its currency** (`rateToSend`). An edit into a third currency with no rate typed is sent as a new
+  entry is stored, at 1: left out, both runtimes kept the old currency's rate. With what it came to typed and no rate, the
+  rate is the one that makes it so, and a later change of the amount moves along with it.
+- **What the question says is what will be stored** (`countsAs`): the body the form would send, and where that leaves the
+  sum to the runtimes, their own step (`editedLocalAmount`).
+- **A copy keeps the rate of its entry, and a sum typed for it** (`copiedValues`). It was sent at a rate of 1.
 
 ### What a reading of the sheets found
 

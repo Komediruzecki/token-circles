@@ -49,6 +49,8 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
   let control!: HTMLInputElement
   /** It has just taken the focus: what is typed now is another day, not more of this one. */
   let fresh = false
+  /** A mouse is down on it. */
+  let pressed = false
   /** The day that is being typed over: the form has the typed one as soon as it can be read. */
   let before = ''
   /** What is being typed, or null while the field shows the day it holds. */
@@ -130,7 +132,11 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           data-test-id={props.testId}
           data-value={props.value}
           value={typed() ?? formatDate(props.value, 'day')}
+          onPointerDown={() => {
+            pressed = true
+          }}
           onClick={(event) => {
+            pressed = false
             // The press that brought the focus has just put the caret in the middle of the day.
             if (fresh && !touch) {
               event.currentTarget.select()
@@ -142,7 +148,8 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           onFocus={(event) => {
             fresh = true
             // Under a finger an iPhone puts its handles on what is selected. The first key does it then.
-            if (!touch) event.currentTarget.select()
+            // Under a mouse it waits for the click: Safari puts the caret back after one sooner than that.
+            if (!touch && !pressed) event.currentTarget.select()
           }}
           onInput={(event) => {
             fresh = false
@@ -153,7 +160,10 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
             // As far as it can be read the form has it, and the calendar goes along.
             if ((day !== '' || text.trim() === '') && day !== props.value) props.onInput(day)
           }}
-          onBlur={settleTyped}
+          onBlur={() => {
+            pressed = false
+            settleTyped()
+          }}
           onKeyDown={(event) => {
             if (touch && fresh && writes(event)) event.currentTarget.select()
             if (event.key === 'ArrowDown') {
