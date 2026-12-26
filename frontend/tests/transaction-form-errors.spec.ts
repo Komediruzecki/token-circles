@@ -290,7 +290,7 @@ for (const mode of MODES) {
       const tag = `zz-tag-${stamp}`
       await control(page, 'tx-description').fill(name)
       await setAmount(control(page, 'tx-amount'), '12.34')
-      await pickFirst(page, 'tx-category')
+      await choose(modal(page), 'tx-category', 'Groceries')
       await pickFirst(page, 'tx-account')
       await showTags(modal(page))
       await newTag(modal(page), tag)
@@ -339,7 +339,7 @@ for (const mode of MODES) {
     test('an amount it cannot take is marked under the amount', async ({ page }) => {
       const writes = watchTransactionWrites(page)
       await control(page, 'tx-description').fill('zz-amount')
-      await pickFirst(page, 'tx-category')
+      await choose(modal(page), 'tx-category', 'Groceries')
       await pickFirst(page, 'tx-account')
 
       for (const [amount, message] of [
@@ -391,7 +391,7 @@ for (const mode of MODES) {
       await control(page, 'tx-description').fill(`zz-income-${stamp}`)
       await setAmount(control(page, 'tx-amount'), '250')
       await expect.poll(async () => (await options(page, 'tx-category')).length).toBeGreaterThan(0)
-      await pickFirst(page, 'tx-category')
+      await choose(modal(page), 'tx-category', 'Salary')
       await choose(modal(page), 'tx-account', { value: from! })
       await save(page)
       await expect.poll(() => formIsOpen(page), { timeout: 15_000 }).toBe(false)
@@ -420,7 +420,7 @@ for (const mode of MODES) {
     test('Enter in a field saves the entry, as Save does', async ({ page }) => {
       const name = `zz-enter-${stamp}`
       await control(page, 'tx-description').fill(name)
-      await pickFirst(page, 'tx-category')
+      await choose(modal(page), 'tx-category', 'Groceries')
       await pickFirst(page, 'tx-account')
       await setAmount(control(page, 'tx-amount'), '7')
 

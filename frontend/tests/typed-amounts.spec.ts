@@ -6,7 +6,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { caseStamp, errorToasts, MODES, money, sweepProfiles, viaApp } from './form-errors-helpers'
-import { chooseFirst, setAmount } from './line-form'
+import { choose, chooseFirst, setAmount } from './line-form'
 import { openFullTransactionForm } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -56,7 +56,7 @@ for (const mode of MODES) {
       // Read as typed, and written so once nobody types in it.
       await control(page, 'tx-amount').blur()
       await expect(control(page, 'tx-amount')).toHaveValue('1,150.50')
-      await chooseFirst(modal(page), 'tx-category')
+      await choose(modal(page), 'tx-category', 'Groceries')
       await chooseFirst(modal(page), 'tx-account')
       await control(page, 'tx-save-btn').click()
 
