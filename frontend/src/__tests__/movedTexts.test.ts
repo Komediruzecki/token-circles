@@ -144,6 +144,7 @@ const MOVED = [
   'features/carCosts',
   'features/categoriesRedesign/CategoryDialog.tsx',
   'features/categoryForm.ts',
+  'features/categoryReview',
   'features/colorChoices.ts',
   'features/dashboardRedesign/ActivityPanel.tsx',
   'features/dashboardRedesign/activityStore.ts',
@@ -305,6 +306,9 @@ const STAYS: Record<string, readonly string[]> = {
   'features/calculatorsRedesign/MobileVerdictBar.tsx': ['-54px 0px 0px 0px'],
   // What a city is called.
   'features/carCosts/whatIfWords.ts': ['Zagreb', 'Split', 'Rijeka'],
+  // The fields that take a key themselves, and what an option is known by.
+  'features/categoryReview/CategoryReview.tsx': ['input, textarea, select'],
+  'features/categoryReview/parts.tsx': ['given|{}'],
   // And where it counts as under the page's foot.
   'features/grossNet/AnswerParts.tsx': ['0px 0px -64px'],
   // The name beside the logo.

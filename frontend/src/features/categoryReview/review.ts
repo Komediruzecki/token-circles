@@ -18,6 +18,7 @@ import {
   wordCounts,
   wordKey,
 } from '../../../../shared/filing/teach'
+import { REVIEW } from './categoryReview.messages'
 import type { Accessor } from 'solid-js'
 import type { CategoryKey } from '../../../../shared/filing/history'
 import type {
@@ -62,7 +63,7 @@ export const keyOfCategory = (category: OfferedCategory | PickableCategory): str
 
 /** The name of a pick, as its category is named now. */
 export function pickName(pick: CategoryChoice, categories: readonly PickableCategory[]): string {
-  if ('none' in pick) return 'No category'
+  if ('none' in pick) return REVIEW.noCategory
   if ('name' in pick) return pick.name
   return categories.find((category) => category.id === pick.id)?.name ?? ''
 }

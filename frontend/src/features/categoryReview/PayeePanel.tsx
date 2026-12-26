@@ -3,6 +3,8 @@
  * offers first. Beside the list where there is room, a sheet from the bottom where there is not.
  */
 import { createUniqueId, For, Show, untrack } from 'solid-js'
+import { WORDS } from '../../core/words.messages'
+import { REVIEW } from './categoryReview.messages'
 import styles from './CategoryReview.module.css'
 import {
   createPicker,
@@ -68,7 +70,7 @@ export function PayeePanel(props: {
           <button
             type="button"
             class={styles.iconBtn}
-            aria-label="Close"
+            aria-label={WORDS.close}
             data-test-id="category-panel-close"
             onClick={() => props.onClose?.()}
           >
@@ -79,7 +81,11 @@ export function PayeePanel(props: {
       <div class={styles.panelBody}>
         <PayeeRows payee={props.payee} />
         <PickField picker={picker} onPick={choose} fieldRef={(el) => props.findRef?.(el)} />
-        <div class={styles.chips} role="group" aria-label={`Category for ${props.payee.payee}`}>
+        <div
+          class={styles.chips}
+          role="group"
+          aria-label={REVIEW.categoryFor({ payee: props.payee.payee })}
+        >
           <For each={[...picker.offers(), ...picker.rest()]}>
             {(option) => (
               <button
@@ -109,7 +115,7 @@ export function PayeePanel(props: {
               }}
             >
               <Glyph name="none" />
-              No category
+              {REVIEW.noCategory}
             </button>
           </Show>
           <Show when={picker.canShowOthers()}>
