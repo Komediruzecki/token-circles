@@ -64,6 +64,30 @@ for (const size of SIZES) {
   })
 }
 
+test('the explanation follows its (i) when the page above it grows', async ({ page }) => {
+  // High enough that the panel stays under its icon, where it was.
+  await page.setViewportSize({ width: 390, height: 1200 })
+  await login(page)
+  await navigateToRoute(page, 'dashboard')
+  const trigger = page
+    .getByTestId('dashboard-metric-networth')
+    .getByRole('button', { name: /all account balances|the counted loans still owe/ })
+  await trigger.focus()
+  const panel = page.getByRole('tooltip')
+  await expect(panel).toBeVisible()
+  const gap = async () => {
+    const icon = (await trigger.locator('svg').boundingBox())!
+    return (await panel.boundingBox())!.y - icon.y - icon.height
+  }
+  // As figures that arrive late do, with no scroll.
+  await page.getByTestId('dashboard-container').evaluate((el) => {
+    const late = document.createElement('div')
+    late.style.height = '72px'
+    el.prepend(late)
+  })
+  await expect.poll(async () => Math.abs((await gap()) - 6)).toBeLessThan(6)
+})
+
 /**
  * A pinned explanation closes with its page.
  *

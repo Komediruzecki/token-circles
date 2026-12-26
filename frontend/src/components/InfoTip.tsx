@@ -218,8 +218,9 @@ export default function InfoTip(props: InfoTipProps) {
     }
   }
 
-  // The icon's box going to nothing is the page around it being hidden: close with it. Watched
-  // only while the panel is open.
+  // The icon's box going to nothing is the page around it being hidden: close with it. A page that
+  // grows or shrinks (its figures arriving) moves the icon with no scroll: the panel goes along.
+  // Watched only while the panel is open.
   let watcher: ResizeObserver | undefined
   createEffect(() => {
     if (!open()) {
@@ -227,9 +228,10 @@ export default function InfoTip(props: InfoTipProps) {
       watcher = undefined
     } else if (!watcher && typeof ResizeObserver !== 'undefined') {
       watcher = new ResizeObserver(() => {
-        if (open() && !rendered()) hide()
+        if (open()) place()
       })
       watcher.observe(trigger)
+      watcher.observe(document.body)
     }
   })
   onCleanup(() => watcher?.disconnect())

@@ -9,6 +9,11 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### An explanation stays at its (i) while the page loads
+
+- **An open `InfoTip` follows the page's height,** not only its scroll and the window's size: figures that arrive above it
+  moved the icon away, up to 72 px on the Dashboard of a phone. `info-tip-placement.spec.ts` failed on it now and then.
+
 ### Rail submenu closes when the rail scrolls
 
 - **`OrbitRail` `onScroll` closes an open flyout once `scrollTop` moves past 8 px** instead of calling `remeasure()`, and returns focus with `{ preventScroll: true }`.
