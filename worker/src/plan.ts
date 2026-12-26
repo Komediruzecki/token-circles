@@ -3,6 +3,7 @@ import type { AppEnv } from './index';
 import { HttpError } from './http';
 import { planHasFeature, planLimit, planOf } from './plans';
 import type { PlanFeatures } from './plans';
+import { PLAN_ANSWERS } from '../../shared/planAnswers.messages';
 
 // Plan enforcement. The actual tiers/limits/features live in plans.ts (the single source of
 // truth) — this module just reads the authenticated user's plan and applies it.
@@ -30,11 +31,7 @@ export async function requireFeature(
 
 /** Receipt-storage gate (kept for the existing call site). */
 export async function requirePremium(c: Context<AppEnv>): Promise<void> {
-  await requireFeature(
-    c,
-    'receipts',
-    'Receipt storage is a paid feature. Upgrade to upload receipts.'
-  );
+  await requireFeature(c, 'receipts', PLAN_ANSWERS.receipts);
 }
 
 /** Per-plan receipt count cap (null = unlimited). */
@@ -44,11 +41,7 @@ export async function receiptCountLimit(c: Context<AppEnv>): Promise<number | nu
 
 /** Middleware: 402 unless the user's plan includes advanced reporting (tax & P&L). */
 export const requireAdvancedReports: MiddlewareHandler<AppEnv> = async (c, next) => {
-  await requireFeature(
-    c,
-    'advancedReports',
-    'Advanced reporting (tax & P&L) is a paid feature. Upgrade to Basic or higher to unlock it.'
-  );
+  await requireFeature(c, 'advancedReports', PLAN_ANSWERS.reports);
   await next();
 };
 
@@ -65,10 +58,6 @@ export async function apiTokenLimit(c: Context<AppEnv>): Promise<number | null> 
 
 /** Middleware: 402 unless the plan includes the REST API and the MCP server. */
 export const requireApiAccess: MiddlewareHandler<AppEnv> = async (c, next) => {
-  await requireFeature(
-    c,
-    'apiAccess',
-    'API access is a paid feature. Upgrade to Basic or higher to use API tokens.'
-  );
+  await requireFeature(c, 'apiAccess', PLAN_ANSWERS.api);
   await next();
 };

@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from './index';
 import { isAppHostname } from './request-origin';
 import type { CaptchaAction } from '../../shared/captchaActions';
+import { ACCOUNT_ANSWERS } from '../../shared/accountAnswers.messages';
 
 // Cloudflare Turnstile (CAPTCHA) verification for the public auth endpoints, layered on top of the
 // rate limiter. When TURNSTILE_SECRET is unset the gate is disabled ONLY in local development
@@ -222,5 +223,5 @@ export function captchaRejection(c: Context<AppEnv>, result?: TurnstileResult) {
       503
     );
   }
-  return c.json({ error: 'Captcha verification failed. Please try again.' }, 403);
+  return c.json({ error: ACCOUNT_ANSWERS.captcha }, 403);
 }

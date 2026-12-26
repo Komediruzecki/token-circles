@@ -7,6 +7,7 @@ import { apiTokenLimit, requireFeature } from '../plan';
 import * as db from '../db';
 import { enforce } from '../ratelimit';
 import { proofNeeded } from '../reauth';
+import { PLAN_ANSWERS } from '../../../shared/planAnswers.messages';
 
 // Cookie-authed token management. Deliberately NOT reachable with a bearer token: a leaked
 // API token must not be able to mint itself more tokens, or wider scopes.
@@ -17,11 +18,7 @@ const VALID_SCOPES: Scope[] = ['read', 'write', 'import'];
 apiTokensRoutes.post('/api/account/api-tokens', requireAuth, async (c) => {
   // The API reads and writes account data on our server, which only a paid plan has, so the
   // gate is the same one cloud sync sits behind rather than a separate upsell.
-  await requireFeature(
-    c,
-    'apiAccess',
-    'API access is a paid feature. Upgrade to Basic or higher to create API tokens.'
-  );
+  await requireFeature(c, 'apiAccess', PLAN_ANSWERS.apiTokens);
   // Counted over live tokens only: a revoked or expired one is not occupying a slot, so
   // rotating a token never needs an upgrade first. Expired is decided by the rule that refuses
   // the token at sign-in (tokenExpired).
@@ -34,10 +31,7 @@ apiTokensRoutes.post('/api/account/api-tokens', requireAuth, async (c) => {
     );
     const live = unrevoked.filter((t) => !tokenExpired(t.expires_at)).length;
     if (live >= cap) {
-      throw new HttpError(
-        402,
-        `Your plan allows ${cap} API token${cap === 1 ? '' : 's'}. Revoke one, or upgrade for more.`
-      );
+      throw new HttpError(402, PLAN_ANSWERS.tokenLimit(cap));
     }
   }
   // A minted token is a long-lived credential that deliberately survives sign-out-everywhere, so
@@ -56,7 +50,7 @@ apiTokensRoutes.post('/api/account/api-tokens', requireAuth, async (c) => {
     expiresAt?: unknown;
   };
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  if (name === '' || name.length > 100) throw new HttpError(422, 'A token name is required.');
+  if (name === '' || name.length > 100) throw new HttpError(422, PLAN_ANSWERS.tokenName);
 
   const requested = Array.isArray(body.scopes) ? body.scopes : [];
   const scopes = requested.filter((s): s is Scope => VALID_SCOPES.includes(s as Scope));
@@ -125,6 +119,6 @@ apiTokensRoutes.delete('/api/account/api-tokens/:id', requireAuth, async (c) => 
     c.req.param('id'),
     c.get('userId')
   );
-  if ((res.meta.changes ?? 0) === 0) throw new HttpError(404, 'Token not found.');
+  if ((res.meta.changes ?? 0) === 0) throw new HttpError(404, PLAN_ANSWERS.tokenGone);
   return c.json({ ok: true });
 });

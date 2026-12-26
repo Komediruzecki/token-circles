@@ -36,6 +36,7 @@ import { logAuthEvent } from '../authlog';
 import { derivedHmacKey } from '../derived-key';
 import { clientIp, enforce } from '../ratelimit';
 import { requireProof } from '../reauth';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 const RP_NAME = 'Token Circles';
@@ -212,7 +213,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/options', requireAuth, requirePr
   if (existing.results.length >= MAX_PASSKEYS_PER_USER) {
     // Unbounded rows would eventually overflow authenticators' excludeCredentials limits and
     // break the legitimate owner's own "add" button.
-    return c.json({ error: 'Passkey limit reached. Remove one you no longer use first.' }, 400);
+    return c.json({ error: ACCOUNT_ANSWERS.passkeyLimit }, 400);
   }
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
@@ -243,7 +244,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, requirePro
   const userId = c.get('userId');
   const ceremony = await readCeremony(c.req.raw, c.env, 'reg');
   if (!ceremony || ceremony.userId !== userId) {
-    return c.json({ error: 'Registration expired. Try again.' }, 401);
+    return c.json({ error: ACCOUNT_ANSWERS.passkeyExpired }, 401);
   }
   const body = (await c.req.json().catch(() => ({}))) as {
     response?: RegistrationResponseJSON;
@@ -266,7 +267,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, requirePro
     verification = null;
   }
   if (!verification?.verified || !verification.registrationInfo) {
-    return c.json({ error: 'That passkey could not be verified' }, 400);
+    return c.json({ error: ACCOUNT_ANSWERS.passkeyNotVerified }, 400);
   }
   const { credential, credentialBackedUp } = verification.registrationInfo;
   const name = (body.name ?? '').trim().slice(0, 60) || null;
@@ -293,7 +294,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, requirePro
     // The ceremony cookie lives 300s and a browser can double-submit; the credential id is the
     // primary key, so the second write must answer cleanly rather than leak a D1 error string.
     if (String(err).includes('UNIQUE')) {
-      return c.json({ error: 'That passkey is already registered' }, 409);
+      return c.json({ error: ACCOUNT_ANSWERS.passkeyKnown }, 409);
     }
     throw err;
   }
@@ -350,7 +351,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
   const ceremony = await readCeremony(c.req.raw, c.env, 'auth');
   if (!ceremony) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'passkey_challenge_missing' });
-    return c.json({ error: 'Sign-in expired. Try again.' }, 401);
+    return c.json({ error: ACCOUNT_ANSWERS.signInExpired }, 401);
   }
   const body = (await c.req.json().catch(() => ({}))) as { response?: AuthenticationResponseJSON };
   if (!body.response?.rawId) return c.json({ error: 'Missing response' }, 400);
@@ -364,7 +365,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
     .first<CredentialRow & { user_id: number; token_version: number }>();
   if (!row) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'passkey_unknown' });
-    return c.json({ error: 'That passkey is not registered here' }, 401);
+    return c.json({ error: ACCOUNT_ANSWERS.passkeyUnknown }, 401);
   }
   const rp = rpConfig(c.env);
   if (!rp) return c.json({ error: 'Auth not configured' }, 500);
@@ -376,13 +377,13 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
       reason: checked.why,
       userId: row.user_id,
     });
-    return c.json({ error: 'That passkey could not be verified' }, 401);
+    return c.json({ error: ACCOUNT_ANSWERS.passkeyNotVerified }, 401);
   }
   await keepUse(c.env, row.id, checked.counter);
   const user = await c.env.DB.prepare('SELECT id, email FROM users WHERE id = ?')
     .bind(row.user_id)
     .first<{ id: number; email: string | null }>();
-  if (!user) return c.json({ error: 'That passkey is not registered here' }, 401);
+  if (!user) return c.json({ error: ACCOUNT_ANSWERS.passkeyUnknown }, 401);
   // No TOTP challenge on purpose — a user-verified passkey is already two factors (see module doc).
   const session = await issueSession(
     c.env,

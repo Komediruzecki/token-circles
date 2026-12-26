@@ -134,9 +134,10 @@ In the way:
    a change to a profile shared for reading only. The forms themselves move with their pages.
    And what both runtimes answer for a row that isn't there, for a change to several entries, tags,
    categories or budgets, a receipt's file, a transfer between profiles, a full plan, a backup, and too many
-   tries. What the API says of households, signing in, passkeys, two-step codes, plans and test mails still
-   has to move.
-   Any other refusal the API words itself is in English until its own texts move. What a refused
+   tries. And what the API alone answers: about a household and its invites (`householdAnswers.messages.ts`),
+   signing in, an email address, passkeys and the second step (`accountAnswers.messages.ts`), what a plan
+   doesn't hold, API tokens and paying (`planAnswers.messages.ts`), and a test of a reminder mail
+   (`reminderAnswers.messages.ts`). A refusal nobody can meet in the app stays in English. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.

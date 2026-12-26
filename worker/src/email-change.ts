@@ -19,6 +19,7 @@ import { mailOriginsWithApp } from './reminders';
 import { requestTimeZone } from './local-date';
 import { claimWelcomeOnMove, welcomeClaimed } from './welcome';
 import { STORED_EMAIL_PATTERN } from '../../shared/signInSchema';
+import { ACCOUNT_ANSWERS } from '../../shared/accountAnswers.messages';
 
 // The longest address SMTP carries (RFC 5321). The address is written into mail, so it is bounded.
 const MAX_EMAIL_LENGTH = 254;
@@ -111,7 +112,7 @@ export async function sendEmailChangeLink(
   const limited = await limitEmailChange(c, userId, email);
   if (limited) return limited;
   if (await emailInUse(c.env.DB, email, userId)) {
-    throw new HttpError(409, 'That email is already in use');
+    throw new HttpError(409, ACCOUNT_ANSWERS.emailInUse);
   }
   const base = appBase(c);
   const inserted = await insertEmailVerification(c.env.DB, userId, email, 'change', boundTo(c));
@@ -133,7 +134,7 @@ export async function sendEmailChangeLink(
   // Without a mail key (local development) the send is skipped, which is not a failure.
   if (!result.sent && !result.skipped) {
     await db.run(c.env.DB, 'DELETE FROM email_verifications WHERE id = ?', id);
-    return c.json({ error: "We couldn't send the link. Try again in a moment." }, 502);
+    return c.json({ error: ACCOUNT_ANSWERS.linkNotSent }, 502);
   }
   // Sent: this link replaces any change still waiting.
   await db.run(
@@ -180,7 +181,7 @@ export async function requestEmailChange(
   current: { email: string | null; confirmed: boolean }
 ): Promise<Response | null> {
   if (!STORED_EMAIL_PATTERN.test(email) || email.length > MAX_EMAIL_LENGTH) {
-    throw new HttpError(400, 'A valid email is required');
+    throw new HttpError(400, ACCOUNT_ANSWERS.emailNeeded);
   }
   const limited = await sendEmailChangeLink(c, userId, email);
   if (limited) return limited;
