@@ -265,11 +265,22 @@ describe('the question', () => {
     expect(input.parentElement!.querySelector('[data-sign]')?.textContent).toBe('€')
     expect(said()).toBe('€')
 
-    input.value = '535.90'
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    expect(said()).toContain('That is money the bank owes you. If you owe it, press "Owed".')
+    const type = (text: string) => {
+      input.value = text
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }
+    // Pressed first: the minus waits for its digits, and nothing is wrong yet.
     const owed = q(root, 'waiting-other-below')!
     expect(owed.textContent).toBe('Owed')
+    owed.click()
+    expect(input.value).toBe('-')
+    expect(document.activeElement).toBe(input)
+    expect(root.querySelector('[role="alert"]')).toBeNull()
+    type('-x')
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Enter the balance')
+
+    type('535.90')
+    expect(said()).toContain('That is money the bank owes you. If you owe it, press "Owed".')
     owed.click()
     expect(input.value).toBe('-535.90')
     expect(said()).toBe('€')
@@ -282,6 +293,20 @@ describe('the question', () => {
         source: 'you',
       })
     })
+  })
+
+  it("says the currency the profile counts in, not the euro's sign for everyone", async () => {
+    const { showCurrency } = await import('../../core/shownCurrency')
+    showCurrency('GBP')
+    try {
+      await setUp()
+      await importRows(ROWS)
+      const root = await show()
+      q(root, 'waiting-figure-other')!.click()
+      expect(root.querySelector('[data-sign]')?.textContent).toBe('£')
+    } finally {
+      showCurrency('EUR')
+    }
   })
 
   it('asks a cash account how much is in it', async () => {

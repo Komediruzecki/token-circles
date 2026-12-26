@@ -120,6 +120,8 @@ export function WaitingRows(props: {
   const ownButtons = (item: CheckedPeriodItemView) => !twinOpen(item) && !counted().has(item.id)
 
   const typedAmount = () => readAmount(typed())
+  /** Something typed that is no amount. A minus alone waits for its digits, as an empty field does. */
+  const unread = () => typedAmount() === null && /[^\s+−-]/.test(typed())
   /** What a card's balance above zero means. */
   const ahead = () => cardAhead(props.account?.type, typed())
   /** The figure the answer stands for: a picked one, or the one another amount is nearer. */
@@ -491,7 +493,7 @@ export function WaitingRows(props: {
                     )}
                   </Show>
                 </div>
-                <Show when={typed().trim() !== '' && typedAmount() === null}>
+                <Show when={unread()}>
                   <p class={styles.error} role="alert">
                     {ANCHOR_MESSAGES.balance}
                   </p>
