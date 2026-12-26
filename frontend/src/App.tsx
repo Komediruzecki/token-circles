@@ -123,6 +123,7 @@ import {
 } from './core/orbitAdd'
 import { homeScreenNoticeWanted, watchOwnEntries } from './core/ownEntries'
 import { PAGE_ADDS } from './core/pageAdds'
+import { PageShown } from './core/pageShown'
 import { offersPasskey } from './core/passkeyNudge'
 import { SESSION_ITEM, signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
@@ -1695,7 +1696,9 @@ export function App() {
                               <Show when={RECORD_PAGES.has(name)}>
                                 <ViewOnlyBanner />
                               </Show>
-                              <Dynamic component={page} data-testid={`page-${name}`} />
+                              <PageShown.Provider value={() => activePage() === name}>
+                                <Dynamic component={page} data-testid={`page-${name}`} />
+                              </PageShown.Provider>
                             </Show>
                           </Show>
                         </CaughtBoundary>

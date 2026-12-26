@@ -68,7 +68,7 @@ export default function SupportContact(props: {
   class?: string
 }) {
   const [open, setOpen] = createSignal(false)
-  useSheetViewport(open)
+  useSheetViewport(open, { overPages: props.inForm })
   const [status, setStatus] = createSignal<'idle' | 'sent'>('idle')
   const [ticketId, setTicketId] = createSignal('')
   // The widget is invisible unless Cloudflare wants a click, so the send button is never gated on

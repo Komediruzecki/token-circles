@@ -298,6 +298,19 @@ describe('with loans in the payment profile', () => {
   })
 })
 
+it('holds the page behind it, with its form for a new loan as well', async () => {
+  const held = () => document.documentElement.style.overflow
+  loans = [{ id: 3, name: 'Car loan', profile_id: PROFILE }]
+  await open(source().picked)
+  expect(held()).toBe('hidden')
+  q('loan-payment-new')!.click()
+  await settle()
+  expect(q('loan-payment-picker')).toBeNull()
+  expect(held()).toBe('hidden')
+  dispose!()
+  expect(held()).toBe('')
+})
+
 describe('with no loan yet', () => {
   it('opens the Add loan form with the payee as its name, the first payment due left empty with the earliest payment found as a hint, and principal, rate and term empty', async () => {
     const { picked } = source()

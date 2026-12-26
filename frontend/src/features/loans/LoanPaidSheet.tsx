@@ -37,7 +37,7 @@ interface Props {
 }
 
 export function LoanPaidSheet(props: Props) {
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   const payments = () =>
     props.proposal.linked.filter(
       (l) => l.role === props.role && (props.role !== 'installment' || l.due_date === props.dueDate)

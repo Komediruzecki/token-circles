@@ -40,7 +40,7 @@ export function CategoryDeck(props: {
   end: DeckEnd
   onClose: () => void
 }) {
-  useSheetViewport(() => true)
+  useSheetViewport(() => true, { overPages: true })
   const review = props.review
   // The payees as they stood when it opened, so one filed here does not move the count under it.
   const order = untrack(() => review.left().map((payee) => payee.key))

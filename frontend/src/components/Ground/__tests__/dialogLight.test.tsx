@@ -6,6 +6,7 @@ import { createSignal, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { groundIsDrawn } from '../../../core/ground'
+import { PageShown } from '../../../core/pageShown'
 import { dialogFocus, dialogFocusWhile } from '../../../utils/dialogFocus'
 import { watchDialogs } from '../dialogLight'
 
@@ -121,5 +122,45 @@ describe('a dialog opened with a tap', () => {
     await settled()
     expect(grew).toEqual([])
     expect(lit).toEqual([true])
+  })
+})
+
+describe('a dialog of a page that is left', () => {
+  it.each([
+    ['put on the page as it opens', () => <div id="bill" role="dialog" ref={dialogFocus} />],
+    [
+      'that stays on the page',
+      () => {
+        let scan: HTMLElement | undefined
+        dialogFocusWhile(
+          () => true,
+          () => scan
+        )
+        return <div id="scan" role="dialog" ref={(el) => (scan = el)} />
+      },
+    ],
+  ])('gives the light back, and has it again with its page: one %s', async (_, Dialog) => {
+    const [shown, setShown] = createSignal(true)
+    undo.push(
+      render(
+        () => (
+          <div style={{ display: shown() ? 'block' : 'none' }}>
+            <PageShown.Provider value={shown}>
+              <Dialog />
+            </PageShown.Provider>
+          </div>
+        ),
+        host
+      )
+    )
+    tap()
+    await settled()
+    expect(lit).toEqual([true])
+    setShown(false)
+    expect(lit).toEqual([true, false])
+    setShown(true)
+    expect(lit).toEqual([true, false, true])
+    // It was there all along.
+    expect(grew).toHaveLength(1)
   })
 })

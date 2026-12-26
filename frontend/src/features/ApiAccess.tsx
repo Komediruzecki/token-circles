@@ -89,7 +89,7 @@ export default function ApiAccess() {
 
   // Held only until the user acknowledges it. Never written anywhere else.
   const [minted, setMinted] = createSignal<MintedToken | null>(null)
-  useSheetViewport(() => minted() !== null)
+  useSheetViewport(() => minted() !== null, { overPages: true })
   const [copied, setCopied] = createSignal(false)
 
   /** Whose data a token acts on. Its profile may be deleted: its calls are refused then. */

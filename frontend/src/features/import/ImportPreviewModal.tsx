@@ -10,6 +10,7 @@
  * moves on to the rows and this footer.
  */
 import { Show } from 'solid-js'
+import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -27,6 +28,7 @@ export function ImportPreviewModal(props: {
   onClose: () => void
 }) {
   const mapping = () => props.flow.activeStep() === 'mapping'
+  useSheetViewport(props.isOpen)
 
   return (
     <Show when={props.isOpen()}>

@@ -1,7 +1,9 @@
-import { createRoot, createSignal } from 'solid-js'
+import { createComponent, createRoot, createSignal } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { takeHashParam } from '../hashRoute'
+import { PageShown } from '../pageShown'
 import { useSheetViewport } from '../visualViewport'
+import type { Accessor } from 'solid-js'
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--vvh')
@@ -65,6 +67,56 @@ describe('useSheetViewport', () => {
     expect(low()).toBe(false)
     disposeRoot()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a window of a page', () => {
+  const html = document.documentElement
+  const held = () => [html.style.overflow, html.style.getPropertyValue('--vvh') !== '']
+
+  /** A window open in a page: every page stays mounted and is hidden, with what is open in it. */
+  const openIn = (shown: Accessor<boolean>, over?: { overPages: boolean }) =>
+    createRoot((dispose) => {
+      createComponent(PageShown.Provider, {
+        value: shown,
+        get children() {
+          useSheetViewport(() => true, over)
+          return undefined
+        },
+      })
+      return dispose
+    })
+
+  it('holds the scroll only while its page is on screen', () => {
+    const [shown, setShown] = createSignal(true)
+    const shut = openIn(shown)
+    expect(held()).toEqual(['hidden', true])
+    setShown(false)
+    expect(held()).toEqual(['', false])
+    setShown(true)
+    expect(held()).toEqual(['hidden', true])
+    shut()
+    expect(held()).toEqual(['', false])
+  })
+
+  it('leaves a window of the page one comes to alone', () => {
+    const [shown, setShown] = createSignal(true)
+    const shut = openIn(shown)
+    const shutOther = openIn(() => !shown())
+    setShown(false)
+    expect(held()).toEqual(['hidden', true])
+    shutOther()
+    expect(held()).toEqual(['', false])
+    shut()
+  })
+
+  it('holds it wherever one goes when it lies over all pages', () => {
+    const [shown, setShown] = createSignal(true)
+    const shut = openIn(shown, { overPages: true })
+    setShown(false)
+    expect(held()).toEqual(['hidden', true])
+    shut()
+    expect(held()).toEqual(['', false])
   })
 })
 
