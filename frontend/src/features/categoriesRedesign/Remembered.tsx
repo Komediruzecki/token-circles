@@ -72,7 +72,7 @@ const FIND_WAIT_MS = 250
 /** How long Forget's message offers Undo, as a bill's Mark paid does (features/billPayment.ts). */
 const UNDO_TOAST_MS = 8000
 
-/** The Bank Imports tab with its rule editor open (features/Import.tsx). */
+/** The Bank imports tab with its rule editor open (features/Import.tsx). */
 const BANK_RULES_HASH = '#import/bank?rules=open'
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`

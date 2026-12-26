@@ -5,8 +5,8 @@ const EN = {
   methods: 'Import methods',
   method: select({
     'google-sheets': 'Google Sheets',
-    'bank-imports': 'Bank Imports',
-    'file-upload': 'File Upload',
+    'bank-imports': 'Bank imports',
+    'file-upload': 'File upload',
     'paste-csv': 'Paste CSV',
   }),
   toMapping: 'Continue to mapping',

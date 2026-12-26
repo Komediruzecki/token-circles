@@ -422,7 +422,7 @@ describe('a file the step cannot import', () => {
     expect(getOnboardingStatus('local')).toBeNull()
     expect(setupWaiting()).toBe(true)
     expect(window.location.hash).toBe('#import')
-    // File Upload reads any table, and goes on to matching its columns.
+    // File upload reads any table, and goes on to matching its columns.
     expect(handedImportFile()).toEqual({ file, tab: 'file-upload', typed: [] })
     expect(await transactions()).toEqual([])
 
@@ -453,7 +453,7 @@ describe('a file the step cannot import', () => {
     expect(onboardingStep()).toBe('subscriptions')
   })
 
-  it('hands a bank statement with no transactions in it to Bank Imports', async () => {
+  it('hands a bank statement with no transactions in it to Bank imports', async () => {
     await openAt('import')
     const file = choose('revolut.csv', revolut([]))
     await readUntil('unreadable')

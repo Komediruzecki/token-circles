@@ -139,7 +139,7 @@ async function importTheSheet(expected: string, leaveOut = 0): Promise<void> {
   )
 }
 
-/** Recent Imports' row for the import that brought in `count` rows, once the list shows it. */
+/** Recent imports' row for the import that brought in `count` rows, once the list shows it. */
 async function recentImport(count: number): Promise<HTMLElement> {
   return vi.waitFor(
     () => {
@@ -247,7 +247,7 @@ describe('the card after an import', () => {
     )
   }, 40_000)
 
-  it('goes when its import is deleted in Recent Imports', async () => {
+  it('goes when its import is deleted in Recent imports', async () => {
     await mountImport()
     await importTheSheet('Imported 2 transactions')
     const remove = await vi.waitFor(
@@ -273,7 +273,7 @@ describe('the card after an import', () => {
     })
   }, 40_000)
 
-  it('stays when a different import is deleted in Recent Imports', async () => {
+  it('stays when a different import is deleted in Recent imports', async () => {
     await mountImport()
     // An earlier import: the ledger with its coffee left out.
     await importTheSheet('Imported 1 transaction', 1)

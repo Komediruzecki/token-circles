@@ -150,9 +150,9 @@ const EN = {
       "To move the money into {name} instead, change these rows' Type to Transfer before you import.",
   }),
   makeItATransferDone: plural({
-    one: "To move the money into {name} instead, delete this import under Recent Imports, change this row's Type to Transfer, and import again.",
+    one: "To move the money into {name} instead, delete this import under Recent imports, change this row's Type to Transfer, and import again.",
     other:
-      "To move the money into {name} instead, delete this import under Recent Imports, change these rows' Type to Transfer, and import again.",
+      "To move the money into {name} instead, delete this import under Recent imports, change these rows' Type to Transfer, and import again.",
   }),
 } as const;
 

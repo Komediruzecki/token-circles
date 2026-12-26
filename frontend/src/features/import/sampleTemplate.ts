@@ -1,5 +1,5 @@
 /**
- * The downloadable sample CSV offered on the File Upload tab — one month of
+ * The downloadable sample CSV offered on the File upload tab — one month of
  * realistic rows covering every column the importer maps, so a user can see the
  * exact expected shape (and re-import the file as a test).
  */

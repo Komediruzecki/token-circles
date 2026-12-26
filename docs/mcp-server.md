@@ -132,7 +132,7 @@ with its reason. `Other`, `Misc` and the like in a file stay as they are and get
 ### How the file is read
 
 The server tries the bank adapters first and only falls back to generic CSV if none of them
-handles the file. This is the same set the app's **Bank Imports** tab uses — Revolut, Erste, PBZ,
+handles the file. This is the same set the app's **Bank imports** tab uses — Revolut, Erste, PBZ,
 N26, Wise, ING, Sparkasse, DKB and YNAB — so a statement you can drag into the app is a statement
 the API accepts.
 

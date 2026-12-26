@@ -174,8 +174,8 @@ describe('Map columns', () => {
     expect(
       mappingSource({
         filename: '3 statements',
-        sheetName: 'Bank Import',
-        sheetNames: ['Bank Import'],
+        sheetName: 'Bank import',
+        sheetNames: ['Bank import'],
       })
     ).toBe('3 statements')
   })

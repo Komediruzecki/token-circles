@@ -7,7 +7,7 @@ import { mark, named } from './filedBy';
 import type { CategoryRuleSet } from '../../bankImport/types';
 import type { ContractApi, Expect, Json } from '../types';
 
-// A bank statement's rows run through the keyword rules, as the Bank Imports tab runs them
+// A bank statement's rows run through the keyword rules, as the Bank imports tab runs them
 // (features/import/importFlow.ts): with the space's categories and their types. The Salary keyword
 // 'plaća' matched inside 'PLAĆANJE', the start of every PBZ card payment, so a card payment with
 // no keyword of its own went in as an expense under Salary, and the import made an expense twin of

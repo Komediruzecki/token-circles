@@ -356,7 +356,7 @@ const EN = {
   }),
   otherAccountDone: plural({
     other:
-      '{n} of the {of} rows in a statement for {picked} were in {other} already, with the same dates and amounts. If it belongs to {other}, delete this import under Recent Imports and import it there.',
+      '{n} of the {of} rows in a statement for {picked} were in {other} already, with the same dates and amounts. If it belongs to {other}, delete this import under Recent imports and import it there.',
   }),
 
   // The button that turns a category's switch on.

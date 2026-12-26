@@ -1,5 +1,5 @@
 /**
- * The Bank Imports rules editor on the form kit, with the real import flow in local-first mode: the
+ * The Bank imports rules editor on the form kit, with the real import flow in local-first mode: the
  * rules it saves are the ones the flow keeps in this browser (core/bankImport/rulesStore.ts).
  *
  * A rule half filled in, a category with no keyword or a signature with no account, used to be

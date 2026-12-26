@@ -933,8 +933,8 @@ describe('the ways in, in English', () => {
         "Import",
         "Import methods",
         "Google Sheets",
-        "Bank Imports",
-        "File Upload",
+        "Bank imports",
+        "File upload",
         "Paste CSV",
         "Google Sheets link",
         "Paste Google Sheets URL",
@@ -1195,7 +1195,7 @@ describe('what else is on the page, in English', () => {
         one('[data-tour="import-methods"]').getAttribute('aria-label'),
         ...words(one('[data-tour="import-methods"]')),
       ],
-      ['Import methods', 'Google Sheets', 'Bank Imports', 'File Upload', 'Paste CSV'],
+      ['Import methods', 'Google Sheets', 'Bank imports', 'File upload', 'Paste CSV'],
     ],
     [
       'a sheet by its link',
@@ -1221,7 +1221,7 @@ describe('what else is on the page, in English', () => {
     [
       'the imports so far',
       () => words(byId('import-log').parentElement!.parentElement!)[0],
-      'Recent Imports',
+      'Recent imports',
     ],
     [
       'a balance from setup that is not set',

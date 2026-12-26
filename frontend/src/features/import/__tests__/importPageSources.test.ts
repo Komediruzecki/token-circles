@@ -136,7 +136,7 @@ describe('the Import page names the source of each row it imports', () => {
     await vi.waitFor(() => {
       expect(flow.bankAccounts().map((a) => a.name)).toContain('Test Giro')
     })
-    // What the file input on the Bank Imports tab hands the flow.
+    // What the file input on the Bank imports tab hands the flow.
     flow.handleBankFileSelect({ target: { files: [statement()], value: '' } } as unknown as Event)
     await vi.waitFor(() => {
       expect(flow.bankFiles().map((f) => f.bankId)).toEqual(['revolut'])

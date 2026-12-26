@@ -1,5 +1,5 @@
 /**
- * A YNAB register export dropped on the Bank Imports tab, through the real local-first router on
+ * A YNAB register export dropped on the Bank imports tab, through the real local-first router on
  * fake-indexeddb: the page's own flow (createImportFlow), from the drop to the stored rows.
  *
  * The welcome mail and the onboarding step say YNAB exports import as they are. Before this, a
@@ -186,7 +186,7 @@ async function drop(): Promise<void> {
   await waitUntil(() => flow.bankFiles().length > 0 && !flow.loading(), 'the file to be read')
 }
 
-describe('a YNAB register export on the Bank Imports tab', () => {
+describe('a YNAB register export on the Bank imports tab', () => {
   it('shows the accounts the file names in place of an account picker', async () => {
     await drop()
     const row = host.querySelector('[data-test-id="bank-file-row"]')!
@@ -292,7 +292,7 @@ async function stored() {
   return { accounts: Object.fromEntries(accounts.map((a) => [a.name, a])), txns }
 }
 
-describe('review: a YNAB register export on the Bank Imports tab', () => {
+describe('review: a YNAB register export on the Bank imports tab', () => {
   it('imports two identical rows as two, and a second import of the file adds nothing', async () => {
     const text = [
       HEADER_ROW,
@@ -383,8 +383,8 @@ describe('review: a YNAB register export on the Bank Imports tab', () => {
     expect(accounts['Test Savings']).toMatchObject({ starting_balance: 0, balance: 240 })
   })
 
-  it('lets the Bank Imports file picker choose a .tsv file', () => {
-    // YNAB writes TSV for currencies with a decimal comma. The File Upload tab's picker is left
+  it('lets the Bank imports file picker choose a .tsv file', () => {
+    // YNAB writes TSV for currencies with a decimal comma. The File upload tab's picker is left
     // as it is: its reader splits on commas only.
     const input = host.querySelector<HTMLInputElement>('input[type="file"][multiple]')!
     expect(input.accept.split(',')).toEqual(

@@ -1,6 +1,6 @@
 /**
  * Data-entry step of the import flow: the method tabs (Google Sheets, Bank
- * Imports, File Upload, Paste CSV) and each tab's ingestion UI. Shared by the
+ * Imports, File upload, Paste CSV) and each tab's ingestion UI. Shared by the
  * Import page and the onboarding wizard — pass `compact` to drop the page-sized
  * explainer table.
  */
@@ -117,7 +117,7 @@ function ImportTabIcon(props: { id: ImportTab }) {
 }
 
 /**
- * `onProcessBank`: what Process & continue does on Bank Imports, when the page has its own way on
+ * `onProcessBank`: what Process & continue does on Bank imports, when the page has its own way on
  * (the Import page's summary for a bank the app knows, review M4). The columns step without it.
  */
 export function ImportDataEntry(props: {
@@ -167,7 +167,7 @@ export function ImportDataEntry(props: {
   const sheetForm = createSheetLinkForm(flow)
   // Paste CSV, on the form kit: a paste with no row of data is marked at the box (pasteForm.ts).
   const pasteForm = createPasteForm(flow)
-  // File Upload, on the form kit: a file that is not read is marked under the drop area.
+  // File upload, on the form kit: a file that is not read is marked under the drop area.
   const uploadForm = createUploadForm(flow)
   const pasteDelimiterId = `paste-delimiter-${createUniqueId()}`
 
@@ -411,7 +411,7 @@ export function ImportDataEntry(props: {
                   <ExpectedColumns />
                 </div>
               </details>
-              {/* The template's button sat on File Upload only, so "the downloadable template
+              {/* The template's button sat on File upload only, so "the downloadable template
                   below" pointed at nothing from this tab. */}
               <button
                 type="button"
@@ -426,7 +426,7 @@ export function ImportDataEntry(props: {
         </>
       )}
 
-      {/* File Upload Tab */}
+      {/* File upload Tab */}
       {flow.activeImportTab() === 'file-upload' && (
         <>
           <form {...uploadForm.attrs} data-test-id="import-upload-form">
@@ -589,7 +589,7 @@ export function ImportDataEntry(props: {
         </>
       )}
 
-      {/* Bank Imports Tab */}
+      {/* Bank imports Tab */}
       {flow.activeImportTab() === 'bank-imports' && (
         <>
           <div

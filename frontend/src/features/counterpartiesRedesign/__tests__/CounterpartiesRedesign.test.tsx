@@ -541,8 +541,8 @@ describe('ImportDataEntry pill view switcher', () => {
     ])
     expect(tabs.map((t) => t.textContent?.trim())).toEqual([
       'Google Sheets',
-      'Bank Imports',
-      'File Upload',
+      'Bank imports',
+      'File upload',
       'Paste CSV',
     ])
 
@@ -552,7 +552,7 @@ describe('ImportDataEntry pill view switcher', () => {
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('false')
     expect(tabs[1]!.tabIndex).toBe(-1)
 
-    // ArrowRight moves to Bank Imports
+    // ArrowRight moves to Bank imports
     tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
@@ -567,7 +567,7 @@ describe('ImportDataEntry pill view switcher', () => {
       expect(tabs[3]!.tabIndex).toBe(0)
     }, LOADED)
 
-    // ArrowLeft moves to File Upload
+    // ArrowLeft moves to File upload
     tabs[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[2]!.getAttribute('aria-selected')).toBe('true')

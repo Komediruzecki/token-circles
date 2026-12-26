@@ -4,7 +4,7 @@
  * Fraunces, the display face, has a narrow space: 0.19em once a heading's -0.01em tracking takes
  * its share, where Inter, the body face, leaves 0.27em. At 15 px that is 2.9 px against 4, and
  * "Map columns" read almost as one word (review of 19 Nov 2026). Widening that one heading left
- * "Recent Imports", on the same page, with the narrow space. So the space goes wherever the face
+ * "Recent imports", on the same page, with the narrow space. So the space goes wherever the face
  * sets words: every rule that sets `--font-display` for a heading or a title also sets
  * `--font-display-word-spacing`. The h1/h2 rule sets it on every heading, so a heading that a
  * class moves to another face gives it back.

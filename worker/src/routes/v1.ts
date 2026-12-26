@@ -97,7 +97,7 @@ v1Routes.post('/api/v1/import', async (c) => {
   // aren't -- an ERSTE statement is CP1250, semicolon-delimited, carries a bank preamble line
   // above its header, and splits debit and credit into `Isplate`/`Uplate`. The adapters encode
   // exactly those per-bank quirks, so trying them first is what makes the API accept the same
-  // files the Bank Imports tab accepts. See shared/bankImport/registry.ts for the adapter list.
+  // files the Bank imports tab accepts. See shared/bankImport/registry.ts for the adapter list.
   const parsed =
     (await parseViaBank(c, file.name, bytes, cap.profileId)) ?? parseViaGenericCsv(file, bytes);
 

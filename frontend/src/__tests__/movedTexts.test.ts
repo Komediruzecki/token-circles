@@ -363,7 +363,7 @@ const STAYS: Record<string, readonly string[]> = {
   'features/import/keepSheet.ts': ['Google Sheet'],
   'features/import/sheetSourceForm.ts': ['Google Sheet'],
   // The names two kinds of sheet are kept under, which Map columns knows them by.
-  'features/import/importFlow.ts': ['Pasted', 'Bank Import'],
+  'features/import/importFlow.ts': ['Pasted', 'Bank import'],
   // The names an import is kept under in the history, which it is shown by in the words of the page.
   'features/import/importSourceName.ts': [
     'File upload',

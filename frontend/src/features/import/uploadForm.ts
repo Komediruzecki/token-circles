@@ -1,5 +1,5 @@
 /**
- * The Import page's File Upload, on the form kit: the file, read as soon as it is chosen or
+ * The Import page's File upload, on the form kit: the file, read as soon as it is chosen or
  * dropped.
  *
  * A file that was not read was said in the banner at the top of the page, away from the drop area

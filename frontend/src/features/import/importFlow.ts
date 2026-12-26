@@ -210,7 +210,7 @@ export type ImportTab = 'google-sheets' | 'file-upload' | 'paste-csv' | 'bank-im
 
 export interface ImportLogEntry {
   id: number
-  /** The id the import's transactions carry (Recent Imports' delete undoes them by it). */
+  /** The id the import's transactions carry (Recent imports' delete undoes them by it). */
   import_id?: string | null
   source: string
   imported: number
@@ -285,12 +285,12 @@ export interface ImportSummary {
    */
   text: string
   /**
-   * The bank statements in it (Bank Imports, and setup's statement step): each one's bank, its
+   * The bank statements in it (Bank imports, and setup's statement step): each one's bank, its
    * currency (the base currency when it names none) and the account it went into. Setup places
    * its next statements by them (components/onboarding/statementTargets.ts).
    */
   statements: Array<{ bankId: BankId; currency: string; account: string; accountId: number | null }>
-  /** The id the import's transactions and its Recent Imports entry carry. */
+  /** The id the import's transactions and its Recent imports entry carry. */
   importId: string
   /**
    * For a Google Sheet, the rows its first Sync would bring in once this import is in: rows this
@@ -792,7 +792,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // the source of every row, as the Worker's daily sync names it (shared/transactionSources.ts).
   const [connectionRef, setConnectionRef] = createSignal<string | null>(null)
 
-  // Bank Imports state
+  // Bank imports state
   const [bankFiles, setBankFiles] = createSignal<BankFileRow[]>([])
   /**
    * Whether the per-field errors on the bank rows are showing yet. False until the user actually
@@ -1717,7 +1717,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setImportStartDate('')
     setImportEndDate('')
     setSetBudgetsFromSpending(false)
-    // Clear Bank Imports state so a fresh import doesn't inherit stale files/warnings
+    // Clear Bank imports state so a fresh import doesn't inherit stale files/warnings
     // and the preview's rules editor is gated correctly by bankFiles().length.
     setBankFiles([])
     setBankFileRows([])
@@ -1805,7 +1805,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const uploadFile = (file: File) => handleFileUpload(file, undefined, { rethrow: true })
 
   /**
-   * Reads `file` as File Upload reads a chosen one, for a file that comes from elsewhere (the setup
+   * Reads `file` as File upload reads a chosen one, for a file that comes from elsewhere (the setup
    * wizard hands over one it could not import): on to the mapping step when it reads, and in the
    * flow's error, under the drop area (StepMessage.tsx), when it does not.
    */
@@ -1841,7 +1841,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     void handleFileUpload(file)
   }
 
-  // ---- Bank Imports ----
+  // ---- Bank imports ----
   // An account made in place from a statement's account picker. Listed at once, so the picker can
   // select it straight away: on the Import page the create's own write reloads the list, and
   // fetching it here as well was a second request for one write; the onboarding wizard does not
@@ -2044,8 +2044,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     rows: result.rows,
     filename,
     fileId: `bank-${Date.now()}`,
-    sheetName: 'Bank Import',
-    sheetNames: ['Bank Import'],
+    sheetName: 'Bank import',
+    sheetNames: ['Bank import'],
     totalRows: result.rows.length,
     duplicateCount: result.duplicateIndices.length,
     duplicateIndices: result.duplicateIndices,

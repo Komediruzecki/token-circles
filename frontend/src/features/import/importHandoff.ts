@@ -3,7 +3,7 @@
  *
  * The wizard's first import reads the banks it knows and nothing else. Any other file gets a way
  * out instead of a dead end: setup finishes and the Import page opens with that file on the tab
- * that can read it. Bank Imports for a bank the app knows whose file still did not read, File
+ * that can read it. Bank imports for a bank the app knows whose file still did not read, File
  * Upload for any other table, where the person matches its columns.
  */
 import { createRoot, createSignal } from 'solid-js'

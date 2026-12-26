@@ -1492,7 +1492,7 @@ export function renderWeekOneDay2(
     subject: 'How to get a year of statements out of your bank',
     preheader: 'Most banks hand over a year of transactions as one CSV or Excel file.',
     art: 'banner',
-    // The Bank Imports tab, where the files this mail names are read as they are (review M4).
+    // The Bank imports tab, where the files this mail names are read as they are (review M4).
     artHref: `${app}/${BANK_IMPORT_HASH}`,
     eyebrow: 'Your first week',
     headline: 'Your bank already has your year.',

@@ -221,9 +221,9 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
       // the Import page renders.
       const skipped = Array.isArray(body.skipped_items) ? body.skipped_items.length : 0;
       const warned = Array.isArray(body.warnings) ? body.warnings.length : 0;
-      // Record the session so it shows in the Import page's Recent Imports (and is undoable).
+      // Record the session so it shows in the Import page's Recent imports (and is undoable).
       // Only when something actually imported — a daily re-sync of an unchanged sheet imports 0
-      // (every row already exists) and must not spam Recent Imports with an entry every day. A row
+      // (every row already exists) and must not spam Recent imports with an entry every day. A row
       // linked into a transfer already in the app adds no transaction but a source, which undo
       // removes, so it counts. So does a row changed in the sheet, whether its transaction took the
       // change or keeps what it says: this entry is the only place that says so.

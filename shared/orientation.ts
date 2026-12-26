@@ -133,7 +133,7 @@ const RULES: Rule[] = [
     id: 'import-year',
     // A year on file (shared/trackedMonths.ts), counted of the twelve it needs as every surface
     // counts it (review M8). "Of 12" keeps it apart from the badges' and the streak's months in a
-    // row. The link opens the Bank Imports tab, where a statement from a bank the app knows is
+    // row. The link opens the Bank imports tab, where a statement from a bank the app knows is
     // read as it is (review M4).
     step: ({ trackedMonthsInYear: n }) => {
       if (n >= YEAR_ON_FILE_MONTHS) return null;

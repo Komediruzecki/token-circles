@@ -178,7 +178,7 @@ describe('in English', () => {
         {
           "default_account_id": "Choose an account from the list, or leave it blank.",
         },
-        "Couldn't read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File Upload tab.",
+        "Couldn't read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File upload tab.",
         "That sheet has no header row to read. Check the link points at the tab with your transactions.",
         "Source not found",
       ]

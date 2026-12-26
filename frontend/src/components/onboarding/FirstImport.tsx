@@ -571,7 +571,7 @@ export function createFirstImport(options: FirstImportOptions) {
 
   /**
    * A file and the Import page tab that reads it, for the way out: `file`, else the first one set
-   * aside. A bank the app knows goes to Bank Imports, any other table to File Upload.
+   * aside. A bank the app knows goes to Bank imports, any other table to File upload.
    */
   const handOver = (file?: File): Omit<HandedImportFile, 'typed'> | null => {
     const entry = file ? chosen().find((one) => one.file === file) : setAside()[0]

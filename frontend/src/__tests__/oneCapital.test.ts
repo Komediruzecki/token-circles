@@ -36,6 +36,10 @@ const NAMES = [
   "Retirement's Advanced",
   // The first profile's name, saved under it by both runtimes.
   'Personal Profile',
+  // Cells of the example table under "Expected columns" on Import, as a file has them.
+  'Grocery Store',
+  'John Doe',
+  'Main Card',
 ]
 
 const QUOTES = new Set(['Open', 'Close', 'About', 'Undo', 'From', 'Put', 'Start', 'Filter'])
@@ -72,10 +76,6 @@ const NOT_READ = [
   'frontend/src/core/storage/reportCharts.ts',
   // Thrown for the console.
   'frontend/src/core/api.ts',
-  // Its tabs and lists go by their names elsewhere ("under Recent Imports"): in the import's messages, in
-  // mails, tours and docs. They change in one go.
-  'frontend/src/features/Import.tsx',
-  'frontend/src/features/import/',
 ]
 
 const CAPITAL = /^\p{Lu}[\p{Ll}'’]+$/u

@@ -94,11 +94,11 @@ export async function previewStatement(page: Page, account: string, rows: number
   })
 }
 
-/** Import > Recent Imports: one entry per import, newest first. Shown on the upload step. */
+/** Import > Recent imports: one entry per import, newest first. Shown on the upload step. */
 export function recentImports(page: Page): Locator {
   // h2 > card
   return page
-    .getByRole('heading', { name: 'Recent Imports', exact: true })
+    .getByRole('heading', { name: 'Recent imports', exact: true })
     .locator('xpath=..')
     .locator('details')
 }

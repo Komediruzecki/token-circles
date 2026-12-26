@@ -14,9 +14,9 @@ const EN = {
   }),
   reviewTransfers: 'Review transfers',
   processing: 'Processing your data…',
-  done: 'Import Complete!',
+  done: 'Import complete!',
   doneAbout: 'Transactions have been successfully imported.',
-  more: 'Import More',
+  more: 'Import more',
 
   // Setup, waiting for a statement.
   setupWaits: 'Setup is waiting for this statement',
@@ -28,7 +28,7 @@ const EN = {
   setupUnread: "Couldn't reach your account to reopen setup. Try again in a moment.",
 
   // The imports so far. An import with no name of its own is `unnamed`.
-  recent: 'Recent Imports',
+  recent: 'Recent imports',
   unnamed: 'Import',
   // Counts in brackets after its day, with commas between them. A count keeps its word on its line.
   imported: plural({ other: '{n}\u00a0imported' }),

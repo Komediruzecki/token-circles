@@ -39,7 +39,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
 - **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
-- **Most titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
+- **Most titles, labels and buttons have one capital.** So do the pages in the menu, "Savings goals" and "Rent vs buy", and the tabs on Import, "Bank imports" and "File upload".
 - **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost, a holding, a profile or a transfer between profiles starts with its name or its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath. A new form is ready to type in as it opens, on a phone with the keyboard up, and the button that saves it stays in sight over the keys, also with the phone on its side.
 - **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press. For a bill "15" is the next 15th, for a purchase the last one.
 - **A recurring transaction can keep to the last day of every month.** Press "Last day" under its next date, or turn it on when that date is one.

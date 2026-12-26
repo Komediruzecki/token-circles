@@ -1,5 +1,5 @@
 /**
- * The Import page's File Upload on the form kit (uploadForm.ts), with the real import flow and the
+ * The Import page's File upload on the form kit (uploadForm.ts), with the real import flow and the
  * real local-first router, which reads the file with the Worker's reader (shared/importUpload.ts).
  *
  * A file that was not read was said in the banner at the top of the page, away from the drop area,
@@ -93,7 +93,7 @@ function choose(file: File): void {
   input().dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-describe('File Upload', () => {
+describe('File upload', () => {
   it('labels the file input', async () => {
     await openUpload()
     const names = Array.from(host.querySelectorAll(`label[for="${input().id}"]`)).map(

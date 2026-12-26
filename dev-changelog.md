@@ -566,9 +566,9 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **Tours** (`components/tours`): the path, Money basics and their words. A press chooses, the button starts, so
   `scripts/walk-tours.mjs` presses both.
 - **The catalog of subscriptions**: its groups have ids, and its words are in `SubscriptionCatalogModal.messages.ts`.
-- **One capital** in a title, a label and a button, the pages' names included. `oneCapital.test.ts` reads every shown text
-  and fails on a second one. `NOT_READ` names what still has two: the Import page, whose tabs and lists other texts name
-  ("under Recent Imports"). The rule is in [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
+- **One capital** in a title, a label and a button, the pages' names included, and the Import page's tabs and lists with
+  the texts that name them ("under Recent imports"). `oneCapital.test.ts` reads every shown text and fails on a second
+  one. `NOT_READ` says what it leaves out, and why. The rule is in [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
 
 ### Sheets, figures and messages, the second look
 

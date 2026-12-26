@@ -1,7 +1,7 @@
 /**
  * The bank formats an import read, as `import_logs.bank_formats` holds them (migration 0038).
  *
- * The Bank Imports tab and the API's import recognise a statement by its bank's format
+ * The Bank imports tab and the API's import recognise a statement by its bank's format
  * (shared/bankImport/registry.ts). Which formats a profile's imports came in is a hint to where
  * the person lives, for the official figures their numbers are set beside. It is kept in a column
  * of its own, the adapter ids joined by commas, because both runtimes cut an import log's

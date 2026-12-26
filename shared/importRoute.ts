@@ -1,5 +1,5 @@
 /**
- * The Import page at its Bank Imports tab: `#import/bank` (review M4).
+ * The Import page at its Bank imports tab: `#import/bank` (review M4).
  *
  * The day-2 mail says files from the banks the app knows import as they are, and its "Import
  * statements" opened `#import`, the page's first tab: Google Sheets, with a table of expected
