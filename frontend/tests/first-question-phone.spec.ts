@@ -48,17 +48,25 @@ async function hidden(page: Page, dialog: Locator): Promise<string[]> {
   await sheetAtRest(dialog)
   const left = await room(page)
   return dialog.evaluate((el, left) => {
-    const line = document.activeElement?.closest('[data-line]')
+    const field = document.activeElement
+    const line = field?.closest('[data-line]')
     const button = el.querySelector('button[type="submit"]')
     const scroller = line?.closest('form')?.children[1]
-    if (!line || !button || !scroller) return ['no question has the focus']
+    if (!field || !line || !button || !scroller) return ['no question has the focus']
     const over: string[] = []
-    const [asked, sends, between] = [line, button, scroller].map((one) =>
+    const [asked, typed, sends, between] = [line, field, button, scroller].map((one) =>
       one.getBoundingClientRect()
-    )
-    if (asked!.top < between!.top - 1 || asked!.bottom > Math.min(between!.bottom, left) + 1)
-      over.push(`the question: ${asked!.top} to ${asked!.bottom} of ${left}`)
-    if (sends!.top < 0 || sends!.bottom > left) over.push(`the button: ${sends!.bottom} of ${left}`)
+    ) as [DOMRect, DOMRect, DOMRect, DOMRect]
+    const [from, to] = [between.top - 1, Math.min(between.bottom, left) + 1]
+    const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller)
+    const round = Number.parseFloat(scrollPaddingTop) + Number.parseFloat(scrollPaddingBottom)
+    // One as high as the room there is has its beginning in sight, and its field.
+    const fits = asked.height + round <= to - from
+    if (asked.top < from || (fits && asked.bottom > to))
+      over.push(`the question: ${asked.top} to ${asked.bottom} of ${left}`)
+    if (typed.top < from || typed.bottom > to)
+      over.push(`its field: ${typed.top} to ${typed.bottom} of ${left}`)
+    if (sends.top < 0 || sends.bottom > left) over.push(`the button: ${sends.bottom} of ${left}`)
     return over
   }, left)
 }
@@ -110,8 +118,48 @@ test.describe('a phone held upright', () => {
   })
 })
 
+test.describe('a phone 320 px wide', () => {
+  test.use({ viewport: { width: 320, height: 568 } })
+
+  test('the keyboard covers no question that stands under another', async ({ page }) => {
+    await withKeys(page, 253)
+    await gotoServerless(page, 'loans', 'loans-header')
+    await openPageAdd(page, 'add-loan-btn')
+    const dialog = page.getByTestId('loans-modal')
+    for (const [id, text] of [
+      ['loans-form-principal', '12000'],
+      ['loans-form-rate', '3.5'],
+      ['loans-form-term', '24'],
+      ['loans-form-start-date', '2027-01-15'],
+    ] as const)
+      await dialog.getByTestId(id).fill(text)
+    await dialog.getByTestId('line-add-rates').click()
+    await dialog.getByTestId('loans-form-period-rate').fill('4.1')
+    await dialog.getByTestId('loans-form-period-from').fill('13')
+    // With the keyboard put away the last of them stands at the foot of the sheet, where it comes up.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await expect.poll(() => room(page)).toBe(568)
+    await dialog.getByTestId('loans-form-period-to').click()
+    expect(await at(dialog)).toBe('rate_periods.0.end_month')
+    expect(await hidden(page, dialog)).toEqual([])
+  })
+})
+
 test.describe('a phone on its side', () => {
   test.use({ viewport: { width: 844, height: 390 } })
+
+  test('a choice hands the keyboard on, and what it is for is in sight once all has come to rest', async ({
+    page,
+  }) => {
+    await withKeys(page, 240)
+    await gotoServerless(page, 'accounts', 'accounts-header')
+    await openPageAdd(page, 'add-account-btn')
+    const dialog = page.getByTestId('account-dialog')
+    await dialog.getByTestId('account-form-name').fill('Example card')
+    await choose(dialog, 'account-form-type', 'Credit card')
+    expect(await at(dialog)).toBe('balance')
+    expect(await hidden(page, dialog)).toEqual([])
+  })
 
   test('what is there already opens without the keyboard, and a field far down stays in sight over it', async ({
     page,
@@ -126,5 +174,15 @@ test.describe('a phone on its side', () => {
     await expect(dialog).toBeFocused()
     await dialog.getByTestId('loans-form-term').click()
     expect(await hidden(page, dialog)).toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    // Asked for at its rates it stands there, and waits as well.
+    await page.getByTestId('loans-tab-extras').click()
+    await page.getByTestId('loans-edit-rates').click()
+    await sheetAtRest(dialog)
+    expect(await keysUp(page)).toBe(false)
+    await expect(dialog).toBeFocused()
+    await expect(dialog.locator('[data-line][data-at] input').first()).toBeInViewport({ ratio: 1 })
   })
 })

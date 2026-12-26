@@ -257,7 +257,10 @@ export async function sheetAtRest(sheet: Locator): Promise<void> {
     .poll(
       async () => {
         const box = await sheet.boundingBox()
-        const now = box ? `${box.y.toFixed(1)},${box.height.toFixed(1)}` : 'none'
+        const down = await sheet.evaluate((el) =>
+          [...el.querySelectorAll('form > *')].reduce((sum, part) => sum + part.scrollTop, 0)
+        )
+        const now = box ? [box.y, box.height, down].map((px) => px.toFixed(1)).join() : 'none'
         const still = now === last
         last = now
         if (!still) return 'moving'

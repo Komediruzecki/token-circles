@@ -12,7 +12,7 @@
  *   and Enter leads through them before it leads past them.
  * - A press never moves what it is on from under itself: the focus it gives comes first and changes
  *   nothing, the click that ends it does. A choice that shut on the press alone moved the button
- *   pressed away, and its click was lost.
+ *   pressed away, and its click was lost. An answer about to land waits for the press to end, too.
  */
 import { batch, createContext, createMemo, createSignal, onCleanup, useContext } from 'solid-js'
 import { MOVE, reducedMotion } from '../../core/motion'
@@ -67,7 +67,10 @@ export interface Lines {
   nest: (name: string, under: Under) => () => void
   /** Goes to a question: its choices open, or its field takes the focus. */
   go: (name: string) => void
-  /** The form begins, as it is drawn: at its first question without an answer, or open at the one named. */
+  /**
+   * The form begins, as it is drawn: at its first question without an answer, or open at the one named. A
+   * field that is named is one of something that is there already, and waits for its press on a phone.
+   */
   begin: (name?: string) => void
   /** A press on a question that has choices: they open, or shut again. */
   toggle: (name: string) => void
@@ -77,10 +80,16 @@ export interface Lines {
   answered: (name: string) => void
   /** Shuts the choices that are open. False when none are. */
   shut: () => boolean
-  /** The sheet has become lower: the question the person is at stays in sight. */
+  /** Something is pressed: an answer that was about to land waits. */
+  hold: () => void
+  /** It was let go, and its click has been dealt with. */
+  release: () => void
+  /** The person scrolls: nothing brings the question back under their hands. */
+  scrolled: () => void
+  /** The sheet has become lower: the field the person is in stays in sight, with its question. */
   keep: () => void
-  /** Changes what is on the page, and lets what changed place slide there. */
-  settle: (change: () => void) => void
+  /** Changes what is on the page, and lets what changed place slide there: what slides. */
+  settle: (change: () => void) => Animation[]
   /** The box the questions stand in. */
   setPath: (el: HTMLElement) => void
 }
@@ -146,10 +155,15 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
   const nested = new Map<string, Under>()
   let path: HTMLElement | undefined
   let wait: ReturnType<typeof setTimeout> | undefined
-  /** The question that has the focus already while the answer before it is seen to land. */
+  /** What is still to do once the answer has been seen to land. */
+  let land: (() => void) | undefined
+  /** The question that has the focus already meanwhile. */
   let ahead: string | undefined
+  /** How often the person has pressed or scrolled. */
+  let hands = 0
   const stay = () => {
     clearTimeout(wait)
+    land = undefined
     ahead = undefined
   }
   onCleanup(stay)
@@ -181,19 +195,29 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
   const lineOf = (el: Element | null) => el?.closest<HTMLElement>('[data-line]') ?? null
 
   const settle: Lines['settle'] = (change) => {
+    const box = path ? scrollerOf(path) : null
+    const down = box?.scrollTop ?? 0
     const before = new Map(movers().map((el) => [el, [el.offsetTop, el.offsetHeight] as const]))
     const held = ringOf()
     const from = held?.hasAttribute('data-on') ? before.get(lineOf(held) as HTMLElement) : undefined
     change()
-    if (reducedMotion()) return
+    // What has gone can leave the sheet too short for how far down it stood. It goes to its end here, or the
+    // browser takes it there while things slide, and Safari then ends a scroll that is on its way.
+    const end = box ? Math.max(0, box.scrollHeight - box.clientHeight) : 0
+    if (box && down > end) box.scrollTop = end
+    const back = Math.max(0, down - end)
+    const slides: Animation[] = []
+    if (reducedMotion()) return slides
     for (const el of movers()) {
       const was = before.get(el)
       if (!was || typeof el.animate !== 'function') continue
-      const up = was[0] - el.offsetTop
+      const up = was[0] - el.offsetTop - back
       if (up !== 0)
-        el.animate(
-          [{ transform: `translateY(${String(up)}px)` }, { transform: 'none' }],
-          MOVE.slide
+        slides.push(
+          el.animate(
+            [{ transform: `translateY(${String(up)}px)` }, { transform: 'none' }],
+            MOVE.slide
+          )
         )
       // Its piece of the line ends where the next question is on its way.
       const wire = el.querySelector<HTMLElement>(':scope > [data-wire]')
@@ -204,7 +228,7 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
     }
     // The ring goes from the question it was at to this one, and its dot once round on the way.
     const now = ringOf()
-    if (!now || now === held || typeof now.animate !== 'function') return
+    if (!now || now === held || typeof now.animate !== 'function') return slides
     const to = before.get(lineOf(now) as HTMLElement)
     if (from && to)
       now.animate(
@@ -212,18 +236,26 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
         MOVE.slide
       )
     now.firstElementChild?.animate([{ rotate: '45deg' }, { rotate: '405deg' }], MOVE.turn)
+    return slides
   }
 
   const put = (name: string | undefined, opened: string | undefined) => {
     if (at() === name && open() === opened) return
-    settle(() => {
+    const slides = settle(() => {
       batch(() => {
         setAt(name)
         if (name !== undefined) setRing(name)
         setOpen(opened)
       })
-      const line = entry(name)
-      if (line) reach(line.el)
+    })
+    const line = entry(name)
+    if (!line) return
+    reach(line.el)
+    // Safari can stop short of it while things slide: once they stand still it is looked at again.
+    if (slides.length === 0) return
+    const before = hands
+    void Promise.allSettled(slides.map((slide) => slide.finished)).then(() => {
+      if (hands === before && at() === name) reach(line.el)
     })
   }
 
@@ -262,9 +294,10 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
   const shut: Lines['shut'] = () => {
     stay()
     const name = open()
-    if (name === undefined) return false
     const line = entry(name)
-    const inside = line?.el.contains(document.activeElement) === true
+    // Questions of its own are there whenever one is at it: they are nothing that was opened.
+    if (!line || line.eager) return false
+    const inside = line.el.contains(document.activeElement)
     put(name, undefined)
     if (inside) line.focus(false)
     return true
@@ -304,6 +337,11 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
         first.focus(false)
         return
       }
+      const line = entry(name)
+      if (line && typed(line) && isTouchPrimary()) {
+        put(name, line.opens ? name : undefined)
+        return
+      }
       // Its row takes the focus at once, or the dialog looks for a field to give it to (dialogFocus.ts).
       go(name)
       // Its choices are drawn when this round of drawing is over.
@@ -331,16 +369,33 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
         ahead = then.name
         then.focus(true)
       }
-      wait = setTimeout(() => {
+      land = () => {
         const to = next(name)
         if (to === undefined) shut()
         else go(to)
-      }, LANDS_MS)
+      }
+      wait = setTimeout(land, LANDS_MS)
     },
     shut,
+    hold: () => {
+      hands += 1
+      clearTimeout(wait)
+    },
+    release: () => {
+      if (!land) return
+      clearTimeout(wait)
+      wait = setTimeout(land, LANDS_MS)
+    },
+    scrolled: () => {
+      hands += 1
+    },
     keep: () => {
-      const line = entry(at())
-      if (line) reach(line.el, true)
+      const field = document.activeElement
+      const line = lineOf(field)
+      if (!(field instanceof HTMLElement) || !line || !path?.contains(line)) return
+      reach(line, true)
+      // An open list can be higher than what is left.
+      reach(field, true)
     },
     settle,
     setPath: (el) => {

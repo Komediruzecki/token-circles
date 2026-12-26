@@ -366,8 +366,10 @@ none` as a declaration without a value, so in the build every date row kept its 
   brings its keyboard up for no field that takes the focus later, so after a choice the next field has it before the
   choice has landed (`answered`). From another page than Transactions "Transfer or more fields" changes the page first,
   and there an iPhone still waits for a tap. `tests/on-screen-keys.ts` is a keyboard as strict as that.
+- **An edit begins nowhere.** Asked for at one of its fields (a loan's "Edit rates") it stands there, on a phone without
+  the keyboard. Every other window still gives no field the focus on touch (`mobile-modals-no-overflow.spec.ts`).
 - **The sheet stands on the keyboard on every touch screen** (`formDialog.module.css`), not only up to 768 px, and the
-  question one is at stays in sight as it comes up (`keep`). With less than 280 px left, a phone on its side,
+  field one is in stays in sight as it comes up, also one of a question under a question (`keep`). With less than 280 px left, a phone on its side,
   `data-low-view` puts the cross, the title and the button into one row (`core/visualViewport.ts`).
 - **A typed day is read by `core/typedDate.ts`.** Without a year it is the nearest one, or for what has happened
   (`looks="behind"`) the last there was, and so is a day alone in this month: the next one, or the last. Typed over a day
@@ -406,22 +408,28 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The script every page waits for is 99.5 kB gzip**, of 100.00. It had 100 bytes left, and a new chunk takes about 40 for
   its name. `shared/receiptFiles.ts` (1.1 kB) is loaded by the one method of `core/api.ts` that uses it, and
   `formatShortCurrency` is in `core/shortCurrency.ts`.
-- **A press that began in a form doesn't shut it** (`utils/pressBeside.ts`). The browser clicks what the press and its
-  end are both in: a name selected with the mouse and let go beside the sheet was a click on the ground, which shut the
-  form. The step-up dialog already told the two apart (`ReauthDialog.tsx`).
+- **A press that began in a form or ended there doesn't shut it** (`utils/pressBeside.ts`). The browser clicks what the
+  press and its end are both in: a name selected with the mouse and let go beside the sheet was a click on the ground,
+  which shut the form. Only the forms on a line have it so far: some thirty other sheets compare the click's target alone.
+- **Nothing moves under a press.** An answer that was about to land waits until what is pressed meanwhile is let go
+  (`hold` and `release` in `lines.ts`): a second quick tap landed on whatever had slid under the finger.
+- **A scroll to a question is looked at again once all stands still.** A list that shuts leaves the sheet shorter than
+  how far down it stood. It goes to its end at once now, before the rest slides, and where Safari still stops a scroll
+  short, the question is brought back, unless the person has pressed or scrolled since (`settle` and `put`).
 
 ### A loan and what goes with it on the line
 
 - **`LoanForm.tsx` asks what `loanForm.ts` always held.** Name, amount, rate, term, first payment, net worth; a rate the
   loan changes to (`RateLine.tsx`) and the bank's own lines (`LoanBankLines.tsx`) come with their buttons. What is sent
   has not changed.
-- **The questions of a question** stand under it (`TextLine under`, `LineForm of`), and `MoreOf` is a button that adds one
-  more line each time it is pressed. Both came with the rates of a loan.
+- **The questions of a question** stand under it (`TextLine under`, `LineForm of`) for as long as one is at it: Escape is
+  the dialog's there. `MoreOf` is a button that adds one more line each time it is pressed. Both came with the rates of a
+  loan. A new rate starts blank, where it had the loan's own rate and payment 1.
 - **An extra payment asks for its day** (`extraPaymentForm.ts`) and sends the payment that day goes with
   (`paymentsDueBy`). The day itself goes as `paid_on` only where it counts: on a loan that follows its bank's plan, for a
   day that is no due date. There a due date and no day make the same plan. On any other loan a day changes how the rest
-  is worked out, so one goes only where it was saved with one. A loan whose first payment can't be read is asked for the
-  payment by its number.
+  is worked out, so one goes only where it was saved with one, and the list says the payment's due date. A loan whose
+  first payment can't be read is asked for the payment by its number.
 - **A policy, a fee and an extra payment are dialogs** (`LoanCostDialogs.tsx`, `ExtraPaymentDialog.tsx`), where the tabs
   held forms that stood open. Test ids: `loans-policy-add`, `loans-fee-add` and `loans-extra-add` open them, `…-save`
   sends. `loans-extra-edit-form`, `-edit-amount` and `-edit-month` are gone: a change opens the same form.
