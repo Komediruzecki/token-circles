@@ -13,6 +13,7 @@ import * as db from '../db';
 import { configuredBaseCurrency } from '../base-currency';
 import { localToday } from '../local-date';
 import { recalcGoalsByCategory } from '../recalc-goals';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { checkForgive, planForgive } from '../../../shared/peopleForgive';
 import { summarizeFields } from '../../../shared/refusal';
 import {
@@ -425,8 +426,8 @@ export async function mergePeopleRecords(
       profileId
     ),
   ]);
-  if (!source) throw new HttpError(404, 'Person not found');
-  if (!target) throw new HttpError(404, 'Target person not found');
+  if (!source) throw new HttpError(404, NOT_FOUND.person);
+  if (!target) throw new HttpError(404, NOT_FOUND.targetPerson);
 
   const countRow = await db.first<{ c: number }>(
     d1,
@@ -594,9 +595,9 @@ peopleRoutes.get('/api/people/unnamed/rows', requireAuth, async (c) => {
 peopleRoutes.get('/api/people/:id/rows', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const personId = parseInt(c.req.param('id'), 10);
-  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, 'Person not found');
+  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, NOT_FOUND.person);
   const result = await loadPersonLedger(c.env.DB, c.get('userId'), pid, personId);
-  if (!result) throw new HttpError(404, 'Person not found');
+  if (!result) throw new HttpError(404, NOT_FOUND.person);
   return c.json(result);
 });
 
@@ -604,7 +605,7 @@ peopleRoutes.get('/api/people/:id/rows', requireAuth, async (c) => {
 peopleRoutes.put('/api/people/:id', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const personId = parseInt(c.req.param('id'), 10);
-  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, 'Person not found');
+  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, NOT_FOUND.person);
 
   const existing = await db.first<PersonRecord>(
     c.env.DB,
@@ -612,7 +613,7 @@ peopleRoutes.put('/api/people/:id', requireAuth, async (c) => {
     personId,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Person not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.person);
 
   const patch = accept(checkPersonEdit(await c.req.json().catch(() => ({})), existing));
 
@@ -677,7 +678,7 @@ peopleRoutes.put('/api/people/:id', requireAuth, async (c) => {
 peopleRoutes.delete('/api/people/:id', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const personId = parseInt(c.req.param('id'), 10);
-  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, 'Person not found');
+  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, NOT_FOUND.person);
 
   const existing = await db.first<{ id: number }>(
     c.env.DB,
@@ -685,7 +686,7 @@ peopleRoutes.delete('/api/people/:id', requireAuth, async (c) => {
     personId,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Person not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.person);
 
   // A forgive row names the person too: deleting them would leave it forgiving no one.
   const used = await db.first<{ c: number }>(
@@ -707,7 +708,7 @@ peopleRoutes.delete('/api/people/:id', requireAuth, async (c) => {
 peopleRoutes.post('/api/people/:id/merge', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const sourceId = parseInt(c.req.param('id'), 10);
-  if (!Number.isInteger(sourceId) || sourceId <= 0) throw new HttpError(404, 'Person not found');
+  if (!Number.isInteger(sourceId) || sourceId <= 0) throw new HttpError(404, NOT_FOUND.person);
 
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
   const rawTarget = body.into_person_id;
@@ -732,11 +733,11 @@ peopleRoutes.post('/api/people/:id/merge', requireAuth, async (c) => {
 peopleRoutes.post('/api/people/:id/forgive', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const personId = parseInt(c.req.param('id'), 10);
-  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, 'Person not found');
+  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, NOT_FOUND.person);
   const body: unknown = await c.req.json().catch(() => ({}));
 
   const ledger = await loadPersonLedger(c.env.DB, c.get('userId'), pid, personId);
-  if (!ledger) throw new HttpError(404, 'Person not found');
+  if (!ledger) throw new HttpError(404, NOT_FOUND.person);
   const categories = await db.all<{ id: number; type: string; holds_loans: number | null }>(
     c.env.DB,
     'SELECT id, type, holds_loans FROM categories WHERE profile_id = ?',

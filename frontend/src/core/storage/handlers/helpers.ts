@@ -4,10 +4,12 @@
 import { daysInMonth } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../../shared/householdAccess'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { refusalOf } from '../../../../../shared/refusal'
 import { activeProfileId, profileOpenedHere } from '../../apiProfileScope'
 import { normalizedTransactionAmount } from '../../transactionAmount'
 import { getDB, IndexedDBAdapter, ProfileGoneError } from '../idb'
+import type { NotFoundMessages } from '../../../../../shared/notFound.messages'
 import type { FieldErrors } from '../../../../../shared/refusal'
 
 // Singleton: do NOT create additional IndexedDBAdapter instances.
@@ -24,7 +26,9 @@ export const json = (data: unknown, status = 200, pretty = false): Response => {
 
 export const ok = (data: Record<string, unknown> = {}): Response => json({ ok: true, ...data })
 
-export const notFound = (what: string): Response => json({ error: `${what} not found` }, 404)
+/** The 404 for a row that isn't there, as the Worker words it. */
+export const notFound = (what: keyof NotFoundMessages): Response =>
+  json({ error: NOT_FOUND[what] }, 404)
 
 /** The 400 for a body a check refused: `{ error, fields }`, as the Worker answers it. */
 export const refuse = (fields: FieldErrors): Response => json(refusalOf(fields), 400)

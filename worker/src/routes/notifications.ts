@@ -21,6 +21,7 @@ import { proofNeeded } from '../reauth';
 import { requireFeature } from '../plan';
 import { localToday, requestTimeZone } from '../local-date';
 import { WEEK_ONE_LIST, weekOneAhead } from '../weekOne';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 // Email/reminder preferences + test/trigger/unsubscribe. Per-type prefs live in `settings`
 // (email_notifications, email_budget_alerts, email_spending_report) on the active profile;
@@ -231,7 +232,7 @@ notificationsRoutes.post('/api/notifications/trigger', requireAuth, async (c) =>
     'SELECT id, email, plan, notifications_unsubscribed, unsubscribe_token FROM users WHERE id = ?',
     c.get('userId')
   );
-  if (!u) throw new HttpError(404, 'User not found');
+  if (!u) throw new HttpError(404, NOT_FOUND.user);
   const type = ((await c.req.json().catch(() => ({}))) as { type?: string }).type;
   const send =
     type === 'budget'

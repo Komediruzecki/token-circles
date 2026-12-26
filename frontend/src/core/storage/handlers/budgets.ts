@@ -12,9 +12,11 @@ import {
   checkRollover,
 } from '../../../../../shared/budgetSchema'
 import { formatDate } from '../../../../../shared/dateFormat'
+import { ENTRY_ANSWERS } from '../../../../../shared/entryAnswers.messages'
 import { inAlertOrder } from '../../../../../shared/householdOrder'
 import { compareText } from '../../../../../shared/i18n/format'
 import { toCents } from '../../../../../shared/money'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { localMonth } from '../../../utils/period'
 import { getDB, ProfileGoneError } from '../idb'
 import { excludedCategoryIds, filterExcludedTransactions } from './dataScope'
@@ -88,7 +90,7 @@ export async function budgetsUpdate(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const before = await currentProfileRecord('budgets', id, pid)
-  if (!before) return notFound('Budget')
+  if (!before) return notFound('budget')
   // Only the fields whose value the edit changes are checked and written (decision 2).
   const checked = checkBudgetEdit(body, before)
   if (!checked.ok) {
@@ -115,7 +117,7 @@ export async function budgetsDelete(
   const id = idParam(params)
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  if (!(await currentProfileRecord('budgets', id, pid))) return notFound('Budget')
+  if (!(await currentProfileRecord('budgets', id, pid))) return notFound('budget')
   await adapter.deleteBudget(id)
   return ok()
 }
@@ -854,7 +856,7 @@ export async function budgetsRollover(
 
     const budget = await db.get('budgets', id)
     if (!budget || (budget.profile_id as number) !== pid) {
-      return json({ error: 'Budget not found' }, 404)
+      return json({ error: NOT_FOUND.budget }, 404)
     }
 
     if (rollover_amount !== undefined) budget.rollover_amount = rollover_amount
@@ -914,7 +916,7 @@ export async function budgetsFromExpenses(body: unknown): Promise<Response> {
       expensesByCat.set(cid, (expensesByCat.get(cid) ?? 0) + getAmount(t))
     }
     if (expensesByCat.size === 0) {
-      return json({ ok: false, message: 'No expenses found for previous month' })
+      return json({ ok: false, message: ENTRY_ANSWERS.noExpensesBefore })
     }
 
     // Read and write in one transaction, so the month's budgets cannot change in between.
@@ -975,7 +977,7 @@ export async function budgetsBackfillFromSpending(
       (t: Record<string, unknown>) =>
         t.type === 'expense' && t.category_id !== null && !excludedIds.has(t.category_id as number)
     )
-    if (allTxns.length === 0) return json({ ok: false, message: 'No expenses to backfill' })
+    if (allTxns.length === 0) return json({ ok: false, message: ENTRY_ANSWERS.nothingToFill })
 
     if (!fromMonth || !toMonth) {
       let minM = '9999-99'
@@ -1001,7 +1003,7 @@ export async function budgetsBackfillFromSpending(
 
     const monthsList = Object.keys(totals)
     if (monthsList.length === 0) {
-      return json({ ok: false, message: 'No expenses in the selected range' })
+      return json({ ok: false, message: ENTRY_ANSWERS.noExpenses })
     }
 
     const fromStart = `${fromMonth}-01`
@@ -1066,7 +1068,7 @@ export async function budgetsDuplicateLast(body: unknown): Promise<Response> {
     )
 
     if (prevBudgets.length === 0) {
-      return json({ ok: false, message: 'No budgets found for previous month' })
+      return json({ ok: false, message: ENTRY_ANSWERS.noBudgetsBefore })
     }
 
     const currStart = monthStart(targetYear, targetMonth)

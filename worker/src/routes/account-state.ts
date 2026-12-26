@@ -10,6 +10,7 @@ import {
   sqliteDateTime,
   USER_STATE_MESSAGES,
 } from '../../../shared/accountState';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 /**
  * State that belongs to the signed-in account, not to the browser: the setup wizard's record, the
@@ -46,7 +47,7 @@ const WRITE_ATTEMPTS = 3;
 // written by another build: it is never replaced, and the write is refused (409).
 accountStateRoutes.put('/api/account/state/:key', requireAuth, async (c) => {
   const key = c.req.param('key');
-  if (!isUserStateKey(key)) throw new HttpError(404, 'Not found');
+  if (!isUserStateKey(key)) throw new HttpError(404, NOT_FOUND.any);
   const userId = c.get('userId');
   const body: unknown = await c.req.json().catch(() => null);
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {

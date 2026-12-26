@@ -7,6 +7,7 @@ import {
   receiptTypeOfBytes,
   safeReceiptName,
 } from '../../../../../shared/receiptFiles'
+import { RECEIPT_ANSWERS } from '../../../../../shared/receiptFiles.messages'
 import { receiptBytesFrom } from '../backup'
 import { getDB } from '../idb'
 import { adapter, currentProfileRecord, idParam, json, notFound, ok } from './helpers'
@@ -18,10 +19,18 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
     const file = (formData.get('receipt') ?? formData.get('file')) as File | null
     const transactionIdRaw = formData.get('transaction_id')
 
-    if (!file) return json({ error: 'No file uploaded' }, 400)
+    if (!file) return json({ error: RECEIPT_ANSWERS.noFileHere }, 400)
     // The five types the Worker's upload takes (shared/receiptFiles.ts), as it says it.
     const fileType = allowedReceiptType(file.type)
-    if (!fileType) return json({ error: `Unsupported file type: ${file.type || 'unknown'}` }, 400)
+    if (!fileType)
+      return json(
+        {
+          error: file.type
+            ? RECEIPT_ANSWERS.type({ type: file.type })
+            : RECEIPT_ANSWERS.typeUnknown,
+        },
+        400
+      )
     const name = safeReceiptName(file.name)
 
     let transactionId: number | null = null
@@ -34,7 +43,7 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
     const filename = `${Date.now()}-${name}`
     const db = await getDB()
     if (transactionId !== null && !(await currentProfileRecord('transactions', transactionId))) {
-      return notFound('Transaction')
+      return notFound('transaction')
     }
 
     // One receipt per transaction (mirrors the worker): re-upload replaces the old one
@@ -74,7 +83,7 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
 
 export async function receiptsGet(params: Record<string, string>): Promise<Response> {
   const receipt = await currentProfileRecord('receipts', idParam(params))
-  if (!receipt) return notFound('Receipt')
+  if (!receipt) return notFound('receipt')
   return json(receipt)
 }
 
@@ -82,7 +91,7 @@ export async function receiptsDelete(params: Record<string, string>): Promise<Re
   const db = await getDB()
   const id = idParam(params)
   const receipt = await currentProfileRecord('receipts', id)
-  if (!receipt) return notFound('Receipt')
+  if (!receipt) return notFound('receipt')
   await db.delete('receipts', id)
   return ok()
 }
@@ -101,7 +110,7 @@ function receiptFileResponse(receipt: Record<string, any>): Response {
 
 export async function receiptsGetFile(params: Record<string, string>): Promise<Response> {
   const receipt = await currentProfileRecord('receipts', idParam(params))
-  if (!receipt || !receipt.file_data) return notFound('Receipt file')
+  if (!receipt || !receipt.file_data) return notFound('receiptFile')
   return receiptFileResponse(receipt)
 }
 
@@ -109,7 +118,7 @@ export async function receiptsGetByTransaction(params: Record<string, string>): 
   const db = await getDB()
   const transactionId = idParam(params)
   if (!(await currentProfileRecord('transactions', transactionId))) {
-    return notFound('Transaction')
+    return notFound('transaction')
   }
   const receipts = await db.getAllFromIndex('receipts', 'by_transaction', transactionId)
   const pid = await adapter.getCurrentProfileId()
@@ -126,6 +135,6 @@ export async function receiptsGetFileByName(params: Record<string, string>): Pro
     all.push(...rows)
   }
   const receipt = all.find((r) => r.filename === filename)
-  if (!receipt || !receipt.file_data) return notFound('Receipt file')
+  if (!receipt || !receipt.file_data) return notFound('receiptFile')
   return receiptFileResponse(receipt)
 }

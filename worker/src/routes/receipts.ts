@@ -12,7 +12,9 @@ import {
 } from '../plan';
 import { HttpError } from '../http';
 import * as db from '../db';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { receiptFileHeaders, safeReceiptName } from '../../../shared/receiptFiles';
+import { RECEIPT_ANSWERS } from '../../../shared/receiptFiles.messages';
 
 // Port of backend/routes/receipts.js + backend/repositories/receiptsRepo.js.
 // Only the receipt *metadata* operations are ported here — the receipts table is
@@ -54,21 +56,23 @@ receiptsRoutes.get('/api/receipts', requireAuth, async (c) => {
 // and stores the object under the profile id.
 async function handleUpload(c: Context<AppEnv>): Promise<Response> {
   await requirePremium(c);
-  if (!c.env.RECEIPTS)
-    throw new HttpError(501, 'Receipt storage is not configured (R2 bucket missing)');
+  if (!c.env.RECEIPTS) throw new HttpError(501, RECEIPT_ANSWERS.noStorage);
   const pid = await getProfileId(c);
 
   const body = await c.req.parseBody();
   const file = body['receipt'] ?? body['file'];
-  if (!(file instanceof File)) throw new HttpError(400, 'No receipt file uploaded');
+  if (!(file instanceof File)) throw new HttpError(400, RECEIPT_ANSWERS.noFile);
   if (!(RECEIPT_ALLOWED_TYPES as readonly string[]).includes(file.type)) {
-    throw new HttpError(400, `Unsupported file type: ${file.type || 'unknown'}`);
+    throw new HttpError(
+      400,
+      file.type ? RECEIPT_ANSWERS.type({ type: file.type }) : RECEIPT_ANSWERS.typeUnknown
+    );
   }
   // Per plan, because an upload is bandwidth and R2 storage — the thing paid actually buys.
   // Falls back to the shared floor so a plan with no cap configured still refuses a huge file.
   const maxBytes = (await receiptMaxBytes(c)) || RECEIPT_MAX_BYTES;
   if (file.size > maxBytes) {
-    throw new HttpError(413, `File too large (max ${Math.round(maxBytes / 1024 / 1024)}MB)`);
+    throw new HttpError(413, RECEIPT_ANSWERS.size({ n: Math.round(maxBytes / 1024 / 1024) }));
   }
   // Pre-flight, so an over-quota upload is refused before the file is streamed to R2. It is not
   // the enforcement: counting and then inserting leaves a window where two uploads both see
@@ -80,7 +84,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
   );
   const limit = await receiptCountLimit(c);
   if (limit !== null && (countRow?.c ?? 0) >= limit) {
-    throw new HttpError(403, `Receipt limit reached (${limit} per profile)`);
+    throw new HttpError(403, RECEIPT_ANSWERS.most({ n: limit }));
   }
 
   const txRaw = body['transaction_id'];
@@ -96,7 +100,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
       transactionId,
       pid
     );
-    if (!ownsTx) throw new HttpError(404, 'Transaction not found');
+    if (!ownsTx) throw new HttpError(404, NOT_FOUND.transaction);
   }
 
   // receipts.transaction_id is UNIQUE — re-uploading for the same transaction replaces the
@@ -149,7 +153,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
             .bind(transactionId, key, name, file.type, file.size, key, pid, pid, limit)
             .run();
     if ((res.meta.changes ?? 0) === 0) {
-      throw new HttpError(403, `Receipt limit reached (${limit ?? 0} per profile)`);
+      throw new HttpError(403, RECEIPT_ANSWERS.most({ n: limit ?? 0 }));
     }
   } catch (e) {
     // Don't orphan the R2 object if the metadata insert fails.
@@ -172,8 +176,7 @@ receiptsRoutes.post('/api/receipts', requireAuth, handleUpload);
 // Scoped to the caller's profile (the Express version served any filename with no
 // ownership check — fixed here), then streamed straight from R2.
 receiptsRoutes.get('/api/receipts/file/:filename', requireAuth, async (c) => {
-  if (!c.env.RECEIPTS)
-    throw new HttpError(501, 'Receipt storage is not configured (R2 bucket missing)');
+  if (!c.env.RECEIPTS) throw new HttpError(501, RECEIPT_ANSWERS.noStorage);
   const pid = await getProfileId(c);
   const receipt = await db.first<ReceiptRow>(
     c.env.DB,
@@ -181,9 +184,9 @@ receiptsRoutes.get('/api/receipts/file/:filename', requireAuth, async (c) => {
     c.req.param('filename'),
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   const obj = await c.env.RECEIPTS.get(receipt.storage_path);
-  if (!obj) throw new HttpError(404, 'File not found');
+  if (!obj) throw new HttpError(404, NOT_FOUND.file);
   return new Response(obj.body, {
     headers: {
       ...receiptFileHeaders(receipt.file_type, receipt.original_name),
@@ -196,8 +199,7 @@ receiptsRoutes.get('/api/receipts/file/:filename', requireAuth, async (c) => {
 // This is the path the frontend's api.getReceiptFile() uses (and what the serverless
 // router serves); without it the receipt viewer 404s in server mode.
 receiptsRoutes.get('/api/receipts/:id/file', requireAuth, async (c) => {
-  if (!c.env.RECEIPTS)
-    throw new HttpError(501, 'Receipt storage is not configured (R2 bucket missing)');
+  if (!c.env.RECEIPTS) throw new HttpError(501, RECEIPT_ANSWERS.noStorage);
   const pid = await getProfileId(c);
   const receipt = await db.first<ReceiptRow>(
     c.env.DB,
@@ -205,9 +207,9 @@ receiptsRoutes.get('/api/receipts/:id/file', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   const obj = await c.env.RECEIPTS.get(receipt.storage_path);
-  if (!obj) throw new HttpError(404, 'File not found');
+  if (!obj) throw new HttpError(404, NOT_FOUND.file);
   return new Response(obj.body, {
     headers: {
       ...receiptFileHeaders(receipt.file_type, receipt.original_name),
@@ -228,7 +230,7 @@ receiptsRoutes.get('/api/receipts/transaction/:transactionId', requireAuth, asyn
     transactionId,
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   return c.json(receipt);
 });
 
@@ -243,7 +245,7 @@ receiptsRoutes.get('/api/receipts/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   return c.json(receipt);
 });
 
@@ -257,7 +259,7 @@ receiptsRoutes.delete('/api/receipts/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   if (c.env.RECEIPTS && receipt.storage_path) {
     await c.env.RECEIPTS.delete(receipt.storage_path).catch((e: unknown) => {
       console.error('R2 delete of receipt failed:', e);
@@ -276,7 +278,7 @@ receiptsRoutes.post('/api/receipts/:id/share', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   return c.json({
     ok: true,
     shareUrl: `/receipts/shared/${receipt.id}`,
@@ -293,7 +295,7 @@ receiptsRoutes.post('/api/receipts/:id/split', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   return c.json({ ok: true, splits: [], message: 'Receipt split successfully' });
 });
 
@@ -306,7 +308,7 @@ receiptsRoutes.post('/api/receipts/:id/categorize', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   const b = (await c.req.json().catch(() => ({}))) as Record<string, any>;
   return c.json({
     ok: true,
@@ -324,7 +326,7 @@ receiptsRoutes.post('/api/receipts/:id/export', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!receipt) throw new HttpError(404, 'Receipt not found');
+  if (!receipt) throw new HttpError(404, NOT_FOUND.receipt);
   return c.json({
     ok: true,
     exportUrl: `/receipts/export/${receipt.id}`,

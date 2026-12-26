@@ -9,6 +9,16 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The English of the app moves to messages files, continued
+
+- **What both runtimes answer beside a form has moved**: what isn't there (`shared/notFound.messages.ts`, one
+  text for each kind of row, where local-first put "not found" after its name), a change to several entries,
+  tags, categories or budgets (`entryAnswers.messages.ts`), a receipt's file, a transfer's accounts and
+  currencies, a whole profile and its backup (`profileAnswers.messages.ts`), and sending too often or twice
+  (`once.messages.ts`). The dialog for a new profile knows a full plan by its code (`plan_full`), which a
+  form hands over as `refusedAs()`. A request the app never makes ("transaction_ids array is required"), and
+  what is wrong inside a backup's file, stay in English.
+
 ### "One month": an example month to turn, and two ways into one's own
 
 - **`features/firstMonth`, a chunk of its own.** `month.ts` holds the made-up month in cents and every sum the screens show; `turn.ts` how

@@ -59,6 +59,7 @@ import { handleIngestEmail } from './import-email';
 import { sweepRateLimits } from './ratelimit';
 import { sweepOnceKeys } from './once';
 import { sweepAbandonedRestores } from './backup';
+import { NOT_FOUND } from '../../shared/notFound.messages';
 import { REPLAYED_HEADER } from '../../shared/once';
 import { sweepExpiredSessions } from './auth';
 import { sweepAuthLogs } from './authlog';
@@ -296,7 +297,7 @@ app.route('/', apiTokensRoutes);
 app.route('/', v1Routes);
 app.route('/', mcpRoutes);
 
-app.notFound((c) => c.json({ error: 'Not found' }, 404));
+app.notFound((c) => c.json({ error: NOT_FOUND.any }, 404));
 
 app.onError(errorResponse);
 

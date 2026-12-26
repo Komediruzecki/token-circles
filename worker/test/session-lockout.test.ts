@@ -16,7 +16,7 @@ import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword, sweepExpiredSessions } from '../src/auth';
 import { sessionCookie } from './helpers/session';
-import { humanWait } from '../src/ratelimit';
+import { tooManyAttempts } from '../src/ratelimit';
 
 const EMAIL = 'locked@example.com';
 const PASSWORD = 'correct horse battery staple';
@@ -163,14 +163,16 @@ describe('signing in repeatedly', () => {
   });
 });
 
-describe('humanWait', () => {
-  it('reads as something a person would say', () => {
-    expect(humanWait(30)).toBe('in 30 seconds');
-    expect(humanWait(60)).toBe('in 60 seconds');
-    expect(humanWait(120)).toBe('in about 2 minutes');
-    expect(humanWait(900)).toBe('in about 15 minutes');
+describe('too many attempts', () => {
+  it.each([
+    [30, 'in 30 seconds'],
+    [90, 'in 90 seconds'],
+    [91, 'in about 2 minutes'],
+    [900, 'in about 15 minutes'],
     // Never "in 0 seconds", which reads as "now" and is not.
-    expect(humanWait(0)).toBe('in 1 seconds');
+    [0, 'in 1 second'],
+  ])('says when to try again, %d seconds from now', (seconds, when) => {
+    expect(tooManyAttempts(seconds)).toBe(`Too many attempts. Please try again ${when}.`);
   });
 });
 

@@ -6,6 +6,7 @@ import { HttpError } from '../http';
 import * as db from '../db';
 import { profileRowDeletes } from '../profileData';
 import { STRIPE_API_VERSION } from '../stripe';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 // Account-level operations (distinct from profile CRUD). Today: permanent account deletion.
 export const accountRoutes = new Hono<AppEnv>();
@@ -50,7 +51,7 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
     'SELECT email, stripe_customer_id FROM users WHERE id = ?',
     userId
   );
-  if (!user) throw new HttpError(404, 'Account not found');
+  if (!user) throw new HttpError(404, NOT_FOUND.account);
 
   const matches =
     confirm.toLowerCase() === 'delete' ||

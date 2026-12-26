@@ -128,7 +128,7 @@ export async function accountsCreate(body: unknown, headers?: HeadersInit): Prom
 
 export async function accountsGet(params: Record<string, string>): Promise<Response> {
   const acct = await currentProfileRecord('accounts', idParam(params))
-  if (!acct) return notFound('Account')
+  if (!acct) return notFound('account')
   return json(acct)
 }
 
@@ -138,7 +138,7 @@ export async function accountsUpdate(
 ): Promise<Response> {
   const id = idParam(params)
   const before = await currentProfileRecord('accounts', id)
-  if (!before) return notFound('Account')
+  if (!before) return notFound('account')
   // Only the fields the body changes, checked as the Worker checks them (shared/accountSchema.ts).
   // The Accounts form sends every field it shows on every save: one sent back with the value the
   // row holds is neither checked nor written, so a row stored under older rules stays editable.
@@ -177,7 +177,7 @@ export async function accountsUpdate(
 export async function accountsDelete(params: Record<string, string>): Promise<Response> {
   try {
     const id = idParam(params)
-    if (!(await currentProfileRecord('accounts', id))) return notFound('Account')
+    if (!(await currentProfileRecord('accounts', id))) return notFound('account')
     await adapter.deleteAccount(id)
   } catch (err) {
     // Referenced accounts are rejected (audit A6) with a 409 so the UI can prompt the user
@@ -199,7 +199,7 @@ export async function accountsRecomputeBalances(): Promise<Response> {
 
 export async function accountsHistory(params: Record<string, string>): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('accounts', id))) return notFound('Account')
+  if (!(await currentProfileRecord('accounts', id))) return notFound('account')
   const history = await adapter.getBalanceHistory(id)
   return json(history)
 }
@@ -212,7 +212,7 @@ export async function accountsHistoryRecord(
   const balance = (body as Record<string, unknown>).balance as number
   if (typeof balance !== 'number') return json({ error: 'Balance required' }, 400)
   const accountId = idParam(params)
-  if (!(await currentProfileRecord('accounts', accountId))) return notFound('Account')
+  if (!(await currentProfileRecord('accounts', accountId))) return notFound('account')
   const id = await adapter.recordBalance(accountId, balance)
   // From L3 on, "Record balance" also saves a balance anchor for today, as on the Worker.
   const saved = await saveLocalAnchors(
@@ -236,10 +236,10 @@ export async function accountsHistoryRecord(
 export async function accountsHistoryDelete(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const accountId = idParam(params)
-  if (!(await currentProfileRecord('accounts', accountId))) return notFound('Account')
+  if (!(await currentProfileRecord('accounts', accountId))) return notFound('account')
   const historyId = idParam(params, 'p2')
   const entry = await db.get('balanceHistory', historyId)
-  if (!entry || entry.account_id !== accountId) return notFound('Balance history')
+  if (!entry || entry.account_id !== accountId) return notFound('balanceHistory')
   await db.delete('balanceHistory', historyId)
   return ok()
 }
@@ -289,7 +289,7 @@ export async function accountsReconciliationSummary(
     const pid = await adapter.getCurrentProfileId()
     const accountId = idParam(params)
     const account = await db.get('accounts', accountId)
-    if (!account || account.profile_id !== pid) return notFound('Account')
+    if (!account || account.profile_id !== pid) return notFound('account')
 
     const allTxns = await db.getAllFromIndex('transactions', 'by_profile', pid)
     const txns = (allTxns as Record<string, unknown>[]).filter((t) => t.account_id === accountId)

@@ -59,7 +59,7 @@ export async function portfolioHoldingsUpdate(
     const db = await getDB()
     // The active profile's own holding only, as the Worker's `AND profile_id = ?`.
     const existing = await currentProfileRecord('portfolioHoldings', id)
-    if (!existing) return notFound('Holding')
+    if (!existing) return notFound('holding')
     // Only what the edit changes is checked and written (decision 2): a field left out stays.
     const checked = checkHoldingEdit(body, existing)
     if (!checked.ok) return refuse(checked.fields)
@@ -76,7 +76,7 @@ export async function portfolioHoldingsDelete(params: Record<string, string>): P
   try {
     const id = idParam(params)
     const db = await getDB()
-    if (!(await currentProfileRecord('portfolioHoldings', id))) return notFound('Holding')
+    if (!(await currentProfileRecord('portfolioHoldings', id))) return notFound('holding')
     await db.delete('portfolioHoldings', id)
     return json({ ok: true })
   } catch (err) {

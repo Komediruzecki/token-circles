@@ -19,6 +19,8 @@ import {
   type CrossProfileLeg,
   type CrossProfileTransferRole,
 } from '../../../shared/crossProfileTransfer';
+import { CROSS_PROFILE_TRANSFER } from '../../../shared/crossProfileTransfer.messages';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import { loanCategoryDefaults, pickLoanCategoryName } from '../../../shared/peopleLedger';
 
 export const transfersRoutes = new Hono<AppEnv>();
@@ -110,7 +112,7 @@ transfersRoutes.post('/api/transfers/cross-profile', requireAuth, async (c) => {
     canAccessProfile(c.env.DB, userId, input.toProfileId, 'write'),
   ]);
   if (!canFrom || !canTo) {
-    throw new HttpError(403, 'Write access to both source and destination profiles is required');
+    throw new HttpError(403, CROSS_PROFILE_TRANSFER.bothSides);
   }
 
   const [fromAcct, toAcct] = await Promise.all([
@@ -127,9 +129,9 @@ transfersRoutes.post('/api/transfers/cross-profile', requireAuth, async (c) => {
       input.toProfileId
     ),
   ]);
-  if (!fromAcct) throw new HttpError(400, 'Source account does not belong to the source profile');
+  if (!fromAcct) throw new HttpError(400, CROSS_PROFILE_TRANSFER.fromElsewhere);
   if (!toAcct) {
-    throw new HttpError(400, 'Destination account does not belong to the destination profile');
+    throw new HttpError(400, CROSS_PROFILE_TRANSFER.toElsewhere);
   }
 
   const [fromProfile, toProfile, fromCatId, toCatId, fromBaseCurrency, toBaseCurrency] =
@@ -153,16 +155,13 @@ transfersRoutes.post('/api/transfers/cross-profile', requireAuth, async (c) => {
   const fromCurr = (fromAcct.currency || fromBaseCurrency || 'EUR').trim().toUpperCase();
   const toCurr = (toAcct.currency || toBaseCurrency || 'EUR').trim().toUpperCase();
   if (fromCurr !== toCurr) {
-    throw new HttpError(
-      400,
-      `Source account (${fromCurr}) and destination account (${toCurr}) must use the same currency`
-    );
+    throw new HttpError(400, CROSS_PROFILE_TRANSFER.currencies({ from: fromCurr, to: toCurr }));
   }
   const explicitCurr = input.currency ? input.currency.trim().toUpperCase() : '';
   if (explicitCurr && explicitCurr !== fromCurr) {
     throw new HttpError(
       400,
-      `Transfer currency (${explicitCurr}) must match the account currency (${fromCurr})`
+      CROSS_PROFILE_TRANSFER.currency({ currency: explicitCurr, account: fromCurr })
     );
   }
 
@@ -290,14 +289,14 @@ transfersRoutes.delete('/api/transfers/cross-profile/:groupId', requireAuth, asy
       WHERE transfer_group_id = ?`,
     groupId
   );
-  if (legs.length === 0) throw new HttpError(404, 'Cross-profile transfer not found');
+  if (legs.length === 0) throw new HttpError(404, NOT_FOUND.transfer);
 
   const involvedProfiles = [...new Set(legs.map((l) => l.profile_id))];
   const checks = await Promise.all(
     involvedProfiles.map((pid) => canAccessProfile(c.env.DB, userId, pid, 'write'))
   );
   if (checks.some((ok) => !ok)) {
-    throw new HttpError(403, 'Write access to all profiles in this transfer is required');
+    throw new HttpError(403, CROSS_PROFILE_TRANSFER.allSides);
   }
 
   const guard = halvesStillLinked(groupId, legs);

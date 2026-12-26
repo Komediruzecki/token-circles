@@ -31,6 +31,7 @@ import {
   snapshotDay,
   snapshotsWithAnchors,
 } from '../../../shared/netWorthTimeline';
+import { NOT_FOUND } from '../../../shared/notFound.messages';
 import type { AnchorSnapshot } from '../../../shared/netWorthTimeline';
 import { localToday, requestTimeZone } from '../local-date';
 import { accountOf, saveAnchors } from '../anchors';
@@ -182,7 +183,7 @@ accountsRoutes.get('/api/accounts/:id', requireAuth, async (c) => {
     c.req.param('id'),
     pid
   );
-  if (!account) throw new HttpError(404, 'Account not found');
+  if (!account) throw new HttpError(404, NOT_FOUND.account);
   return c.json(account);
 });
 
@@ -203,7 +204,7 @@ accountsRoutes.put('/api/accounts/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Account not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.account);
   const data: Record<string, unknown> = {
     ...accept(checkAccountEdit(b, existing)),
     ...accept(checkDriftSettings(b)),
@@ -267,7 +268,7 @@ accountsRoutes.delete('/api/accounts/:id', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!existing) throw new HttpError(404, 'Account not found');
+  if (!existing) throw new HttpError(404, NOT_FOUND.account);
   // Block deletion while a transaction still references the account as its source (account_id)
   // or transfer destination (transfer_account_id) — deleting it would strand those rows (audit
   // A6). Caller must reassign/delete them first. The account's own balance-history snapshots are
@@ -299,7 +300,7 @@ accountsRoutes.get('/api/accounts/:id/history', requireAuth, async (c) => {
     id,
     pid
   );
-  if (!account) throw new HttpError(404, 'Account not found');
+  if (!account) throw new HttpError(404, NOT_FOUND.account);
   const history = await db.all(
     c.env.DB,
     'SELECT * FROM account_balance_history WHERE account_id = ? ORDER BY recorded_at DESC',
@@ -315,7 +316,7 @@ accountsRoutes.post('/api/accounts/:id/history', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const id = c.req.param('id');
   const account = await accountOf(c.env.DB, pid, id);
-  if (!account) throw new HttpError(404, 'Account not found');
+  if (!account) throw new HttpError(404, NOT_FOUND.account);
   const b = (await c.req.json()) as Record<string, any>;
   const balance = parseFloat(b.balance ?? account.balance);
   if (isNaN(balance)) throw new HttpError(400, 'Invalid balance value');
@@ -361,7 +362,7 @@ accountsRoutes.get('/api/accounts/:id/reconciliation-summary', requireAuth, asyn
     id,
     pid
   );
-  if (!account) throw new HttpError(404, 'Account not found');
+  if (!account) throw new HttpError(404, NOT_FOUND.account);
   const amountSql = normalizedTransactionAmountSql();
   const unreconciled = await db.first<{ count: number; total: number }>(
     c.env.DB,

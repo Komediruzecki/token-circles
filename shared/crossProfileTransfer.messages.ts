@@ -15,6 +15,14 @@ const EN = {
   amount: 'Amount must be a positive number',
   date: 'Date must be in YYYY-MM-DD format',
   role: 'Role must be "standard", "borrowed", or "reimbursement"',
+
+  // What the routes add, once they've looked at the profiles and the accounts. A currency is its code.
+  bothSides: 'Write access to both source and destination profiles is required',
+  fromElsewhere: 'Source account does not belong to the source profile',
+  toElsewhere: 'Destination account does not belong to the destination profile',
+  allSides: 'Write access to all profiles in this transfer is required',
+  currencies: 'Source account ({from}) and destination account ({to}) must use the same currency',
+  currency: 'Transfer currency ({currency}) must match the account currency ({account})',
 } as const;
 
 export type CrossProfileTransferMessages = typeof EN;

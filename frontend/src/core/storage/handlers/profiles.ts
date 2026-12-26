@@ -111,7 +111,7 @@ export async function profilesCreate(body: unknown): Promise<Response> {
 export async function profilesGet(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const profile = await db.get('profiles', idParam(params))
-  if (!profile) return notFound('Profile')
+  if (!profile) return notFound('profile')
   return json(profile)
 }
 
@@ -123,7 +123,7 @@ export async function profilesUpdate(
   const db = await getDB()
   const profiles = (await db.getAll('profiles')) as ProfileRow[]
   const stored = profiles.find((p) => p.id === id)
-  if (!stored) return notFound('Profile')
+  if (!stored) return notFound('profile')
   const checked = checkProfileRename(body, stored)
   if (!checked.ok) return refuse(checked.fields)
   const { name } = checked.value
@@ -138,7 +138,7 @@ export async function profilesDelete(params: Record<string, string>): Promise<Re
   const profileId = idParam(params)
   const db = await getDB()
   const profile = await db.get('profiles', profileId)
-  if (!profile) return notFound('Profile')
+  if (!profile) return notFound('profile')
   // Every profile in this browser is the person's, so any of them can go, whichever is in use
   // (the Danger Zone names the one it deletes), but never the last: the app needs one to stand in.
   if ((await db.count('profiles')) <= 1) return json({ error: PROFILE_MESSAGES.onlyProfile }, 400)

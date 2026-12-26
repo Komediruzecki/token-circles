@@ -15,6 +15,7 @@ import {
 } from '../../../../../shared/loanHistory'
 import { bankDayOf } from '../../../../../shared/loanPayments'
 import { bankTermsOf } from '../../../../../shared/loanSchedule'
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { localToday } from '../../../utils/period'
 import {
   getDB,
@@ -52,7 +53,7 @@ async function loanOf(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const loan = await currentProfileRecord('loans', idParam(params), pid)
-  return loan ?? json({ error: 'Loan not found', code: LOAN_GONE }, 404)
+  return loan ?? json({ error: NOT_FOUND.loan, code: LOAN_GONE }, 404)
 }
 
 /** What the matcher reads for `loan`, as the Worker's proposalInputOf reads it. */

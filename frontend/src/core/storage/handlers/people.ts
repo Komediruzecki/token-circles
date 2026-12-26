@@ -2,6 +2,7 @@
  * People Ledger handlers ("Who owes whom" per person) — IndexedDB-backed parity
  * with worker/src/routes/people.ts.
  */
+import { NOT_FOUND } from '../../../../../shared/notFound.messages'
 import { checkForgive, planForgive } from '../../../../../shared/peopleForgive'
 import {
   checkPersonCreate,
@@ -501,11 +502,11 @@ export async function peopleGetRows(
 ): Promise<Response> {
   const pid = await writeProfileIdFromHeaders(headers)
   const personId = idParam(params)
-  if (!Number.isInteger(personId) || personId <= 0) return notFound('Person')
+  if (!Number.isInteger(personId) || personId <= 0) return notFound('person')
 
   const db = await getDB()
   const person = (await db.get(PEOPLE_STORE, personId)) as PersonRecord | undefined
-  if (!person || person.profile_id !== pid) return notFound('Person')
+  if (!person || person.profile_id !== pid) return notFound('person')
 
   const defaultCurrency = await ensureBaseCurrency(undefined, false)
   const combined = await loadLocalPersonExistingLoanRows(pid, person)
@@ -535,11 +536,11 @@ export async function peopleUpdate(
 ): Promise<Response> {
   const pid = await writeProfileIdFromHeaders(headers)
   const personId = idParam(params)
-  if (!Number.isInteger(personId) || personId <= 0) return notFound('Person')
+  if (!Number.isInteger(personId) || personId <= 0) return notFound('person')
 
   const db = await getDB()
   const existing = (await db.get(PEOPLE_STORE, personId)) as PersonRecord | undefined
-  if (!existing || existing.profile_id !== pid) return notFound('Person')
+  if (!existing || existing.profile_id !== pid) return notFound('person')
 
   const checked = checkPersonEdit(body, existing)
   if (!checked.ok) return refuse(checked.fields)
@@ -579,11 +580,11 @@ export async function peopleDelete(
 ): Promise<Response> {
   const pid = await writeProfileIdFromHeaders(headers)
   const personId = idParam(params)
-  if (!Number.isInteger(personId) || personId <= 0) return notFound('Person')
+  if (!Number.isInteger(personId) || personId <= 0) return notFound('person')
 
   const db = await getDB()
   const existing = (await db.get(PEOPLE_STORE, personId)) as PersonRecord | undefined
-  if (!existing || existing.profile_id !== pid) return notFound('Person')
+  if (!existing || existing.profile_id !== pid) return notFound('person')
 
   const txns = await db.getAllFromIndex('transactions', 'by_profile', pid)
   // A forgive row names the person too: deleting them would leave it forgiving no one.
@@ -606,7 +607,7 @@ export async function peopleMerge(
 ): Promise<Response> {
   const pid = await writeProfileIdFromHeaders(headers)
   const sourceId = idParam(params)
-  if (!Number.isInteger(sourceId) || sourceId <= 0) return notFound('Person')
+  if (!Number.isInteger(sourceId) || sourceId <= 0) return notFound('person')
 
   const rec =
     body && typeof body === 'object' && !Array.isArray(body)
@@ -634,12 +635,12 @@ export async function peopleMerge(
   const source = (await peopleStore.get(sourceId)) as PersonRecord | undefined
   if (!source || source.profile_id !== pid) {
     tx.abort()
-    return notFound('Person')
+    return notFound('person')
   }
   const target = (await peopleStore.get(intoId)) as PersonRecord | undefined
   if (!target || target.profile_id !== pid) {
     tx.abort()
-    return json({ error: 'Target person not found' }, 404)
+    return json({ error: NOT_FOUND.targetPerson }, 404)
   }
 
   const now = new Date().toISOString()
@@ -699,11 +700,11 @@ export async function peopleForgive(
 ): Promise<Response> {
   const pid = await writeProfileIdFromHeaders(headers)
   const personId = idParam(params)
-  if (!Number.isInteger(personId) || personId <= 0) return notFound('Person')
+  if (!Number.isInteger(personId) || personId <= 0) return notFound('person')
 
   const db = await getDB()
   const person = (await db.get(PEOPLE_STORE, personId)) as PersonRecord | undefined
-  if (!person || person.profile_id !== pid) return notFound('Person')
+  if (!person || person.profile_id !== pid) return notFound('person')
 
   const baseCurrency = await ensureBaseCurrency(undefined, false)
   const [rows, cats] = await Promise.all([

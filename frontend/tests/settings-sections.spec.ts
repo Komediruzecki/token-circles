@@ -21,6 +21,7 @@
  *   they were drawn in colours made for the dark one (1.86:1 to 2.32:1).
  */
 import { expect, test } from '@playwright/test'
+import { PLAN_FULL } from '../../shared/profileSchema'
 import { E2E_BASE } from './e2e-constants'
 import { gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -351,9 +352,13 @@ test('Profile dialog Upgrade opens Plan & billing and Back returns to Dashboard'
   await page.route('**/api/profiles', async (route) => {
     if (route.request().method() === 'POST') {
       await route.fulfill({
-        status: 402,
+        // As the Worker answers it (worker/src/routes/profiles.ts): the dialog goes by the code.
+        status: 403,
         contentType: 'application/json',
-        body: JSON.stringify({ error: 'Free plan is limited to 2 profiles. Upgrade for more.' }),
+        body: JSON.stringify({
+          error: 'Your plan allows up to 2 profiles. Upgrade for more.',
+          code: PLAN_FULL,
+        }),
       })
       return
     }

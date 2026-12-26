@@ -73,7 +73,7 @@ export async function tagsGetTransactions(params: Record<string, string>): Promi
   const db = await getDB()
   const pid = await adapter.getCurrentProfileId()
   const tagId = idParam(params)
-  if (!(await currentProfileRecord('tags', tagId))) return notFound('Tag')
+  if (!(await currentProfileRecord('tags', tagId))) return notFound('tag')
   const allTxns = await db.getAllFromIndex('transactions', 'by_profile', pid)
   const filtered = allTxns.filter((t: Record<string, unknown>) => {
     const tagIds = (t.tag_ids as number[]) || []
@@ -86,7 +86,7 @@ export async function tagsUpdate(params: Record<string, string>, body: unknown):
   const db = await getDB()
   const tagId = idParam(params)
   const tag = await currentProfileRecord('tags', tagId)
-  if (!tag) return notFound('Tag')
+  if (!tag) return notFound('tag')
   // Only what the edit changes is checked and written: a colour left out stays as it is.
   const checked = checkTagEdit(body, tag)
   if (!checked.ok) return refuse(checked.fields)
@@ -124,7 +124,7 @@ export async function tagsDelete(params: Record<string, string>): Promise<Respon
   const db = await getDB()
   const tagId = idParam(params)
   const tag = await currentProfileRecord('tags', tagId)
-  if (!tag) return notFound('Tag')
+  if (!tag) return notFound('tag')
   // Remove tag from all transactions that reference it — both the id list and the
   // denormalized copy the table renders from.
   const pid = await adapter.getCurrentProfileId()
@@ -162,7 +162,7 @@ export async function transactionTagsGet(params: Record<string, string>): Promis
     const pid = await adapter.getCurrentProfileId()
     const txId = idParam(params)
     const tx = await db.get('transactions', txId)
-    if (!tx || tx.profile_id !== pid) return notFound('Transaction')
+    if (!tx || tx.profile_id !== pid) return notFound('transaction')
     const tagIds: number[] = tx.tag_ids || []
     if (tagIds.length === 0) return json([])
     const allTags = await db.getAllFromIndex('tags', 'by_profile', pid)
@@ -184,7 +184,7 @@ export async function transactionTagsSet(
     const pid = await adapter.getCurrentProfileId()
     const txId = idParam(params)
     const tx = await db.get('transactions', txId)
-    if (!tx || tx.profile_id !== pid) return notFound('Transaction')
+    if (!tx || tx.profile_id !== pid) return notFound('transaction')
     const read = readTagIds((body as Record<string, unknown> | null)?.tagIds)
     if (!read.ok) return refuse(read.fields)
     const tagIds = read.value
