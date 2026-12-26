@@ -28,6 +28,7 @@
  */
 import { batch, createSignal, untrack } from 'solid-js'
 import { isUserStatePath } from '../../../shared/accountStateKeys'
+import { getProfiles } from './appStore'
 import { isReadSentAsPost } from './readsSentAsPost'
 import type { Accessor, Setter } from 'solid-js'
 
@@ -224,6 +225,18 @@ function savesBaseCurrency(path: string, body: unknown): boolean {
 }
 
 /**
+ * Whether a write can have given its profile a currency. An account saved in one nobody chose a
+ * currency for names the first, and so does a statement (worker/src/base-currency.ts). The profile list
+ * says who has none, and is read again for it.
+ */
+function givesACurrency(path: string, profileId: number | undefined): boolean {
+  if (!/^\/api\/(?:accounts|import)(?:[/?]|$)/.test(path)) return false
+  return untrack(() =>
+    getProfiles().some((profile) => profile.id === profileId && profile.currency === null)
+  )
+}
+
+/**
  * Whether a write to `/api/settings` saves only keys from the set above. A body this cannot read
  * as a JSON object with at least one key answers false, and the write bumps `settings` as before.
  */
@@ -312,7 +325,9 @@ export function invalidateForRequest(
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return
   if (savesOnlySettingsNobodyFollows(path, body)) return
   const tags = tagsForPath(path)
-  if (savesBaseCurrency(path, body) && !tags.includes('profiles')) tags.push('profiles')
+  if (tags.length > 0 && (savesBaseCurrency(path, body) || givesACurrency(path, profileId))) {
+    tags.push('profiles')
+  }
   const profiles = profileId === undefined ? [] : [profileId]
   // Part of a larger action: delivered with the rest of it, when it ends. See asOneWrite.
   if (actionsRunning > 0) {
