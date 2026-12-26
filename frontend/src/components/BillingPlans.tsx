@@ -689,7 +689,7 @@ export default function BillingPlans(props: {
                 data-testid="price-list"
                 style={{
                   display: 'inline-block',
-                  padding: '10px 14px 10px 0',
+                  padding: '14px 14px 14px 0',
                   color: 'var(--primary-text)',
                 }}
               >
