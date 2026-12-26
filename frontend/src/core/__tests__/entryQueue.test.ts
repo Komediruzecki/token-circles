@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../shared/householdAccess'
+import { ENTRY_QUEUE } from '../entryQueue.messages'
 import type * as ApiErrors from '../apiError'
 import type * as EntryQueue from '../entryQueue'
 import type * as EntryQueueWrites from '../entryQueueWrites'
@@ -207,7 +208,7 @@ describe('a quick entry', () => {
       const sent = net.createTransaction.mock.calls[0]?.[0] as { client_key: string }
       expect(queue.waitingEntries().map((entry) => entry.key)).toEqual([sent.client_key])
       expect(net.toast.mock.calls).toEqual([
-        [writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast()],
+        [ENTRY_QUEUE.waits('no-answer'), 'info', waitingToast()],
       ])
     } finally {
       vi.useRealTimers()
@@ -234,7 +235,7 @@ describe('a quick entry', () => {
         expect(queue.waitingCount()).toBe(0)
       })
       // Said once, as the sender says it, on the channel "this entry waits" is on.
-      expect(net.toast).toHaveBeenLastCalledWith(sender.sentWords(1), 'success', {
+      expect(net.toast).toHaveBeenLastCalledWith(ENTRY_QUEUE.sent(1), 'success', {
         channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
       })
       expect(saved).not.toHaveBeenCalled()
@@ -256,8 +257,8 @@ describe('a quick entry', () => {
     ])
     // Offline says so; out of reach says no answer came.
     expect(net.toast.mock.calls).toEqual([
-      [writes.WAITING_TOAST, 'info', waitingToast()],
-      [writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast()],
+      [ENTRY_QUEUE.waits('connection'), 'info', waitingToast()],
+      [ENTRY_QUEUE.waits('no-answer'), 'info', waitingToast()],
     ])
   })
 
@@ -268,7 +269,7 @@ describe('a quick entry', () => {
     expect(queue.storedEntries(ACCOUNT)).toEqual([
       expect.objectContaining({ key, profileId: 1, body: body('Market run') }),
     ])
-    expect(net.toast).toHaveBeenCalledWith(writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast())
+    expect(net.toast).toHaveBeenCalledWith(ENTRY_QUEUE.waits('no-answer'), 'info', waitingToast())
   })
 
   it('waits for the profile open in this tab, whichever one another tab opens meanwhile', async () => {
@@ -290,7 +291,7 @@ describe('a quick entry', () => {
     await vi.waitFor(() => {
       expect(queue.waitingCount()).toBe(1)
     })
-    expect(net.toast).toHaveBeenCalledWith(writes.WAITING_TOAST, 'info', waitingToast())
+    expect(net.toast).toHaveBeenCalledWith(ENTRY_QUEUE.waits('connection'), 'info', waitingToast())
   })
 
   it('refused on its first send, stays for Review with the Worker’s words', async () => {
@@ -302,7 +303,7 @@ describe('a quick entry', () => {
       expect(queue.refusedCount()).toBe(1)
     })
     expect(queue.waitingEntries()[0]).toMatchObject({ refused: 'Add an amount.' })
-    expect(net.toast).toHaveBeenCalledWith(writes.REFUSED_FIRST_SEND, 'warning', {
+    expect(net.toast).toHaveBeenCalledWith(ENTRY_QUEUE.refusedAtOnce, 'warning', {
       durationMs: 15_000,
       action: { label: 'Review', onClick: queue.openWaitingEntries },
     })
@@ -389,7 +390,7 @@ describe('a quick entry', () => {
     await vi.waitFor(() => {
       expect(queue.storedEntries(ACCOUNT)).toEqual([])
     })
-    expect(net.toast).not.toHaveBeenCalledWith(sender.sentWords(1), 'success', expect.anything())
+    expect(net.toast).not.toHaveBeenCalledWith(ENTRY_QUEUE.sent(1), 'success', expect.anything())
   })
 
   it('sent from another tab, is said to be in by the tab that said it waits', async () => {
@@ -408,7 +409,7 @@ describe('a quick entry', () => {
 
     writesA.heardLanded(landed ?? '')
     expect(net.toast.mock.calls).toEqual([
-      [sender.sentWords(1), 'success', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL }],
+      [ENTRY_QUEUE.sent(1), 'success', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL }],
     ])
     // Said once: hearing it again says nothing.
     writesA.heardLanded(landed ?? '')
@@ -440,7 +441,7 @@ describe('a quick entry', () => {
     })
     expect(queue.refusedCount()).toBe(0)
     expect(queue.unsentCount()).toBe(1)
-    expect(net.toast).toHaveBeenCalledWith(writes.SERVER_WAITING_TOAST, 'info', waitingToast())
+    expect(net.toast).toHaveBeenCalledWith(ENTRY_QUEUE.waits('server'), 'info', waitingToast())
   })
 
   /** Undo on the last "this entry waits" notice. */
@@ -458,7 +459,7 @@ describe('a quick entry', () => {
     await vi.waitFor(() => {
       expect(queue.storedEntries(ACCOUNT)).toEqual([])
     })
-    expect(net.toast).toHaveBeenLastCalledWith(writes.ENTRY_UNDONE, 'success')
+    expect(net.toast).toHaveBeenLastCalledWith(ENTRY_QUEUE.undone, 'success')
 
     net.state.connection = 'online'
     net.state.backOnline()
@@ -557,7 +558,7 @@ describe('a quick entry', () => {
     expect(net.apiDelete).toHaveBeenCalledWith('/api/transactions/41?confirmCheckChange=true', {
       profileId: 1,
     })
-    expect(net.toast).not.toHaveBeenCalledWith(sender.sentWords(1), 'success', expect.anything())
+    expect(net.toast).not.toHaveBeenCalledWith(ENTRY_QUEUE.sent(1), 'success', expect.anything())
   })
 
   it('Undo in one tab: another tab removes the row, and says nothing', async () => {
@@ -625,7 +626,7 @@ describe('a quick entry', () => {
   it('Undo on "Entry added" deletes the row it saved', async () => {
     await writes.removeSavedEntry(7)
     expect(net.deleteTransaction).toHaveBeenCalledWith(7, { confirmCheckChange: true })
-    expect(net.toast).toHaveBeenLastCalledWith(writes.ENTRY_UNDONE, 'success')
+    expect(net.toast).toHaveBeenLastCalledWith(ENTRY_QUEUE.undone, 'success')
 
     net.deleteTransaction.mockRejectedValueOnce(new ApiErrorCls(0, "You're offline."))
     await writes.removeSavedEntry(7)
@@ -727,7 +728,7 @@ describe('the entries waiting', () => {
       ['/api/transactions', { ...body('Market run'), client_key: first }, { profileId: 1 }],
       ['/api/transactions', { ...body('Bakery'), client_key: second }, { profileId: 2 }],
     ])
-    expect(net.toast).toHaveBeenLastCalledWith(sender.sentWords(2), 'success', {
+    expect(net.toast).toHaveBeenLastCalledWith(ENTRY_QUEUE.sent(2), 'success', {
       channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
     })
   })
@@ -738,14 +739,16 @@ describe('the entries waiting', () => {
     const toasts = await import('../toastStore')
     await addOffline('Market run')
     // What queueEntry asked api.toast for, shown as the real store shows it.
-    toasts.addToast(writes.WAITING_TOAST, 'info', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL })
+    toasts.addToast(ENTRY_QUEUE.waits('connection'), 'info', {
+      channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
+    })
     toasts.addToast('Saved your budget.', 'success')
     net.apiPost.mockResolvedValue({ id: 9 })
 
     expect(await sender.sendWaitingEntries()).toBe('done')
 
     expect(toasts.toasts().map((t) => t.message)).toEqual(['Saved your budget.'])
-    expect(net.toast).toHaveBeenLastCalledWith(sender.sentWords(1), 'success', {
+    expect(net.toast).toHaveBeenLastCalledWith(ENTRY_QUEUE.sent(1), 'success', {
       channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
     })
     for (const t of toasts.toasts()) toasts.removeToast(t.id)
@@ -808,7 +811,7 @@ describe('the entries waiting', () => {
     ])
     expect(queue.refusedCount()).toBe(1)
     expect(net.toast).toHaveBeenCalledWith(
-      sender.refusedWords(1),
+      ENTRY_QUEUE.refused(1),
       'warning',
       expect.objectContaining({ action: expect.objectContaining({ label: 'Review' }) })
     )
@@ -844,7 +847,7 @@ describe('the entries waiting', () => {
     expect(queue.refusedCount()).toBe(0)
     expect(net.toast).toHaveBeenCalledWith(sender.deletedWords(1), 'info', expect.anything())
     expect(net.toast).not.toHaveBeenCalledWith(
-      sender.refusedWords(1),
+      ENTRY_QUEUE.refused(1),
       expect.anything(),
       expect.anything()
     )
@@ -953,7 +956,7 @@ describe('the queue, as reviewed', () => {
     await vi.waitFor(() => {
       expect(queue.waitingCount()).toBe(4)
     })
-    expect(net.toast).toHaveBeenLastCalledWith(writes.SERVER_WAITING_TOAST, 'info', waitingToast())
+    expect(net.toast).toHaveBeenLastCalledWith(ENTRY_QUEUE.waits('server'), 'info', waitingToast())
     expect(queue.unsentCount()).toBe(4)
     expect(queue.refusedCount()).toBe(0)
   })

@@ -38,29 +38,25 @@ import {
   senderWork,
   storedEntries,
 } from './entryQueue'
+import { ENTRY_QUEUE } from './entryQueue.messages'
 import {
   blocksProfile,
   changeEntry,
   ENTRY_QUEUE_TOAST_CHANNEL,
   isUndone,
-  REFUSED_FALLBACK,
-  refusedWords,
   refusesEntry,
-  sentWords,
   tellLanded,
 } from './entryQueueWrites'
 import { withAnswerTimeout } from './requestTimeout'
 import { removeToastsByChannel } from './toastStore'
 import type { WaitingEntry } from './entryQueue'
 
-// Kept here too: what the sender says and decides, now shared with the outbox's first send.
-export { blocksProfile, REFUSED_FALLBACK, refusedWords, refusesEntry, sentWords }
+// Kept here too: what the sender decides, now shared with the outbox's first send.
+export { blocksProfile, refusesEntry }
 
 /** What the notice says once waiting entries turn out deleted since they were saved. */
 export function deletedWords(count: number): string {
-  return count === 1
-    ? "An entry that was waiting had already been saved, then deleted, maybe on another device. It won't be added again."
-    : `${count} entries that were waiting had already been saved, then deleted, maybe on another device. They won't be added again.`
+  return ENTRY_QUEUE.deleted(count)
 }
 
 /** How a pass ended: everything that could go went, or it waits for the connection or a sign-in. */
@@ -105,7 +101,7 @@ async function sendOne(
     if (isUndone(account, entry.key)) {
       return changeEntry(account, entry.key, () => null) ? 'undone' : 'wait'
     }
-    const reason = plainMessage(error, REFUSED_FALLBACK)
+    const reason = plainMessage(error, ENTRY_QUEUE.noReason)
     const blocked = blocksProfile(error)
     const kept = changeEntry(account, entry.key, (held) => ({
       ...held,
@@ -214,12 +210,12 @@ async function pass(): Promise<PassOutcome> {
   tellLanded(account, landed)
   // What this pass says takes the place of "this entry waits", never stacked under it.
   if (saved + deleted + refused > 0) removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
-  if (saved > 0) toast(sentWords(saved), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+  if (saved > 0) toast(ENTRY_QUEUE.sent(saved), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
   if (deleted > 0) toast(deletedWords(deleted), 'info', { durationMs: 12_000 })
   if (refused > 0) {
-    toast(refusedWords(refused), 'warning', {
+    toast(ENTRY_QUEUE.refused(refused), 'warning', {
       durationMs: 15_000,
-      action: { label: 'Review', onClick: openWaitingEntries },
+      action: { label: ENTRY_QUEUE.review, onClick: openWaitingEntries },
     })
   }
   return outcome

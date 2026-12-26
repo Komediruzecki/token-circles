@@ -122,6 +122,8 @@ const MOVED = [
   'core/confirmStore.ts',
   'core/deleteDisclosure.ts',
   'core/emailVerification.ts',
+  'core/entryQueueWrites.ts',
+  'core/entrySender.ts',
   'core/lastBackup.ts',
   'core/loadFailure.ts',
   'core/onceKeys.ts',

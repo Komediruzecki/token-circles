@@ -141,7 +141,9 @@ In the way:
    (`components/quickEntry.messages.ts`).
    And the command bar, the list of keys, the add button and what it offers on each page
    (`core/pageAdds.messages.ts`). What the command bar understands (`core/entry/parseEntry.ts`) is English
-   only: that is for the Croatian that comes later, with an example it understands.
+   only: that is for the Croatian that comes later, with an example it understands. And what is said about an
+   entry that waits on the device (`core/entryQueue.messages.ts`): why it waits, that it is in, refused or taken
+   back, and the question before a sign-out.
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).

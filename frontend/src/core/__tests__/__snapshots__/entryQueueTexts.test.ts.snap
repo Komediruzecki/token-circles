@@ -1,0 +1,123 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > a sign-out with one 1`] = `
+[
+  "Sign out with entries waiting?",
+  "1 entry hasn't reached your account yet.",
+  "Signed out, they stay on this device and go the next time you sign in here.",
+  "Sign out",
+  "Drop it and sign out",
+  "Stay signed in",
+]
+`;
+
+exports[`in English > a sign-out with two 1`] = `
+[
+  "Sign out with entries waiting?",
+  "2 entries haven't reached your account yet.",
+  "Signed out, they stay on this device and go the next time you sign in here.",
+  "Sign out",
+  "Drop them and sign out",
+  "Stay signed in",
+]
+`;
+
+exports[`in English > one deleted since 1`] = `
+[
+  "An entry that was waiting had already been saved, then deleted, maybe on another device. It won't be added again.",
+]
+`;
+
+exports[`in English > one refused 1`] = `
+[
+  "An entry that was waiting wasn't saved. Review it to fix it or drop it.",
+  "Review",
+  "REASON-A",
+]
+`;
+
+exports[`in English > one sent 1`] = `
+[
+  "The entry that was waiting is in your account now.",
+]
+`;
+
+exports[`in English > one sent from another tab 1`] = `
+[
+  "The entry that was waiting is in your account now.",
+]
+`;
+
+exports[`in English > refused at once 1`] = `
+[
+  "That entry wasn't saved. Review it to fix it or drop it.",
+  "Review",
+  "REASON-A",
+]
+`;
+
+exports[`in English > saved, and not taken back 1`] = `
+[
+  "Couldn't remove the entry. Find it on Transactions.",
+]
+`;
+
+exports[`in English > saved, and taken back 1`] = `
+[
+  "Entry removed.",
+]
+`;
+
+exports[`in English > taken back 1`] = `
+[
+  "Entry removed.",
+]
+`;
+
+exports[`in English > two deleted since 1`] = `
+[
+  "2 entries that were waiting had already been saved, then deleted, maybe on another device. They won't be added again.",
+]
+`;
+
+exports[`in English > two refused 1`] = `
+[
+  "2 entries that were waiting weren't saved. Review them to fix them or drop them.",
+  "Review",
+  "REASON-A",
+  "REASON-A",
+]
+`;
+
+exports[`in English > two sent 1`] = `
+[
+  "The 2 entries that were waiting are in your account now.",
+]
+`;
+
+exports[`in English > two sent from another tab 1`] = `
+[
+  "The 2 entries that were waiting are in your account now.",
+]
+`;
+
+exports[`in English > waits, answered with an error 1`] = `
+[
+  "Token Circles can't take this entry right now, so it waits on this device. It's added to your account once it can.",
+  "Undo",
+]
+`;
+
+exports[`in English > waits, offline 1`] = `
+[
+  "No connection, so this entry waits on this device. It's added to your account once you're back online.",
+  "Undo",
+]
+`;
+
+exports[`in English > waits, without an answer 1`] = `
+[
+  "Token Circles hasn't answered yet, so this entry waits on this device. It's added to your account once it does.",
+  "Undo",
+]
+`;

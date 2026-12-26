@@ -29,6 +29,7 @@ import {
   waitingEntries,
   waitsFor,
 } from './entryQueue'
+import { ENTRY_QUEUE } from './entryQueue.messages'
 import { holdListReads } from './quickEntryLists'
 import { QUICK_ADD_TIMEOUT_MS } from './requestTimeout'
 import { removeToastsByChannel } from './toastStore'
@@ -36,51 +37,6 @@ import type { Transaction } from '../types/models'
 import type { Connection } from './connectivity'
 import type { WaitCause, WaitingEntry } from './entryQueue'
 import type { QuickListName } from './quickEntryLists'
-
-/** What the quick entry says when its add waits here because the device is offline. */
-export const WAITING_TOAST =
-  "No connection, so this entry waits on this device. It's added to your account once you're back online."
-
-/**
- * What it says when the add got no answer while the device says it is online: a send that hung
- * (lie-fi, a slow connection, an iPhone just after its wifi dropped) or one dropped on the way.
- * "No connection" would not be true on a connection that is only slow.
- */
-export const NO_ANSWER_WAITING_TOAST =
-  "Token Circles hasn't answered yet, so this entry waits on this device. It's added to your account once it does."
-
-/**
- * What it says when Token Circles answered with an error of its own (a 500, or 502 to 504: it
- * can't take it right now). "Isn't answering" would not be true of a 500.
- */
-export const SERVER_WAITING_TOAST =
-  "Token Circles can't take this entry right now, so it waits on this device. It's added to your account once it can."
-
-const WAITING_WORDS: Readonly<Record<WaitCause, string>> = {
-  connection: WAITING_TOAST,
-  'no-answer': NO_ANSWER_WAITING_TOAST,
-  server: SERVER_WAITING_TOAST,
-}
-
-/** The reason kept for a refusal that gave none. */
-export const REFUSED_FALLBACK = "Token Circles didn't take this entry."
-
-/** What the toast says once waiting entries are in. */
-export function sentWords(count: number): string {
-  return count === 1
-    ? 'The entry that was waiting is in your account now.'
-    : `The ${count} entries that were waiting are in your account now.`
-}
-
-/** What the toast says when the Worker refused waiting entries. */
-export function refusedWords(count: number): string {
-  return count === 1
-    ? "An entry that was waiting wasn't saved. Review it to fix it or drop it."
-    : `${count} entries that were waiting weren't saved. Review them to fix them or drop them.`
-}
-
-/** What the toast says when an add from the outbox was refused on its first send. */
-export const REFUSED_FIRST_SEND = "That entry wasn't saved. Review it to fix it or drop it."
 
 /**
  * An answer that refuses the entry itself, which a resend would only get again. No answer, the
@@ -177,22 +133,19 @@ export function heardLanded(raw: string): void {
   if (mine.length === 0) return
   for (const key of mine) announced.delete(key)
   removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
-  toast(sentWords(mine.length), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+  toast(ENTRY_QUEUE.sent(mine.length), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
 }
 
 /** "This entry waits", on the channel the notice that it is in replaces, with Undo when it can. */
 function sayWaits(cause: WaitCause, key?: string): void {
   if (key !== undefined) announced.add(key)
-  toast(WAITING_WORDS[cause], 'info', {
+  toast(ENTRY_QUEUE.waits(cause), 'info', {
     channel: ENTRY_QUEUE_TOAST_CHANNEL,
     ...(key === undefined
       ? {}
-      : { action: { label: 'Undo', onClick: () => void undoWaitingEntry(key) } }),
+      : { action: { label: ENTRY_QUEUE.undo, onClick: () => void undoWaitingEntry(key) } }),
   })
 }
-
-/** What Undo says once the entry is gone. */
-export const ENTRY_UNDONE = 'Entry removed.'
 
 /**
  * Undo on "this entry waits". One never sent is taken out. One a send of which has started may be
@@ -215,7 +168,7 @@ export async function undoWaitingEntry(key: string): Promise<void> {
   }
   markFirstSend(key, false)
   removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
-  toast(ENTRY_UNDONE, 'success')
+  toast(ENTRY_QUEUE.undone, 'success')
 }
 
 /** Whether Undo was pressed for the entry `key` of `account` (it is kept marked `undone`). */
@@ -231,9 +184,9 @@ export function isUndone(account: string, key: string): boolean {
 export async function removeSavedEntry(id: number, say = true): Promise<void> {
   try {
     await api.deleteTransaction(id, { confirmCheckChange: true })
-    if (say) toast(ENTRY_UNDONE, 'success')
+    if (say) toast(ENTRY_QUEUE.undone, 'success')
   } catch (error) {
-    toast(plainMessage(error, "Couldn't remove the entry. Find it on Transactions."), 'error')
+    toast(plainMessage(error, ENTRY_QUEUE.notUndone), 'error')
   }
 }
 
@@ -321,7 +274,7 @@ async function firstSend(
       onSaved?.(transaction)
     } else if (stillHere) {
       removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
-      toast(sentWords(1), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+      toast(ENTRY_QUEUE.sent(1), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
     }
   } catch (error) {
     clearTimeout(timer)
@@ -344,16 +297,16 @@ async function firstSend(
       const { sendingSince: _since, ...rest } = held
       return {
         ...rest,
-        refused: plainMessage(error, REFUSED_FALLBACK),
+        refused: plainMessage(error, ENTRY_QUEUE.noReason),
         ...(blocked ? { profileBlocked: true as const } : {}),
       }
     })
     markFirstSend(entry.key, false)
     refreshWaitingEntries()
     removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
-    toast(REFUSED_FIRST_SEND, 'warning', {
+    toast(ENTRY_QUEUE.refusedAtOnce, 'warning', {
       durationMs: 15_000,
-      action: { label: 'Review', onClick: openWaitingEntries },
+      action: { label: ENTRY_QUEUE.review, onClick: openWaitingEntries },
     })
   } finally {
     // After onSaved, whose change is read with the send's own.
@@ -434,20 +387,12 @@ export async function confirmSignOutWithEntriesWaiting(): Promise<boolean> {
       ? untrack(waitingEntries).length
       : storedEntries(account).filter((entry) => entry.undone !== true).length
   if (count === 0) return true
-  const choice = await showChoice(
-    [
-      count === 1
-        ? "1 entry hasn't reached your account yet."
-        : `${count} entries haven't reached your account yet.`,
-      'Signed out, they stay on this device and go the next time you sign in here.',
-    ],
-    {
-      title: 'Sign out with entries waiting?',
-      confirmText: 'Sign out',
-      alternativeText: count === 1 ? 'Drop it and sign out' : 'Drop them and sign out',
-      cancelText: 'Stay signed in',
-    }
-  )
+  const choice = await showChoice([ENTRY_QUEUE.notThereYet(count), ENTRY_QUEUE.theyStay], {
+    title: ENTRY_QUEUE.signOutTitle,
+    confirmText: ENTRY_QUEUE.signOut,
+    alternativeText: ENTRY_QUEUE.dropAndSignOut(count),
+    cancelText: ENTRY_QUEUE.staySignedIn,
+  })
   if (choice === 'cancel') return false
   if (choice === 'alternative') dropAllWaitingEntries()
   return true
