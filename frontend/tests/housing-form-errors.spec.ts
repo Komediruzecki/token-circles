@@ -26,7 +26,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
-import { setDay } from './line-form'
+import { amountSays, setDay } from './line-form'
 import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -65,7 +65,9 @@ for (const mode of MODES) {
 
       await expect(nameField(page)).toHaveAttribute('aria-invalid', 'true')
       await expect(nameField(page)).toHaveAccessibleDescription('Name the property or the payment.')
-      await expect(amountField(page)).toHaveAccessibleDescription('Enter the monthly amount.')
+      await expect(amountField(page)).toHaveAccessibleDescription(
+        amountSays('Enter the monthly amount.')
+      )
       await expect(nameField(page)).toBeFocused()
 
       await nameField(page).fill(name)
@@ -74,7 +76,9 @@ for (const mode of MODES) {
       await submit(page)
 
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
-      await expect(amountField(page)).toHaveAccessibleDescription('Enter an amount more than zero.')
+      await expect(amountField(page)).toHaveAccessibleDescription(
+        amountSays('Enter an amount more than zero.')
+      )
       await expect(dueField(page)).toHaveAccessibleDescription(/^Enter a real date, like /)
       await expect(amountField(page)).toBeFocused()
       expect(writes).toEqual([])
@@ -130,7 +134,7 @@ test.describe('the housing dialog, cloud, a refusal from the Worker', () => {
 
     await expect(amountField(page)).toHaveAttribute('aria-invalid', 'true')
     await expect(amountField(page)).toHaveAccessibleDescription(
-      'Enter an amount below one trillion.'
+      amountSays('Enter an amount below one trillion.')
     )
     await expect(amountField(page)).toBeFocused()
     await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')

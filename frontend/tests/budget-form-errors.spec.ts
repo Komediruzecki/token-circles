@@ -24,7 +24,7 @@ import {
   navigateToRoute,
   openPageAdd,
 } from './test-helpers'
-import { choicesOf, choose, setAmount } from './line-form'
+import { amountSays, choicesOf, choose, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -136,9 +136,6 @@ async function money(page: Page, amount: number): Promise<string> {
   }, amount)
 }
 
-/** A description that opens with `words`, whatever hint follows them. */
-const startsWith = (words: string) => new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
-
 /** "October 2026": the month the page opens on, as the toast names it. */
 const thisMonth = () => new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 
@@ -243,7 +240,7 @@ for (const mode of MODES) {
 
         await expect(allocateAmount(page)).toHaveAttribute('aria-invalid', 'true')
         // The message, then the field's hint (what is left to allocate).
-        await expect(allocateAmount(page)).toHaveAccessibleDescription(startsWith(said))
+        await expect(allocateAmount(page)).toHaveAccessibleDescription(amountSays(said))
         await expect(allocateAmount(page)).toBeFocused()
       }
       expect(writes).toEqual([])

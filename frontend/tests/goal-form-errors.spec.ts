@@ -13,7 +13,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
-import { setAmount } from './line-form'
+import { amountSays, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -169,7 +169,7 @@ for (const mode of MODES) {
       await expect(nameField(page)).toHaveAccessibleDescription('Give the goal a name.')
       await expect(targetField(page)).toHaveAttribute('aria-invalid', 'true')
       await expect(targetField(page)).toHaveAccessibleDescription(
-        'Enter the amount you want to save.'
+        amountSays('Enter the amount you want to save.')
       )
       await expect(nameField(page)).toBeFocused()
 
@@ -178,7 +178,9 @@ for (const mode of MODES) {
       await submit(page)
 
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
-      await expect(targetField(page)).toHaveAccessibleDescription('Enter a target more than zero.')
+      await expect(targetField(page)).toHaveAccessibleDescription(
+        amountSays('Enter a target more than zero.')
+      )
       await expect(targetField(page)).toBeFocused()
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
@@ -218,7 +220,7 @@ for (const mode of MODES) {
         await funds.getByTestId('goal-contribute-submit').click()
 
         await expect(amount).toHaveAttribute('aria-invalid', 'true')
-        await expect(amount).toHaveAccessibleDescription(said)
+        await expect(amount).toHaveAccessibleDescription(amountSays(said))
         await expect(amount).toBeFocused()
       }
       expect(writes).toEqual([])

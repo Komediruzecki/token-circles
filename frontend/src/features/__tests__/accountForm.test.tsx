@@ -466,6 +466,9 @@ describe('a credit card and an overdraft', () => {
     type(field('Account name'), 'Visa')
     const owed = () =>
       dialog()!.querySelector<HTMLButtonElement>('[data-test-id="account-form-balance-below"]')
+    // Any account can be overdrawn, but for cash: what is in a wallet can't be less than nothing.
+    expect(owed()!.textContent).toBe('Overdrawn')
+    give(field('Account type'), 'cash')
     expect(owed()).toBeNull()
     give(field('Account type'), 'credit')
     expect(owed()!.textContent).toBe('Owed')
@@ -505,11 +508,7 @@ describe('a credit card and an overdraft', () => {
     await openAdd()
     type(field('Account name'), 'Pot')
     expect(onDemand()).toEqual(['Bank', 'Starting date', 'Overdraft limit', 'Interest rate'])
-    const overdrawn = () =>
-      dialog()!.querySelector('[data-test-id="account-form-balance-below"]')?.textContent
-    expect(overdrawn()).toBeUndefined()
     type(more('Overdraft limit'), '500')
-    expect(overdrawn()).toBe('Overdrawn')
     expect(explained('account-credit-limit-info')).toBe(
       "How far below zero the bank lets this account go. Leave it blank if there's no overdraft."
     )

@@ -19,6 +19,12 @@ export function cardAhead(type: string | null | undefined, balance: string): str
     : undefined
 }
 
+/** The word for a balance below zero on an account of this type. None on cash, unless it is below zero. */
+export function belowWord(type: string | null | undefined, balance: string): string | undefined {
+  if (isCard(type)) return BELOW_ZERO.owed
+  return isCash(type) && !belowZero(balance) ? undefined : BELOW_ZERO.overdrawn
+}
+
 export default function BelowZero(props: {
   /** The account's type. */
   type: string | null | undefined
@@ -34,21 +40,23 @@ export default function BelowZero(props: {
     props.onInput(turned)
     // No amount yet, or zero: the digits come next. On cash the button goes with the minus, and would take
     // the focus along.
-    if (!readAmount(turned) || (isCash(props.type) && !belowZero(turned))) {
+    if (!readAmount(turned) || belowWord(props.type, turned) === undefined) {
       props.field()?.focus({ preventScroll: true })
     }
   }
   return (
-    <Show when={!isCash(props.type) || belowZero(props.value)}>
-      <button
-        type="button"
-        class={`${styles.button} tc-choice`}
-        aria-pressed={belowZero(props.value)}
-        data-test-id={props.testId}
-        onClick={turn}
-      >
-        {isCard(props.type) ? BELOW_ZERO.owed : BELOW_ZERO.overdrawn}
-      </button>
+    <Show when={belowWord(props.type, props.value)}>
+      {(word) => (
+        <button
+          type="button"
+          class={`${styles.button} tc-choice`}
+          aria-pressed={belowZero(props.value)}
+          data-test-id={props.testId}
+          onClick={turn}
+        >
+          {word()}
+        </button>
+      )}
     </Show>
   )
 }

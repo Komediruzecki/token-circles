@@ -17,10 +17,6 @@ const EN = {
   // {currency} is "EUR".
   balanceCurrency: 'Balances are in {currency}, the currency chosen in Settings.',
   // Buttons under the balance that put it below zero: of a card, and of an account with an overdraft.
-  owed: 'Owed',
-  overdrawn: 'Overdrawn',
-  // Under a card's balance that is above zero. {button} is what the button under it says: "Owed".
-  cardAhead: 'That is money the bank owes you. If you owe it, press "{button}".',
   bank: 'Bank',
   startingDate: 'Starting date',
   startingDateInfo: 'The day the account had this balance.',

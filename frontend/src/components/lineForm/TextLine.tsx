@@ -6,11 +6,13 @@
  * was typed while one types, and as it was read once one is done (core/typedNumber.ts amountAtRest): 10000
  * is 10,000 and 126,5 is 126.50. A long amount is set smaller, so it is never cut off.
  */
-import { createEffect, For, Show } from 'solid-js'
+import { createEffect, createUniqueId, For, Show } from 'solid-js'
 import {
   amountAtRest,
+  belowZero,
   quantityAtRest,
   readAmount,
+  turnedAmount,
   unitPriceAtRest,
   writeAmount,
 } from '../../core/typedNumber'
@@ -62,6 +64,7 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
 export default function TextLine<T extends FormValues>(props: TextLineProps<T>): JSX.Element {
   const lines = useLines()
   const parts = fieldParts(props)
+  const signId = createUniqueId()
   let control!: HTMLInputElement | HTMLTextAreaElement
   const last = () => lines.next(props.name) === undefined
   const onEnter = (
@@ -86,7 +89,8 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       return parts.message() === undefined ? undefined : ('true' as const)
     },
     get 'aria-describedby'() {
-      return parts.describedBy()
+      // Its sign is hidden where it stands, and said with the amount.
+      return [props.sign && signId, parts.describedBy()].filter(Boolean).join(' ') || undefined
     },
     get required() {
       return props.required ?? props.optional !== true
@@ -113,24 +117,18 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
     const cents = Math.round(((readAmount(props.value) ?? 0) + by) * 100)
     props.onInput(writeAmount(Math.max(0, cents) / 100))
   }
-  const isBelow = () => {
-    const amount = readAmount(props.value)
-    return amount === null ? /^\s*[-−]/.test(props.value) : amount < 0
-  }
   const turn = () => {
-    const amount = readAmount(props.value)
-    const typed = props.value.trim()
-    if (amount !== null) props.onInput(writeAmount(-amount))
-    else props.onInput(isBelow() ? typed.replace(/^[-−]\s*/, '') : `-${typed}`)
-    // Its digits come after the minus.
-    if (typed === '') control.focus({ preventScroll: true })
+    props.onInput(turnedAmount(props.value))
+    // No amount yet, or zero: its digits come next. Where the button goes with the minus (cash), it would
+    // take the focus along.
+    if (!readAmount(props.value) || !props.below) control.focus({ preventScroll: true })
   }
   const Below = (below: { word: string }) => (
     <div class={`${styles.foot} ${styles.nudge}`}>
       <button
         type="button"
         class={`${styles.act} tc-choice`}
-        aria-pressed={isBelow()}
+        aria-pressed={belowZero(props.value)}
         data-test-id={props.testId && `${props.testId}-below`}
         onClick={turn}
       >
@@ -309,7 +307,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         }}
       >
         <Show when={props.sign}>
-          <span class={styles.sign} aria-hidden="true">
+          <span id={signId} class={styles.sign} data-sign="" aria-hidden="true">
             {props.sign}
           </span>
         </Show>

@@ -20,7 +20,7 @@ import {
   openPageAdd,
   pressInMenu,
 } from './test-helpers'
-import { choicesOf, choose, setAmount, setDay } from './line-form'
+import { amountSays, choicesOf, choose, setAmount, setDay } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -237,7 +237,7 @@ for (const mode of MODES) {
 
       await expect(nameField(page)).toHaveAttribute('aria-invalid', 'true')
       await expect(nameField(page)).toHaveAccessibleDescription('Give the bill a name.')
-      await expect(amountField(page)).toHaveAccessibleDescription('Enter the amount.')
+      await expect(amountField(page)).toHaveAccessibleDescription(amountSays('Enter the amount.'))
       await expect(dateField(page)).toHaveAccessibleDescription('Choose the date it is due.')
       await expect(nameField(page)).toBeFocused()
 
@@ -248,7 +248,9 @@ for (const mode of MODES) {
 
       await expect(nameField(page)).not.toHaveAttribute('aria-invalid', 'true')
       await expect(dateField(page)).not.toHaveAttribute('aria-invalid', 'true')
-      await expect(amountField(page)).toHaveAccessibleDescription('Enter an amount more than zero.')
+      await expect(amountField(page)).toHaveAccessibleDescription(
+        amountSays('Enter an amount more than zero.')
+      )
       await expect(amountField(page)).toBeFocused()
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)

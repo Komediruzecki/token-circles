@@ -92,9 +92,13 @@ export const answer = (root: ParentNode, label: string, value: string): void => 
 
 /** The words that describe a control: what is wrong with its answer, a warning under it. */
 export function saidOf(control: HTMLElement): string {
-  return (control.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => words(document.getElementById(id)))
-    .join(' | ')
+  return (
+    (control.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id))
+      // An amount's sign is said first. What is worked out about it comes after.
+      .filter((part) => part !== null && !part.hasAttribute('data-sign'))
+      .map((part) => words(part))
+      .join(' | ')
+  )
 }
