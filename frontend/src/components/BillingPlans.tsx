@@ -684,6 +684,8 @@ export default function BillingPlans(props: {
             {(list, i) => (
               <a
                 href={`${API}${list.path}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 data-testid="price-list"
                 style={{
                   display: 'inline-block',
