@@ -12,6 +12,7 @@
  * headless canvas (reportCharts.test.ts).
  */
 import { hexA, OTHER_COLOR, paletteColor } from '../brandPalette'
+import { PDF_REPORT } from './pdfReports.messages'
 import type { ChartData } from 'chart.js'
 import type { PdfReportTheme } from '../brandPalette'
 
@@ -52,7 +53,7 @@ export function computeOrbitRings(
   const top = sorted.slice(0, maxRings)
   const rest = sorted.slice(maxRings)
   const rings: OrbitRing[] = top.map((r, i) => ({
-    name: r.name || 'Uncategorized',
+    name: r.name || PDF_REPORT.noCategory,
     color: r.color || paletteColor(i),
     amount: r.total,
     share: r.total / total,
@@ -60,7 +61,7 @@ export function computeOrbitRings(
   if (rest.length) {
     const restAmount = rest.reduce((s, r) => s + r.total, 0)
     rings.push({
-      name: `Other (${rest.length})`,
+      name: PDF_REPORT.others({ count: rest.length }),
       color: OTHER_COLOR,
       amount: restAmount,
       share: restAmount / total,
@@ -156,7 +157,7 @@ export function buildIncomeExpenseBar(
     labels: monthly.map((m) => m.month),
     datasets: [
       {
-        label: 'Income',
+        label: PDF_REPORT.income,
         data: monthly.map((m) => m.income),
         backgroundColor: hexA(theme.income, theme.dark ? 0.8 : 0.85),
         borderColor: theme.income,
@@ -165,7 +166,7 @@ export function buildIncomeExpenseBar(
         borderSkipped: false,
       },
       {
-        label: 'Expenses',
+        label: PDF_REPORT.expenses,
         data: monthly.map((m) => m.expense),
         backgroundColor: hexA(theme.expense, theme.dark ? 0.8 : 0.85),
         borderColor: theme.expense,
@@ -187,7 +188,7 @@ export function buildCashFlowLine(
     labels,
     datasets: [
       {
-        label: 'Cash Flow',
+        label: PDF_REPORT.cashFlow,
         data,
         borderColor: theme.net,
         backgroundColor: hexA(theme.net, 0.12),

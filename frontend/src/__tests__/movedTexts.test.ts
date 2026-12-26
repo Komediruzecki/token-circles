@@ -134,6 +134,7 @@ const MOVED = [
   'core/restoreNotice.ts',
   'core/spotlightStore.ts',
   'core/startAgain.ts',
+  'core/storage/clientPdfReports.ts',
   'core/storage/connectionNotices.ts',
   'core/storage/moveData.ts',
   'core/storage/restoreFailure.ts',
@@ -304,6 +305,7 @@ const MOVED = [
   '../../shared/reauth.ts',
   '../../shared/recurringSchema.ts',
   '../../shared/refusal.ts',
+  '../../shared/reportFooter.ts',
   '../../shared/rememberedSchema.ts',
   '../../shared/retirementGoalSchema.ts',
   '../../shared/retirementPlanSchema.ts',
@@ -405,6 +407,14 @@ const STAYS: Record<string, readonly string[]> = {
   'core/loadFailure.ts': ['No answer within the time limit'],
   // An error that is caught, and never shown.
   'core/reauth.ts': ['Nothing changed.'],
+  // Why a report failed, for the console: the page says that it did. And the app's name before a date.
+  'core/storage/clientPdfReports.ts': [
+    'Failed to load report data from the server',
+    'Chart render timed out',
+    'no 2d context',
+    'svg raster failed',
+    'Token Circles | {}',
+  ],
   // What is wrong with the list itself, for whoever changes it: a test reads these.
   'core/pageAdds.ts': [
     'Add transaction',

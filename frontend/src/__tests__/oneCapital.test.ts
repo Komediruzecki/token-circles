@@ -79,6 +79,7 @@ const NOT_READ = [
   // The PDF reports and the API's answers. The Worker has the same words, and both change together.
   'frontend/src/core/storage/clientPdfReports.ts',
   'frontend/src/core/storage/handlers/',
+  'frontend/src/core/storage/pdfReports.messages.ts',
   'frontend/src/core/storage/reportCharts.ts',
   // Thrown for the console.
   'frontend/src/core/api.ts',

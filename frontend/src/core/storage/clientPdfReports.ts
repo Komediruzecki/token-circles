@@ -4,7 +4,7 @@
  */
 import { isExcludedCategory } from '../../../../shared/dataScope'
 import { formatDate, monthName } from '../../../../shared/dateFormat'
-import { formatMoney } from '../../../../shared/i18n/format'
+import { formatMoney, formatPercent } from '../../../../shared/i18n/format'
 import { reportFooter } from '../../../../shared/reportFooter'
 import { getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
@@ -13,6 +13,7 @@ import { txBaseValue } from '../../core/currency'
 import { ensurePdfFonts, PDF_FONT } from '../../core/reportFonts'
 import { annualSpan, spanMonths } from '../../utils/reportSpan'
 import { getDB } from './idb'
+import { PDF_REPORT } from './pdfReports.messages'
 import {
   buildCashFlowLine,
   buildCategoryDoughnut,
@@ -142,6 +143,14 @@ export async function loadReportSource(
 function money(n: number): string {
   return formatMoney(n, getLocalCurrency())
 }
+
+/** "12.3%", rounded as toFixed does. */
+const percent = (value: number): string =>
+  formatPercent(Number(value.toFixed(1)), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  })
 
 // ── Chart rendering via Web Worker ───────────────────────────────────────────
 
@@ -499,7 +508,7 @@ export async function generateMonthlyPdf(month: string, dark: boolean): Promise<
   for (const t of txns as Transaction[]) {
     const cat =
       t.category_id !== null && t.category_id !== undefined ? catMap.get(t.category_id)! : undefined
-    const name = cat?.name || 'Uncategorized'
+    const name = cat?.name || PDF_REPORT.noCategory
     const color = cat?.color || '#94a3b8'
     const amt = Math.abs(txBaseValue(t))
     if (t.type === 'income') {
@@ -532,18 +541,18 @@ export async function generateMonthlyPdf(month: string, dark: boolean): Promise<
   const { doc, ctx } = await initReport(dark)
   const { theme } = ctx
   const pageW = doc.internal.pageSize.getWidth()
-  addTitle(doc, ctx, 'Monthly Financial Report', formatDate(new Date(y, m - 1, 1), 'monthLong'))
+  addTitle(doc, ctx, PDF_REPORT.monthly, formatDate(new Date(y, m - 1, 1), 'monthLong'))
 
   let posY = addSummaryBox(
     doc,
     ctx,
     [
-      { label: 'Total Income', value: money(totalIncome), color: theme.rgb.income },
-      { label: 'Total Expenses', value: money(totalExpense), color: theme.rgb.expense },
-      { label: 'Net Savings', value: money(net), color: moneyRgb(theme, net) },
+      { label: PDF_REPORT.totalIncome, value: money(totalIncome), color: theme.rgb.income },
+      { label: PDF_REPORT.totalExpenses, value: money(totalExpense), color: theme.rgb.expense },
+      { label: PDF_REPORT.netSavings, value: money(net), color: moneyRgb(theme, net) },
     ],
     55,
-    'Monthly Summary'
+    PDF_REPORT.monthlySummary
   )
 
   // Category orbit heroes (income + expense): brand rings rasterized here on the
@@ -571,8 +580,11 @@ export async function generateMonthlyPdf(month: string, dark: boolean): Promise<
       drawOrbitCore(doc, ctx, cx, posY + heroSize / 2, money(total), coreLabel)
       addChartCaption(doc, ctx, caption, cx, posY + heroSize + 12)
     }
-    drawHero(incomeHero, leftCx, incomeRows, `earned · ${monthName(m)}`, 'Income by Category')
-    drawHero(expenseHero, rightCx, expenseRows, `spent · ${monthName(m)}`, 'Expenses by Category')
+    const month = monthName(m)
+    const earned = PDF_REPORT.earned({ month })
+    const spent = PDF_REPORT.spent({ month })
+    drawHero(incomeHero, leftCx, incomeRows, earned, PDF_REPORT.incomeByCategory)
+    drawHero(expenseHero, rightCx, expenseRows, spent, PDF_REPORT.expensesByCategory)
     posY += heroSize + 22
   }
 
@@ -596,8 +608,8 @@ export async function generateMonthlyPdf(month: string, dark: boolean): Promise<
     posY = addSectionTable(
       doc,
       ctx,
-      'Category Breakdown',
-      ['Category', 'Income', 'Expenses', 'Net'],
+      PDF_REPORT.byCategory,
+      [PDF_REPORT.category, PDF_REPORT.income, PDF_REPORT.expenses, PDF_REPORT.net],
       [135, 90, 90, 90],
       categories.map(([name, v]) => {
         const net = v.income - v.expense
@@ -641,7 +653,7 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
     const moIdx = parseInt(t.date.substring(5, 7)) - 1
     const cat =
       t.category_id !== null && t.category_id !== undefined ? catMap.get(t.category_id)! : undefined
-    const name = cat?.name || 'Uncategorized'
+    const name = cat?.name || PDF_REPORT.noCategory
     const color = cat?.color || '#94a3b8'
     const amt = Math.abs(txBaseValue(t))
     if (t.type === 'income') {
@@ -715,27 +727,27 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
   addTitle(
     doc,
     ctx,
-    `Annual Financial Report ${year}`,
+    PDF_REPORT.annual({ year }),
     span.soFar
-      ? `Token Circles | ${spanMonths(span)} ${year}, so far | Generated: ${formatDate(new Date())}`
-      : `Token Circles | Generated: ${formatDate(new Date())}`
+      ? PDF_REPORT.madeSoFar({ months: spanMonths(span), year, day: formatDate(new Date()) })
+      : PDF_REPORT.made({ day: formatDate(new Date()) })
   )
 
   let posY = addSummaryBox(
     doc,
     ctx,
     [
-      { label: 'Total Income', value: money(totalIncome), color: theme.rgb.income },
-      { label: 'Total Expenses', value: money(totalExpense), color: theme.rgb.expense },
-      { label: 'Net Savings', value: money(net), color: moneyRgb(theme, net) },
+      { label: PDF_REPORT.totalIncome, value: money(totalIncome), color: theme.rgb.income },
+      { label: PDF_REPORT.totalExpenses, value: money(totalExpense), color: theme.rgb.expense },
+      { label: PDF_REPORT.netSavings, value: money(net), color: moneyRgb(theme, net) },
       {
-        label: 'Savings Rate',
-        value: `${savingsRate.toFixed(1)}%`,
+        label: PDF_REPORT.savingsRate,
+        value: percent(savingsRate),
         color: moneyRgb(theme, savingsRate),
       },
     ],
     52,
-    'Annual Summary'
+    PDF_REPORT.annualSummary
   )
 
   // Charts: category orbit hero + income/expense bar side by side
@@ -751,15 +763,15 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
         heroCx,
         posY + heroSize / 2,
         money(computeOrbitRings(topRows).total),
-        `spent · ${year}`
+        PDF_REPORT.spentInYear({ year })
       )
-      addChartCaption(doc, ctx, 'Spending by Category', heroCx, chartLabelY)
+      addChartCaption(doc, ctx, PDF_REPORT.spendingByCategory, heroCx, chartLabelY)
     }
     if (barUrl) {
       const barX = 15 + colChartW + 15
       doc.addImage(barUrl, 'PNG', barX, posY, colChartW, colChartH)
       URL.revokeObjectURL(barUrl)
-      addChartCaption(doc, ctx, 'Monthly Income vs Expenses', barX + colChartW / 2, chartLabelY)
+      addChartCaption(doc, ctx, PDF_REPORT.incomeAndExpenses, barX + colChartW / 2, chartLabelY)
     }
     posY += colChartH + 28
   }
@@ -772,7 +784,7 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
     }
     doc.addImage(lineUrl, 'PNG', 15, posY, lineDisplayW, lineDisplayH)
     URL.revokeObjectURL(lineUrl)
-    addChartCaption(doc, ctx, 'Cumulative Cash Flow', pageW / 2, posY + lineDisplayH + 12)
+    addChartCaption(doc, ctx, PDF_REPORT.runningTotal, pageW / 2, posY + lineDisplayH + 12)
   }
 
   addFooter(doc, ctx)
@@ -783,8 +795,8 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
   addSectionTable(
     doc,
     ctx,
-    'Monthly Breakdown',
-    ['Month', 'Income', 'Expenses', 'Net', 'Running Balance'],
+    PDF_REPORT.byMonth,
+    [PDF_REPORT.month, PDF_REPORT.income, PDF_REPORT.expenses, PDF_REPORT.net, PDF_REPORT.balance],
     [65, 90, 90, 90, 100],
     monthly.map((m, i) => {
       const n = m.income - m.expense
@@ -813,7 +825,7 @@ export async function generateTaxSummaryPdf(year: number, dark: boolean): Promis
   for (const t of txns as Transaction[]) {
     const cat =
       t.category_id !== null && t.category_id !== undefined ? catMap.get(t.category_id)! : undefined
-    const name = cat?.name || 'Uncategorized'
+    const name = cat?.name || PDF_REPORT.noCategory
     const amt = Math.abs(txBaseValue(t))
     if (cat?.tax_deductible) {
       if (!taxMap[name]) taxMap[name] = { count: 0, total: 0 }
@@ -841,23 +853,31 @@ export async function generateTaxSummaryPdf(year: number, dark: boolean): Promis
   const { theme } = ctx
   const pageW = doc.internal.pageSize.getWidth()
 
-  addTitle(doc, ctx, `Year-End Tax Summary ${year}`, formatDate(new Date()))
+  addTitle(doc, ctx, PDF_REPORT.taxes({ year }), formatDate(new Date()))
 
-  const taxPct = totalExp > 0 ? ((taxTotal / totalExp) * 100).toFixed(1) : '0.0'
+  const taxShare = percent(totalExp > 0 ? (taxTotal / totalExp) * 100 : 0)
   let posY = addSummaryBox(
     doc,
     ctx,
     [
       {
-        label: 'Tax-Deductible',
-        value: `${money(taxTotal)} (${taxPct}%)`,
+        label: PDF_REPORT.deductible,
+        value: `${money(taxTotal)} (${taxShare})`,
         color: theme.rgb.income,
       },
-      { label: 'Non-Deductible', value: money(nonTotal), color: theme.rgb.textSecondary },
-      { label: 'Total Expenses', value: money(totalExp), color: theme.rgb.textPrimary },
+      {
+        label: PDF_REPORT.notDeductible,
+        value: money(nonTotal),
+        color: theme.rgb.textSecondary,
+      },
+      {
+        label: PDF_REPORT.totalExpenses,
+        value: money(totalExp),
+        color: theme.rgb.textPrimary,
+      },
     ],
     55,
-    'Tax Summary'
+    PDF_REPORT.taxSummary
   )
 
   // Tax-deductible section
@@ -865,8 +885,8 @@ export async function generateTaxSummaryPdf(year: number, dark: boolean): Promis
     posY = addSectionTable(
       doc,
       ctx,
-      'Tax-Deductible Expenses',
-      ['Category', 'Transactions', 'Amount'],
+      PDF_REPORT.deductibleExpenses,
+      [PDF_REPORT.category, PDF_REPORT.transactions, PDF_REPORT.amount],
       [160, 70, 90],
       taxDeductible.map((r) => [r.catName, String(r.count), money(r.total)]),
       posY,
@@ -883,8 +903,8 @@ export async function generateTaxSummaryPdf(year: number, dark: boolean): Promis
     addSectionTable(
       doc,
       ctx,
-      'Non-Deductible Expenses',
-      ['Category', 'Transactions', 'Amount'],
+      PDF_REPORT.otherExpenses,
+      [PDF_REPORT.category, PDF_REPORT.transactions, PDF_REPORT.amount],
       [160, 70, 90],
       nonDeductible.map((r) => [r.catName, String(r.count), money(r.total)]),
       posY + 6,
@@ -896,12 +916,9 @@ export async function generateTaxSummaryPdf(year: number, dark: boolean): Promis
   doc.setFont(ctx.body, 'normal')
   doc.setFontSize(8)
   doc.setTextColor(...theme.rgb.textSecondary)
-  doc.text(
-    'This report is for informational purposes only. Consult a tax professional for official tax filing.',
-    pageW / 2,
-    doc.internal.pageSize.getHeight() - 25,
-    { align: 'center' }
-  )
+  doc.text(PDF_REPORT.notAdvice, pageW / 2, doc.internal.pageSize.getHeight() - 25, {
+    align: 'center',
+  })
 
   addFooter(doc, ctx)
 
@@ -922,7 +939,7 @@ export async function generatePlSummaryPdf(year: number, dark: boolean): Promise
   for (const t of txns as Transaction[]) {
     const cat =
       t.category_id !== null && t.category_id !== undefined ? catMap.get(t.category_id)! : undefined
-    const name = cat?.name || 'Uncategorized'
+    const name = cat?.name || PDF_REPORT.noCategory
     const amt = Math.abs(txBaseValue(t))
     if (t.type === 'income') {
       totalIncome += amt
@@ -960,41 +977,53 @@ export async function generatePlSummaryPdf(year: number, dark: boolean): Promise
   const { theme } = ctx
   const pageW = doc.internal.pageSize.getWidth()
 
-  addTitle(doc, ctx, `Year-End P&L Summary ${year}`, `Token Circles | ${formatDate(new Date())}`)
+  addTitle(
+    doc,
+    ctx,
+    PDF_REPORT.profitAndLoss({ year }),
+    `Token Circles | ${formatDate(new Date())}`
+  )
 
   let posY = addSummaryBox(
     doc,
     ctx,
     [
-      { label: 'Total Income', value: money(totalIncome), color: theme.rgb.income },
-      { label: 'Total Expenses', value: money(totalExpense), color: theme.rgb.expense },
-      { label: 'Net Savings', value: money(net), color: moneyRgb(theme, net) },
+      { label: PDF_REPORT.totalIncome, value: money(totalIncome), color: theme.rgb.income },
+      { label: PDF_REPORT.totalExpenses, value: money(totalExpense), color: theme.rgb.expense },
+      { label: PDF_REPORT.netSavings, value: money(net), color: moneyRgb(theme, net) },
     ],
     55,
-    'P&L Summary'
+    PDF_REPORT.profitAndLossSummary
   )
 
   doc.setFont(ctx.body, 'normal')
   doc.setFontSize(10)
   doc.setTextColor(...theme.rgb.textSecondary)
-  doc.text(`Savings Rate: ${savingsRate.toFixed(1)}%`, pageW / 2, posY, { align: 'center' })
+  doc.text(PDF_REPORT.rate({ rate: percent(savingsRate) }), pageW / 2, posY, { align: 'center' })
   posY += 8
+
+  const columns = [
+    PDF_REPORT.category,
+    PDF_REPORT.transactionsShort,
+    PDF_REPORT.amount,
+    PDF_REPORT.share,
+  ]
 
   // Income section
   if (incomeRows.length > 0) {
     posY = addSectionTable(
       doc,
       ctx,
-      'Income',
-      ['Category', 'Txns', 'Amount', '% of Total'],
+      PDF_REPORT.income,
+      columns,
       [150, 55, 95, 65],
       [
-        ...incomeRows.map((r) => [r.name, String(r.count), money(r.total), `${r.pct.toFixed(1)}%`]),
+        ...incomeRows.map((r) => [r.name, String(r.count), money(r.total), percent(r.pct)]),
         [
-          'TOTAL',
+          PDF_REPORT.total,
           String(incomeRows.reduce((s, r) => s + r.count, 0)),
           money(totalIncome),
-          '100.0%',
+          percent(100),
         ],
       ],
       posY + 4,
@@ -1011,21 +1040,16 @@ export async function generatePlSummaryPdf(year: number, dark: boolean): Promise
     addSectionTable(
       doc,
       ctx,
-      'Expenses',
-      ['Category', 'Txns', 'Amount', '% of Total'],
+      PDF_REPORT.expenses,
+      columns,
       [150, 55, 95, 65],
       [
-        ...expenseRows.map((r) => [
-          r.name,
-          String(r.count),
-          money(r.total),
-          `${r.pct.toFixed(1)}%`,
-        ]),
+        ...expenseRows.map((r) => [r.name, String(r.count), money(r.total), percent(r.pct)]),
         [
-          'TOTAL',
+          PDF_REPORT.total,
           String(expenseRows.reduce((s, r) => s + r.count, 0)),
           money(totalExpense),
-          '100.0%',
+          percent(100),
         ],
       ],
       posY + 6,
@@ -1039,7 +1063,7 @@ export async function generatePlSummaryPdf(year: number, dark: boolean): Promise
   doc.setFontSize(8)
   doc.setTextColor(...theme.rgb.textSecondary)
   doc.text(
-    `Total: ${txnCount} transactions | Net Savings: ${money(net)} (${savingsRate.toFixed(1)}% savings rate)`,
+    PDF_REPORT.profitAndLossTotal(txnCount, { net: money(net), rate: percent(savingsRate) }),
     pageW / 2,
     doc.internal.pageSize.getHeight() - 15,
     { align: 'center' }
