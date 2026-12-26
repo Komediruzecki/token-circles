@@ -36,8 +36,9 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
   the language; `error.message` is the sentence as it was then, for the logs. Ask an error what it is by
   its class, its status or its `code`, never by its words: a missing connection is an `OfflineError`. The
   Worker gives a refusal a code with `coded` (`worker/src/http.ts`), and local-first answers the same one.
-- **A refusal nobody can meet in the app stays in English**: of a body the app never sends, or of what is
-  wrong inside a backup's file. An API client names no language, so it is answered in English.
+- **A refusal nobody can meet in the app stays in English**: of a body the app never sends, of a Worker
+  that isn't set up, or of what is wrong inside a backup's file. An API client names no language, so it is
+  answered in English.
 - **What a component keeps to show later** is what reads the text, or which one it is, never the text:
   `setProblem(() => () => ENTRIES.notSaved)`, `setNote('blocked')` with `CODE_ENTRY[note()]`. Two keep their
   words: a notice in the corner (`addToast`), which is gone within a minute, and an open question

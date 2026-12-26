@@ -17,6 +17,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv, Env } from './index';
 import { logAuthEvent } from './authlog';
 import { CLEARED_KINDS, type ClearedKind } from '../../shared/accessCleared';
+import { ACCOUNT_ANSWERS } from '../../shared/accountAnswers.messages';
 import { claimWelcome, claimWelcomeOnConfirm, welcomeClaimed } from './welcome';
 import { defaultCategoryInserts } from './profileData';
 import { sha256Hex } from './email-verification';
@@ -402,7 +403,9 @@ export function notWaitingForConfirmLinkSql(users: string): string {
  * else.
  */
 export const EMAIL_UNCONFIRMED = {
-  error: 'Confirm your email address to use this account. Open the link we emailed you.',
+  get error() {
+    return ACCOUNT_ANSWERS.confirmEmail;
+  },
   code: 'EMAIL_UNCONFIRMED',
 } as const;
 

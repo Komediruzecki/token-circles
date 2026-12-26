@@ -720,8 +720,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   tags, categories or budgets (`entryAnswers.messages.ts`), a receipt's file, a transfer's accounts and
   currencies, a whole profile and its backup (`profileAnswers.messages.ts`), and sending too often or twice
   (`once.messages.ts`). The dialog for a new profile knows a full plan by its code (`plan_full`), which a
-  form hands over as `refusedAs()`. A request the app never makes ("transaction_ids array is required"), and
-  what is wrong inside a backup's file, stay in English.
+  form hands over as `refusedAs()`. And what the Worker alone answers: households and invites, signing in
+  and the account, what a plan doesn't hold, and test mails (`shared/*Answers.messages.ts`). A request the
+  app never makes ("transaction_ids array is required"), a deployment that isn't set up, and what is wrong
+  inside a backup's file stay in English.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

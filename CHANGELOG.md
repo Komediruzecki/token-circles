@@ -92,6 +92,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Editing one account no longer leaves a profile with two currencies.** While none was chosen, the account you edited took the one on your screen and the others stayed in euros. All of them take it now.
 - **A profile shows the currency its first account gave it.** After a look at a profile in another currency, its amounts said that one until you reloaded the page, and a statement was refused in the account just made for it.
 - **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
+- **The wait after too many attempts counts one second as one.** Its last second said "1 seconds".
 
 ## [6.1.0] — 2026-12-25
 

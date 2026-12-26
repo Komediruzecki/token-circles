@@ -22,6 +22,8 @@ import { requireFeature } from '../plan';
 import { localToday, requestTimeZone } from '../local-date';
 import { WEEK_ONE_LIST, weekOneAhead } from '../weekOne';
 import { NOT_FOUND } from '../../../shared/notFound.messages';
+import { REMINDER_ANSWERS } from '../../../shared/reminderAnswers.messages';
+import { PLAN_ANSWERS } from '../../../shared/planAnswers.messages';
 
 // Email/reminder preferences + test/trigger/unsubscribe. Per-type prefs live in `settings`
 // (email_notifications, email_budget_alerts, email_spending_report) on the active profile;
@@ -132,11 +134,7 @@ notificationsRoutes.put('/api/notifications/settings', requireAuth, async (c) =>
 // the card shows. Pressing it again does no harm: an account that is not unsubscribed answers 200 when its switches
 // would send, and the same 400 when they would not.
 notificationsRoutes.post('/api/notifications/resubscribe', requireAuth, async (c) => {
-  await requireFeature(
-    c,
-    'emailReminders',
-    'Email alerts are a premium feature. Upgrade to get reminder mails.'
-  );
+  await requireFeature(c, 'emailReminders', PLAN_ANSWERS.reminderMails);
   const pid = await getProfileId(c);
   const rows = await db.all<{ key: string; value: string }>(
     c.env.DB,
@@ -150,10 +148,7 @@ notificationsRoutes.post('/api/notifications/resubscribe', requireAuth, async (c
       on.has('email_spending_report') ||
       on.has('email_bills_reminders'));
   if (!sendsSomething) {
-    throw new HttpError(
-      400,
-      'Turn on email notifications and at least one reminder, save, then try again.'
-    );
+    throw new HttpError(400, REMINDER_ANSWERS.turnOnFirst);
   }
   await db.run(
     c.env.DB,
@@ -173,11 +168,7 @@ notificationsRoutes.post('/api/notifications/resubscribe', requireAuth, async (c
 notificationsRoutes.post('/api/notifications/test-email', requireAuth, async (c) => {
   // Email alerts are a paid feature (plans.ts emailReminders); the scheduled sender
   // gates on this via canReceive(), but the manual test/preview path bypassed it.
-  await requireFeature(
-    c,
-    'emailReminders',
-    'Email alerts are a premium feature. Upgrade to send or preview them.'
-  );
+  await requireFeature(c, 'emailReminders', PLAN_ANSWERS.testMails);
   const rl = await enforce(c, `testmail:${c.get('userId')}`, 6, 3600);
   if (rl) return rl;
   const user = await db.first<{ email: string | null }>(
@@ -185,7 +176,7 @@ notificationsRoutes.post('/api/notifications/test-email', requireAuth, async (c)
     'SELECT email FROM users WHERE id = ?',
     c.get('userId')
   );
-  if (!user?.email) throw new HttpError(400, 'No email on your account');
+  if (!user?.email) throw new HttpError(400, REMINDER_ANSWERS.noEmail);
 
   const type = ((await c.req.json().catch(() => ({}))) as { type?: string }).type ?? 'basic';
   let mail = renderTestBasic({ ...mailOriginsOf(c.env), timeZone: requestTimeZone(c) });
@@ -197,10 +188,10 @@ notificationsRoutes.post('/api/notifications/test-email', requireAuth, async (c)
       throw new HttpError(
         400,
         type === 'spending'
-          ? 'No spending data to build a report from yet'
+          ? REMINDER_ANSWERS.noSpending
           : type === 'bills'
-            ? 'No bills due within the next week'
-            : 'No budgets with spending to build an alert from yet'
+            ? REMINDER_ANSWERS.noBills
+            : REMINDER_ANSWERS.noBudgets
       );
     }
     mail = preview;
@@ -220,11 +211,7 @@ notificationsRoutes.post('/api/notifications/test-email', requireAuth, async (c)
 
 // POST — manually run a reminder for yourself (smoke-test without waiting for cron).
 notificationsRoutes.post('/api/notifications/trigger', requireAuth, async (c) => {
-  await requireFeature(
-    c,
-    'emailReminders',
-    'Email alerts are a premium feature. Upgrade to send or preview them.'
-  );
+  await requireFeature(c, 'emailReminders', PLAN_ANSWERS.testMails);
   const rl = await enforce(c, `trigger:${c.get('userId')}`, 5, 3600);
   if (rl) return rl;
   const u = await db.first<UserRow>(

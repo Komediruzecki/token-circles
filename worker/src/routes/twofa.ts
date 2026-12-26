@@ -26,6 +26,7 @@ import {
   turnOnTotp,
   verifyTwofaChallenge,
 } from '../twofa';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import { refusalOf } from '../../../shared/refusal';
 import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema';
 
@@ -55,7 +56,7 @@ twofaRoutes.get('/api/auth/2fa/status', requireAuth, async (c) => {
 twofaRoutes.post('/api/auth/2fa/setup', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   if ((await totpStatus(c.env, userId)).enabled) {
-    return c.json({ error: 'Two-factor authentication is already enabled' }, 409);
+    return c.json({ error: ACCOUNT_ANSWERS.twoStepsOn }, 409);
   }
   const user = await c.env.DB.prepare('SELECT email FROM users WHERE id = ?')
     .bind(userId)
@@ -74,7 +75,7 @@ twofaRoutes.post('/api/auth/2fa/enable', requireAuth, requireProof, async (c) =>
   const userId = c.get('userId');
   const { code } = (await c.req.json().catch(() => ({}))) as { code?: string };
   const secret = await getPendingTotpSecret(c.env, userId);
-  if (!secret) return c.json({ error: 'No 2FA setup in progress' }, 400);
+  if (!secret) return c.json({ error: ACCOUNT_ANSWERS.noTwoStepSetup }, 400);
   const matched = await verifyTotp(secret, code ?? '');
   if (matched === null) {
     logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'enable_bad_code', userId });
@@ -105,7 +106,7 @@ twofaRoutes.post('/api/auth/2fa/enable', requireAuth, requireProof, async (c) =>
 twofaRoutes.post('/api/auth/2fa/disable', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   if (!(await totpStatus(c.env, userId)).enabled) {
-    return c.json({ error: 'Two-factor authentication is not enabled' }, 400);
+    return c.json({ error: ACCOUNT_ANSWERS.twoStepsOff }, 400);
   }
   await disableTotp(c.env, userId);
   logAuthEvent(c, { event: 'twofa', outcome: 'ok', reason: 'disabled', userId });
@@ -125,7 +126,7 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
   }
   if (!challenge) {
     logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'challenge_missing' });
-    return c.json({ error: 'Sign-in expired. Enter your password again.' }, 401);
+    return c.json({ error: ACCOUNT_ANSWERS.signInExpiredPassword }, 401);
   }
   const { userId } = challenge;
   const bucket = secondFactorBucket(userId);

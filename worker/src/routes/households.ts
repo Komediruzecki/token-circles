@@ -15,6 +15,7 @@ import { renderHouseholdInvite, renderHouseholdJoined } from '../emailTemplates'
 import { mailOriginsOf } from '../reminders';
 import { mailZoneFor } from '../local-date';
 import { clientIp, enforce } from '../ratelimit';
+import { HOUSEHOLD_ANSWERS } from '../../../shared/householdAnswers.messages';
 import {
   householdNameKey,
   normalizeHouseholdName,
@@ -144,10 +145,7 @@ async function sameNamedHousehold(
 }
 
 function sameNameError(name: string): HttpError {
-  return new HttpError(
-    409,
-    `You already belong to a household named "${name}", so you cannot join another one with that name.`
-  );
+  return new HttpError(409, HOUSEHOLD_ANSWERS.sameNameJoin({ name }));
 }
 
 /**
@@ -169,11 +167,11 @@ async function claimAndJoinInvite(
   userEmail: string
 ): Promise<{ ok: true; household_id: number; role: string }> {
   if (invite.accepted_at !== null) {
-    throw new HttpError(409, 'Invite has already been accepted');
+    throw new HttpError(409, HOUSEHOLD_ANSWERS.alreadyAccepted);
   }
 
   if (invite.expires_at <= nowSqlUtc()) {
-    throw new HttpError(410, 'Invite has expired');
+    throw new HttpError(410, HOUSEHOLD_ANSWERS.expired);
   }
 
   // Invites expire immediately if the inviter left, was removed, or lost owner/admin status.
@@ -187,7 +185,7 @@ async function claimAndJoinInvite(
       'DELETE FROM household_invites WHERE id = ? AND accepted_at IS NULL',
       invite.id
     );
-    throw new HttpError(410, 'Invite is no longer valid');
+    throw new HttpError(410, HOUSEHOLD_ANSWERS.notValid);
   }
 
   // Reject cleanly if the user already joined this household via another path.
@@ -199,7 +197,7 @@ async function claimAndJoinInvite(
       invite.household_id,
       userEmail
     );
-    throw new HttpError(409, 'You are already a member of this household');
+    throw new HttpError(409, HOUSEHOLD_ANSWERS.alreadyMember);
   }
 
   // One name per person (#798) holds on accept as it does on create.
@@ -208,7 +206,7 @@ async function claimAndJoinInvite(
     'SELECT name FROM households WHERE id = ?',
     invite.household_id
   );
-  if (!target) throw new HttpError(410, 'Invite is no longer valid');
+  if (!target) throw new HttpError(410, HOUSEHOLD_ANSWERS.notValid);
   const clash = await sameNamedHousehold(d1, userId, target.name, invite.household_id);
   if (clash !== null) throw sameNameError(clash);
 
@@ -293,13 +291,13 @@ async function claimAndJoinInvite(
       invite.id
     );
     if (!latest) throw new HttpError(404, NOT_FOUND.invite);
-    if (latest.accepted_at !== null) throw new HttpError(409, 'Invite has already been accepted');
+    if (latest.accepted_at !== null) throw new HttpError(409, HOUSEHOLD_ANSWERS.alreadyAccepted);
     const existing = await getMembership(d1, invite.household_id, userId);
-    if (existing) throw new HttpError(409, 'You are already a member of this household');
-    if (latest.expires_at <= nowSqlUtc()) throw new HttpError(410, 'Invite has expired');
+    if (existing) throw new HttpError(409, HOUSEHOLD_ANSWERS.alreadyMember);
+    if (latest.expires_at <= nowSqlUtc()) throw new HttpError(410, HOUSEHOLD_ANSWERS.expired);
     const raced = await sameNamedHousehold(d1, userId, target.name, invite.household_id);
     if (raced !== null) throw sameNameError(raced);
-    throw new HttpError(410, 'Invite is no longer valid');
+    throw new HttpError(410, HOUSEHOLD_ANSWERS.notValid);
   }
 
   return {
@@ -559,7 +557,7 @@ householdsRoutes.post('/api/households', requireAuth, async (c) => {
   if (limited) return limited;
 
   if ((await sameNamedHousehold(c.env.DB, userId, check.name, null)) !== null) {
-    throw new HttpError(409, `You already belong to a household named "${check.name}"`);
+    throw new HttpError(409, HOUSEHOLD_ANSWERS.sameName({ name: check.name }));
   }
 
   // Guard the insert atomically inside one D1 batch so concurrent duplicate creates also fail 409.
@@ -594,7 +592,7 @@ householdsRoutes.post('/api/households', requireAuth, async (c) => {
     ).bind(userId, userId, check.name, userId, userId, check.name),
   ]);
   if ((inserted.meta.changes ?? 0) === 0) {
-    throw new HttpError(409, `You already belong to a household named "${check.name}"`);
+    throw new HttpError(409, HOUSEHOLD_ANSWERS.sameName({ name: check.name }));
   }
   const householdId = inserted.meta.last_row_id as number;
 
@@ -625,7 +623,7 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
   const membership = await getMembership(c.env.DB, householdId, userId);
   if (!membership) throw new HttpError(404, NOT_FOUND.household);
   if (membership.role !== 'owner' && membership.role !== 'admin') {
-    throw new HttpError(403, 'Only household owners or admins can send invites');
+    throw new HttpError(403, HOUSEHOLD_ANSWERS.inviteRole);
   }
 
   const check = validateInvitePayload(await c.req.json().catch(() => ({})));
@@ -642,7 +640,7 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
     check.email
   );
   if (existingMember) {
-    throw new HttpError(409, 'That email address is already a member of this household');
+    throw new HttpError(409, HOUSEHOLD_ANSWERS.theyAreMember);
   }
 
   // Rate-limit in strict sender-before-target order (IP -> sender hourly -> sender daily ->
@@ -733,7 +731,7 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
   if ((inserted.meta.changes ?? 0) === 0) {
     const latestMembership = await getMembership(c.env.DB, householdId, userId);
     if (!latestMembership) throw new HttpError(404, NOT_FOUND.household);
-    throw new HttpError(403, 'Only household owners or admins can send invites');
+    throw new HttpError(403, HOUSEHOLD_ANSWERS.inviteRole);
   }
 
   // The mail names the inviter by their confirmed address and leaves out the household name and
@@ -848,10 +846,7 @@ householdsRoutes.post('/api/households/invites/:id/accept', requireAuth, async (
 
   const { email: userEmail, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!userEmail) {
-    throw new HttpError(
-      400,
-      'Your account must have an email address to accept a household invite'
-    );
+    throw new HttpError(400, HOUSEHOLD_ANSWERS.acceptNeedsEmail);
   }
   if (!verified) {
     return c.json(EMAIL_UNCONFIRMED, 403);
@@ -893,10 +888,7 @@ householdsRoutes.post('/api/households/invites/:id/decline', requireAuth, async 
 
   const { email: userEmail, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!userEmail) {
-    throw new HttpError(
-      400,
-      'Your account must have an email address to decline a household invite'
-    );
+    throw new HttpError(400, HOUSEHOLD_ANSWERS.declineNeedsEmail);
   }
   if (!verified) {
     return c.json(EMAIL_UNCONFIRMED, 403);
@@ -926,7 +918,7 @@ householdsRoutes.delete('/api/households/:id/invites/:inviteId', requireAuth, as
   const membership = await getMembership(c.env.DB, householdId, userId);
   if (!membership) throw new HttpError(404, NOT_FOUND.household);
   if (membership.role !== 'owner' && membership.role !== 'admin') {
-    throw new HttpError(403, 'Only household owners or admins can revoke invites');
+    throw new HttpError(403, HOUSEHOLD_ANSWERS.revokeRole);
   }
   const limited = await enforce(
     c,
@@ -961,10 +953,7 @@ householdsRoutes.post('/api/households/invites/accept', requireAuth, async (c) =
 
   const { email: userEmail, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!userEmail) {
-    throw new HttpError(
-      400,
-      'Your account must have an email address to accept a household invite'
-    );
+    throw new HttpError(400, HOUSEHOLD_ANSWERS.acceptNeedsEmail);
   }
   if (!verified) {
     return c.json(EMAIL_UNCONFIRMED, 403);
@@ -985,9 +974,9 @@ householdsRoutes.post('/api/households/invites/accept', requireAuth, async (c) =
     tokenHash
   );
 
-  if (!invite) throw new HttpError(404, 'Invite token is invalid');
+  if (!invite) throw new HttpError(404, HOUSEHOLD_ANSWERS.unknownInvite);
   if (invite.invited_email.trim().toLowerCase() !== userEmail) {
-    throw new HttpError(403, 'This invite was issued for a different email address');
+    throw new HttpError(403, HOUSEHOLD_ANSWERS.otherAddress);
   }
 
   const joined = await claimAndJoinInvite(c.env.DB, invite, userId, userEmail);
@@ -1013,10 +1002,10 @@ householdsRoutes.delete('/api/households/:id/members/:userId', requireAuth, asyn
   const isSelf = actorId === targetUserId;
   const isManager = actor.role === 'owner' || actor.role === 'admin';
   if (!isSelf && !isManager) {
-    throw new HttpError(403, 'Only owners or admins can remove other members');
+    throw new HttpError(403, HOUSEHOLD_ANSWERS.removeRole);
   }
   if (!isSelf && target.role === 'owner' && actor.role !== 'owner') {
-    throw new HttpError(403, 'Only an owner can remove another owner');
+    throw new HttpError(403, HOUSEHOLD_ANSWERS.removeOwnerRole);
   }
 
   // Prevent removing the last owner while other members remain.
@@ -1030,10 +1019,7 @@ householdsRoutes.delete('/api/households/:id/members/:userId', requireAuth, asyn
       householdId
     );
     if ((counts?.owners ?? 0) <= 1 && (counts?.total ?? 0) > 1) {
-      throw new HttpError(
-        400,
-        'Cannot remove the last owner while other members belong to the household'
-      );
+      throw new HttpError(400, HOUSEHOLD_ANSWERS.lastOwner);
     }
   }
 
@@ -1068,10 +1054,7 @@ householdsRoutes.delete('/api/households/:id/members/:userId', requireAuth, asyn
   if ((deletedMember.meta.changes ?? 0) === 0) {
     const stillThere = await getMembership(c.env.DB, householdId, targetUserId);
     if (!stillThere) throw new HttpError(404, NOT_FOUND.member);
-    throw new HttpError(
-      400,
-      'Cannot remove the last owner while other members belong to the household'
-    );
+    throw new HttpError(400, HOUSEHOLD_ANSWERS.lastOwner);
   }
 
   // If the household now has zero members, clear any lingering profile links and invites before
@@ -1121,7 +1104,7 @@ householdsRoutes.put('/api/profiles/:id/visibility', requireAuth, async (c) => {
   if (check.householdId !== null) {
     const member = await getMembership(c.env.DB, check.householdId, userId);
     if (!member) {
-      throw new HttpError(403, 'You must be a member of that household to link a profile to it');
+      throw new HttpError(403, HOUSEHOLD_ANSWERS.linkRole);
     }
   }
 
@@ -1147,7 +1130,7 @@ householdsRoutes.put('/api/profiles/:id/visibility', requireAuth, async (c) => {
       userId
     );
     if ((res.meta.changes ?? 0) === 0) {
-      throw new HttpError(403, 'You must be a member of that household to link a profile to it');
+      throw new HttpError(403, HOUSEHOLD_ANSWERS.linkRole);
     }
   } else {
     await db.run(

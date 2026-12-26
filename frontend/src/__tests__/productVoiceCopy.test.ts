@@ -54,6 +54,11 @@ const ALLOWED: { file: string; text: string }[] = [
     file: 'core/badgeNews.messages.ts',
     text: `Badge unlocked: {badge}.${rest}`,
   })),
+  // What a plan opens that is locked without it: what the Worker has answered all along.
+  {
+    file: '../../shared/planAnswers.messages.ts',
+    text: 'Advanced reporting (tax & P&L) is a paid feature. Upgrade to Basic or higher to unlock it.',
+  },
 ]
 
 const BANNED: [string, RegExp][] = [

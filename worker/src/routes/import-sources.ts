@@ -16,6 +16,7 @@ import type { ImportSourceWrite } from '../../../shared/importSourceSchema';
 import { savedSheetChoices, sheetKeyOf } from '../../../shared/importChoices';
 import { rememberImportChoices } from './import-choices';
 import { checkChoicesStatement, choiceChecks, withCheck } from '../importChoiceChecks';
+import { PLAN_ANSWERS } from '../../../shared/planAnswers.messages';
 
 // Saved import origins ("Connected Sources", migration 0020). A saved Google-Sheet link
 // (later: Drive folder / bank aggregator) the user can re-fetch + import on demand. config,
@@ -101,11 +102,7 @@ async function requireAutomationIfScheduled(
   schedule: unknown
 ): Promise<void> {
   if (typeof schedule !== 'string' || !AUTOMATED_IMPORT_SCHEDULES.includes(schedule)) return;
-  await requireFeature(
-    c,
-    'automatedImports',
-    'Scheduled imports are an Advanced feature. Upgrade, or set this source to Manual.'
-  );
+  await requireFeature(c, 'automatedImports', PLAN_ANSWERS.scheduledImports);
 }
 
 // ── GET /api/import-sources — all sources across the selected profiles ─────────

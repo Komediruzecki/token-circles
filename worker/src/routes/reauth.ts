@@ -46,6 +46,7 @@ import {
 } from '../reauth';
 import { mailOriginsWithApp } from '../reminders';
 import { matchSecondFactor } from '../twofa';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import {
   REAUTH_REFUSED,
   REAUTH_REQUIRED,
@@ -300,7 +301,7 @@ reauthRoutes.post('/api/auth/reauth/options', requireAuth, async (c) => {
   )
     .bind(who.userId)
     .all<Pick<CredentialRow, 'id' | 'transports'>>();
-  if (held.length === 0) return c.json({ error: 'This account has no passkey.' }, 400);
+  if (held.length === 0) return c.json({ error: ACCOUNT_ANSWERS.noPasskey }, 400);
   return c.json(
     await generateAuthenticationOptions({
       rpID: rp.id,
@@ -343,7 +344,7 @@ reauthRoutes.post('/api/auth/reauth/email-code', requireAuth, async (c) => {
   const { email, methods } = await proverOf(c);
   if (methods.length === 0) return c.json(REAUTH_REQUIRED, 400);
   if (!methods.includes('email') || !email) {
-    return c.json({ error: 'Use your password or your passkey for this account.' }, 400);
+    return c.json({ error: ACCOUNT_ANSWERS.noEmailCode }, 400);
   }
   const addressRl = await codeAddressLimit(c, email);
   if (addressRl) return addressRl;
