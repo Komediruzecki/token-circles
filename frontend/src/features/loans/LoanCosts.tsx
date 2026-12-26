@@ -7,20 +7,18 @@
  * store; each sum has an "i" that says what it is made of (loanCostCopy.ts). The tab says nothing
  * else in sentences: what a section is for is in its rows and their "i", not in a paragraph under
  * its title. The amounts and the rates are two groups of rows. A policy and a fee are
- * added and changed with costForms.ts on the form kit, and saved through apiFetch, which bumps the
- * `loans` data version, so the page reads the loan again on its own.
+ * added and changed in a dialog of their own (LoanCostDialogs.tsx, costForms.ts), and saved through
+ * apiFetch, which bumps the `loans` data version, so the page reads the loan again on its own.
  */
 import { createEffect, createMemo, For, on, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
 import { extraPaymentSavings, loanCosts } from '../../../../shared/loanCosts'
 import ConfirmButton from '../../components/ConfirmButton'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { apiDelete, errorStatus, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
+import { keyedRows } from '../../core/keyedRows'
 import { writeAmount } from '../../core/typedNumber'
-import { WORDS } from '../../core/words.messages'
-import { isTouchPrimary } from '../../utils/dialogFocus'
 import { createFeeForm, createPolicyForm } from './costForms'
 import {
   rateCopy,
@@ -30,11 +28,12 @@ import {
   totalCopy,
   withoutExtrasCopy,
 } from './loanCostCopy'
+import { FeeDialog, PolicyDialog } from './LoanCostDialogs'
 import { LOAN_COSTS_TAB } from './loanCostsTab.messages'
 import LoanEventTip from './LoanEventTip'
 import styles from './Loans.module.css'
 import type { LoanInput } from '../../../../shared/loanSchedule'
-import type { CostForm, PolicyValues, SavedFee, SavedPolicy } from './costForms'
+import type { SavedFee, SavedPolicy } from './costForms'
 import type { Formats } from './loanCopy'
 
 interface Props {
@@ -100,35 +99,24 @@ export default function LoanCosts(props: Props) {
   const costs = createMemo(() => loanCosts(props.input, props.policies, props.fees, props.today))
   const savings = createMemo(() => extraPaymentSavings(props.input, props.policies, props.fees))
 
-  const options = {
-    loanId: () => props.loanId,
-    loanName: () => props.loanName,
-    money,
-    onSaved: () => {},
-  }
+  const options = { loanId: () => props.loanId, loanName: () => props.loanName, money }
   const policyForm = createPolicyForm(options)
   const feeForm = createFeeForm(options)
-  let page: HTMLDivElement | undefined
-  /** Cancel goes with the change, so the focus goes back to the button that opened it. */
-  const stopChanging = (
-    form: Pick<CostForm<PolicyValues, SavedPolicy | SavedFee>, 'editing' | 'start'>,
-    opener: string
-  ) => {
-    const saved = form.editing()
-    form.start()
-    if (saved === null || isTouchPrimary()) return
-    page?.querySelector<HTMLElement>(`[data-test-id="${opener}"][data-ref="${saved.id}"]`)?.focus()
-  }
-  // "Add to the plan" from the review: the fee form holds its day and amount, and waits for Add.
-  let feeAmount: HTMLInputElement | undefined
+  const policies = keyedRows(
+    () => props.policies,
+    (policy) => String(policy.id)
+  )
+  const fees = keyedRows(
+    () => props.fees,
+    (fee) => String(fee.id)
+  )
+  let addFee: HTMLButtonElement | undefined
+  /** What was pressed to open a dialog: Safari gives a pressed button no focus to go back to. */
+  let pressed: HTMLButtonElement | undefined
+  // "Add to the plan" from the review: the fee's form opens with its day and amount.
   const fillFrom = (item: Props['prefill']) => {
-    if (!item) return
-    feeForm.set('date', item.date)
-    feeForm.set('amount', writeAmount(item.amount))
-    queueMicrotask(() => {
-      feeAmount?.scrollIntoView?.({ block: 'center' })
-      feeAmount?.focus({ preventScroll: true })
-    })
+    if (!item || !props.canWrite) return
+    feeForm.start({ date: item.date, amount: writeAmount(item.amount) })
     props.onPrefilled?.()
   }
   createEffect(on(() => props.prefill, fillFrom))
@@ -149,7 +137,7 @@ export default function LoanCosts(props: Props) {
   }
 
   return (
-    <div class={styles.panel} data-test-id="loans-costs" ref={page}>
+    <div class={styles.panel} data-test-id="loans-costs">
       <section class={styles.section} aria-labelledby="loan-costs-title">
         <h2 class={styles.sectionTitle} id="loan-costs-title">
           {LOAN_COSTS_TAB.title}
@@ -322,52 +310,57 @@ export default function LoanCosts(props: Props) {
         </h2>
         <Show when={props.policies.length > 0}>
           <ul class={styles.list} data-test-id="loans-policies">
-            <For each={props.policies}>
-              {(policy) => (
-                <li class={styles.listItem} data-test-id="loans-policy">
-                  <span class={styles.listWhen}>
-                    {policy.name}
-                    <small>
-                      {(policy.until_loan_end === 1
-                        ? LOAN_COSTS_TAB.renewsAndStops
-                        : LOAN_COSTS_TAB.renewsAndRuns)({ day: dayOfYear(policy.renewal_date) })}
-                    </small>
-                  </span>
-                  <span class={styles.listAmount}>
-                    {LOAN_COSTS_TAB.aYear({ amount: money(policy.yearly_amount) })}
-                  </span>
-                  <Show when={props.canWrite} fallback={<span />}>
-                    <span class={styles.listActions}>
-                      <button
-                        type="button"
-                        class={`${styles.buttonQuiet} ${styles.touchTarget}`}
-                        data-test-id="loans-policy-change"
-                        data-ref={policy.id}
-                        aria-label={LOAN_COSTS_TAB.changePolicy({ name: policy.name })}
-                        title={LOAN_COSTS_TAB.change}
-                        onClick={() => {
-                          policyForm.open(policy)
-                        }}
-                      >
-                        <ChangeIcon />
-                      </button>
-                      <span data-test-id="loans-policy-remove">
-                        <ConfirmButton
-                          class={`${styles.buttonQuiet} ${styles.touchTarget}`}
-                          aria-label={LOAN_COSTS_TAB.removePolicy({ name: policy.name })}
-                          message={LOAN_COSTS_TAB.removePolicyAsk({
-                            name: policy.name,
-                            amount: money(policy.yearly_amount),
-                          })}
-                          confirmText={LOAN_COSTS_TAB.remove}
-                          onConfirm={() => remove('policy', `insurances/${policy.id}`)}
-                          label={<RemoveIcon />}
-                        />
-                      </span>
+            <For each={policies.keys()}>
+              {(key) => {
+                const policy = policies.row(key)
+                return (
+                  <li class={styles.listItem} data-test-id="loans-policy">
+                    <span class={styles.listWhen}>
+                      {policy().name}
+                      <small>
+                        {(policy().until_loan_end === 1
+                          ? LOAN_COSTS_TAB.renewsAndStops
+                          : LOAN_COSTS_TAB.renewsAndRuns)({
+                          day: dayOfYear(policy().renewal_date),
+                        })}
+                      </small>
                     </span>
-                  </Show>
-                </li>
-              )}
+                    <span class={styles.listAmount}>
+                      {LOAN_COSTS_TAB.aYear({ amount: money(policy().yearly_amount) })}
+                    </span>
+                    <Show when={props.canWrite} fallback={<span />}>
+                      <span class={styles.listActions}>
+                        <button
+                          type="button"
+                          class={`${styles.buttonQuiet} ${styles.touchTarget}`}
+                          data-test-id="loans-policy-change"
+                          aria-label={LOAN_COSTS_TAB.changePolicy({ name: policy().name })}
+                          title={LOAN_COSTS_TAB.change}
+                          onClick={(event) => {
+                            pressed = event.currentTarget
+                            policyForm.open(policy())
+                          }}
+                        >
+                          <ChangeIcon />
+                        </button>
+                        <span data-test-id="loans-policy-remove">
+                          <ConfirmButton
+                            class={`${styles.buttonQuiet} ${styles.touchTarget}`}
+                            aria-label={LOAN_COSTS_TAB.removePolicy({ name: policy().name })}
+                            message={LOAN_COSTS_TAB.removePolicyAsk({
+                              name: policy().name,
+                              amount: money(policy().yearly_amount),
+                            })}
+                            confirmText={LOAN_COSTS_TAB.remove}
+                            onConfirm={() => remove('policy', `insurances/${policy().id}`)}
+                            label={<RemoveIcon />}
+                          />
+                        </span>
+                      </span>
+                    </Show>
+                  </li>
+                )
+              }}
             </For>
           </ul>
         </Show>
@@ -377,105 +370,17 @@ export default function LoanCosts(props: Props) {
             <p class={styles.notice}>{LOAN_COSTS_TAB.someoneElses({ name: props.ownerName })}</p>
           }
         >
-          <form class={styles.form} data-test-id="loans-policy-form" {...policyForm.attrs}>
-            <FormNotice form={policyForm} testId="loans-policy-notice" />
-            <div class={styles.formFields}>
-              <Field
-                form={policyForm}
-                name="name"
-                label={LOAN_COSTS_TAB.policy}
-                class={styles.field}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={styles.input}
-                    data-test-id="loans-policy-name"
-                    placeholder={LOAN_COSTS_TAB.policyPlaceholder}
-                    value={policyForm.values.name}
-                    onInput={(e) => policyForm.set('name', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <Field
-                form={policyForm}
-                name="yearly_amount"
-                label={LOAN_COSTS_TAB.premium}
-                class={styles.field}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputmode="decimal"
-                    class={styles.input}
-                    data-test-id="loans-policy-amount"
-                    placeholder="240.00"
-                    value={policyForm.values.yearly_amount}
-                    onInput={(e) => policyForm.set('yearly_amount', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <Field
-                form={policyForm}
-                name="renewal_date"
-                label={LOAN_COSTS_TAB.renewsOn}
-                class={styles.field}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    class={`${styles.input} ${styles.dateInput}`}
-                    data-test-id="loans-policy-renewal"
-                    value={policyForm.values.renewal_date}
-                    onInput={(e) => policyForm.set('renewal_date', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <Field
-                form={policyForm}
-                name="until_loan_end"
-                label={LOAN_COSTS_TAB.stopsWithLoan}
-                class={styles.checkField}
-                labelClass={styles.checkFieldLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="checkbox"
-                    class={styles.checkFieldBox}
-                    data-test-id="loans-policy-until"
-                    checked={policyForm.values.until_loan_end}
-                    onChange={(e) => policyForm.set('until_loan_end', e.currentTarget.checked)}
-                  />
-                )}
-              </Field>
-              <div class={styles.formActions}>
-                <SubmitButton
-                  class={`${styles.buttonPrimary} ${styles.touchTarget}`}
-                  data-test-id="loans-policy-save"
-                  busy={policyForm.submitting()}
-                  savingLabel={policyForm.editing() ? undefined : LOAN_COSTS_TAB.adding}
-                >
-                  {policyForm.editing() ? LOAN_COSTS_TAB.saveChanges : LOAN_COSTS_TAB.addPolicy}
-                </SubmitButton>
-                <Show when={policyForm.editing()}>
-                  <button
-                    type="button"
-                    class={`${styles.button} ${styles.touchTarget}`}
-                    data-test-id="loans-policy-cancel"
-                    onClick={() => {
-                      stopChanging(policyForm, 'loans-policy-change')
-                    }}
-                  >
-                    {WORDS.cancel}
-                  </button>
-                </Show>
-              </div>
-            </div>
-          </form>
+          <button
+            type="button"
+            class={`${styles.button} ${styles.addOne}`}
+            data-test-id="loans-policy-add"
+            onClick={(event) => {
+              pressed = event.currentTarget
+              policyForm.start()
+            }}
+          >
+            {LOAN_COSTS_TAB.addPolicy}
+          </button>
         </Show>
       </section>
 
@@ -485,123 +390,72 @@ export default function LoanCosts(props: Props) {
         </h2>
         <Show when={props.fees.length > 0}>
           <ul class={styles.list} data-test-id="loans-fees">
-            <For each={props.fees}>
-              {(fee) => (
-                <li class={styles.listItem} data-test-id="loans-fee">
-                  <span class={styles.listWhen}>
-                    {day(fee.date)}
-                    <Show when={fee.note}>
-                      <small>{fee.note}</small>
-                    </Show>
-                  </span>
-                  <span class={styles.listAmount}>{money(fee.amount)}</span>
-                  <Show when={props.canWrite} fallback={<span />}>
-                    <span class={styles.listActions}>
-                      <button
-                        type="button"
-                        class={`${styles.buttonQuiet} ${styles.touchTarget}`}
-                        data-test-id="loans-fee-change"
-                        data-ref={fee.id}
-                        aria-label={LOAN_COSTS_TAB.changeFee(feeSaid(fee))}
-                        title={LOAN_COSTS_TAB.change}
-                        onClick={() => {
-                          feeForm.open(fee)
-                        }}
-                      >
-                        <ChangeIcon />
-                      </button>
-                      <span data-test-id="loans-fee-remove">
-                        <ConfirmButton
-                          class={`${styles.buttonQuiet} ${styles.touchTarget}`}
-                          aria-label={LOAN_COSTS_TAB.removeFee(feeSaid(fee))}
-                          message={LOAN_COSTS_TAB.removeFeeAsk(feeSaid(fee))}
-                          confirmText={LOAN_COSTS_TAB.remove}
-                          onConfirm={() => remove('fee', `fees/${fee.id}`)}
-                          label={<RemoveIcon />}
-                        />
-                      </span>
+            <For each={fees.keys()}>
+              {(key) => {
+                const fee = fees.row(key)
+                return (
+                  <li class={styles.listItem} data-test-id="loans-fee">
+                    <span class={styles.listWhen}>
+                      {day(fee().date)}
+                      <Show when={fee().note}>
+                        <small>{fee().note}</small>
+                      </Show>
                     </span>
-                  </Show>
-                </li>
-              )}
+                    <span class={styles.listAmount}>{money(fee().amount)}</span>
+                    <Show when={props.canWrite} fallback={<span />}>
+                      <span class={styles.listActions}>
+                        <button
+                          type="button"
+                          class={`${styles.buttonQuiet} ${styles.touchTarget}`}
+                          data-test-id="loans-fee-change"
+                          aria-label={LOAN_COSTS_TAB.changeFee(feeSaid(fee()))}
+                          title={LOAN_COSTS_TAB.change}
+                          onClick={(event) => {
+                            pressed = event.currentTarget
+                            feeForm.open(fee())
+                          }}
+                        >
+                          <ChangeIcon />
+                        </button>
+                        <span data-test-id="loans-fee-remove">
+                          <ConfirmButton
+                            class={`${styles.buttonQuiet} ${styles.touchTarget}`}
+                            aria-label={LOAN_COSTS_TAB.removeFee(feeSaid(fee()))}
+                            message={LOAN_COSTS_TAB.removeFeeAsk(feeSaid(fee()))}
+                            confirmText={LOAN_COSTS_TAB.remove}
+                            onConfirm={() => remove('fee', `fees/${fee().id}`)}
+                            label={<RemoveIcon />}
+                          />
+                        </span>
+                      </span>
+                    </Show>
+                  </li>
+                )
+              }}
             </For>
           </ul>
         </Show>
         <Show when={props.canWrite}>
-          <form class={styles.form} data-test-id="loans-fee-form" {...feeForm.attrs}>
-            <FormNotice form={feeForm} testId="loans-fee-notice" />
-            <div class={styles.formFields}>
-              <Field form={feeForm} name="date" label={LOAN_COSTS_TAB.paidOn} class={styles.field}>
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    class={`${styles.input} ${styles.dateInput}`}
-                    data-test-id="loans-fee-date"
-                    value={feeForm.values.date}
-                    onInput={(e) => feeForm.set('date', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <Field
-                form={feeForm}
-                name="amount"
-                label={LOAN_COSTS_TAB.amount}
-                class={styles.field}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    ref={feeAmount}
-                    type="text"
-                    inputmode="decimal"
-                    class={styles.input}
-                    data-test-id="loans-fee-amount"
-                    placeholder="50.00"
-                    value={feeForm.values.amount}
-                    onInput={(e) => feeForm.set('amount', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <Field form={feeForm} name="note" label={LOAN_COSTS_TAB.note} class={styles.field}>
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={styles.input}
-                    data-test-id="loans-fee-note"
-                    placeholder={LOAN_COSTS_TAB.notePlaceholder}
-                    value={feeForm.values.note}
-                    onInput={(e) => feeForm.set('note', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <div class={styles.formActions}>
-                <SubmitButton
-                  class={`${styles.buttonPrimary} ${styles.touchTarget}`}
-                  data-test-id="loans-fee-save"
-                  busy={feeForm.submitting()}
-                  savingLabel={feeForm.editing() ? undefined : LOAN_COSTS_TAB.adding}
-                >
-                  {feeForm.editing() ? LOAN_COSTS_TAB.saveChanges : LOAN_COSTS_TAB.addFee}
-                </SubmitButton>
-                <Show when={feeForm.editing()}>
-                  <button
-                    type="button"
-                    class={`${styles.button} ${styles.touchTarget}`}
-                    data-test-id="loans-fee-cancel"
-                    onClick={() => {
-                      stopChanging(feeForm, 'loans-fee-change')
-                    }}
-                  >
-                    {WORDS.cancel}
-                  </button>
-                </Show>
-              </div>
-            </div>
-          </form>
+          <button
+            ref={addFee}
+            type="button"
+            class={`${styles.button} ${styles.addOne}`}
+            data-test-id="loans-fee-add"
+            onClick={(event) => {
+              pressed = event.currentTarget
+              feeForm.start()
+            }}
+          >
+            {LOAN_COSTS_TAB.addFee}
+          </button>
         </Show>
       </section>
+      <Show when={policyForm.isOpen()}>
+        <PolicyDialog form={policyForm} returnTo={() => pressed} />
+      </Show>
+      <Show when={feeForm.isOpen()}>
+        <FeeDialog form={feeForm} returnTo={() => pressed ?? addFee} />
+      </Show>
     </div>
   )
 }

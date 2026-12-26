@@ -390,19 +390,14 @@ describe('a form opened on a stored amount and saved untouched sends it as store
 
   it.each(STORED)('an extra loan payment of %s', (stored) => {
     const form = made(() =>
-      createExtraPaymentForm({
-        mode: 'change',
-        loan: () => ({ id: 1, profile_id: 1 }) as never,
-        money: String,
-        onSaved: () => {},
-      })
+      createExtraPaymentForm({ loan: () => ({ id: 1, profile_id: 1 }) as never, money: String })
     )
     form.open({ id: 1, month: 3, amount: stored, note: '', paidOn: null } as never)
     expect(extraPaymentBody(form.values, false, { amount: stored }).amount).toBe(stored)
   })
 
   it.each(STORED)('an insurance policy and a fee of %s', async (stored) => {
-    const options = { loanId: () => 1, loanName: () => 'Flat', money: String, onSaved: () => {} }
+    const options = { loanId: () => 1, loanName: () => 'Flat', money: String }
     const policy = made(() => createPolicyForm(options))
     policy.open({ id: 1, name: 'Home', yearly_amount: stored, renewal_date: '', until_loan_end: 1 })
     expect(policyBody(policy.values, { yearly_amount: stored }).yearly_amount).toBe(stored)

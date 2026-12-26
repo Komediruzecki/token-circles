@@ -14,6 +14,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { choose, expectValue, setAmount, setDay, sheetAtRest } from './line-form'
+import { answerExtra, openCostForm, sendCostForm } from './loan-costs-forms'
 import { addRate, fillLoan } from './loan-form'
 import { gotoServerless, login, navigateToRoute, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -245,7 +246,7 @@ for (const mode of MODES) {
           payout_date: '2040-01-08',
         })
 
-        // The day an extra payment was paid: the list of payments gives way to what the day says.
+        // The day an extra payment was paid says which payment it goes with, and what it costs.
         await openTab(page, saved.id, 'extras')
         // How a saved extra payment finishes the loan sooner is in the "i" beside the title.
         await page.getByTestId('loans-extras-tip').click()
@@ -253,15 +254,13 @@ for (const mode of MODES) {
           'shortest term whose installment is no higher than before'
         )
         await page.keyboard.press('Escape')
-        const add = page.getByTestId('loans-extra-form')
-        await add.getByTestId('loans-extra-amount').fill('5000')
-        await add.getByTestId('loans-extra-paid-on').fill('2040-03-27')
-        await expect(add.getByTestId('loans-extra-month')).toHaveCount(0)
+        const add = await openCostForm(page, 'extra')
+        await answerExtra(add, { amount: '5000', day: '2040-03-27' })
         await expect(add.getByTestId('loans-extra-paid-on-hint')).toHaveText(
           'After payment 2 (15 Mar 2040): 12 days of interest on it go with the next installment.'
         )
         await expectNoSidewaysScroll(page, 'the extra payment form with a day')
-        await add.getByTestId('loans-extra-add').click()
+        await sendCostForm(page, 'extra')
         await expect(page.getByTestId('loans-extra-item').first()).toContainText(
           'Paid 27 Mar 2040, after payment 2'
         )

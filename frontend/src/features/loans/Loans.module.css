@@ -1156,49 +1156,9 @@
   gap: 2px;
 }
 
-/* A saved extra payment being changed: its row holds the form, across the whole width. */
-.list-item-editing {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 8px;
-}
-
-.list-item-editing .form {
-  padding: 8px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.form {
-  composes: tc-card from global;
-  padding: 16px;
-  border-radius: 12px;
-}
-
-/* The fields side by side, under the form's notice. Each lines up at its top, so a message under
-   one control moves nothing beside it; the buttons sit one label lower, level with the controls
-   (a 12px label at the page's 1.5 line height, then the field's 4px gap). */
-.form-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 12px;
-  align-items: start;
-}
-
-.form-fields > .form-actions {
-  margin-top: 22px;
-}
-
-.form .input,
-.form .select {
-  width: 100%;
-  box-sizing: border-box;
+/* What adds one to the list over it, or changes the list. */
+.add-one {
+  justify-self: start;
 }
 
 /* ── Phones, and 200 % zoom at 1280 px ───────────────────────────────────── */
@@ -1726,14 +1686,6 @@
   }
 }
 
-/* An extra payment's day: iOS draws a date input as its own menu button, whose padding and
-   content-box sizing take it past the edge of a phone's column unless told not to. */
-.date-input {
-  appearance: none;
-  -webkit-appearance: none;
-  min-width: 0;
-}
-
 /* ── Costs ───────────────────────────────────────────────────────────────── */
 
 /* What the loan costs: a grouped card of rows, a label and its figure each, the figures on one
@@ -1842,41 +1794,4 @@
     min-width: 44px;
     min-height: 44px;
   }
-}
-
-/* A policy's "Stops when the loan is repaid": the box, then its label, a fingertip's row. */
-.check-field {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: center;
-  font-size: 14px;
-  color: var(--text);
-}
-
-.check-field > input {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.check-field > :not(input) {
-  grid-column: 2;
-}
-
-.check-field > label {
-  grid-row: 1;
-}
-
-.check-field-label {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  cursor: pointer;
-}
-
-.check-field-box {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--primary);
 }

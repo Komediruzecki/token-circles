@@ -8,6 +8,7 @@ import { createEffect, createRoot, untrack } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDate } from '../../../../../shared/dateFormat'
+import { type } from '../../../components/lineForm/testing'
 import { apiDelete, apiPost, apiPut } from '../../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
@@ -463,35 +464,37 @@ describe('Add to the plan, pressed on the message once its loan is no longer the
     else window.location.hash = elsewhere(other)
     await vi.waitFor(() => {
       expect(q('loans-detail-name')?.textContent).toBe(name)
-      if (elsewhere(other).includes('/extras')) expect(q('loans-extra-amount')).not.toBeNull()
+      if (elsewhere(other).includes('/extras')) expect(q('loans-extra-add')).not.toBeNull()
     })
     toasts().at(-1)!.action!.onClick()
     await vi.waitFor(() => {
-      expect(q('loans-extra-amount')).not.toBeNull()
+      expect(window.location.hash).toBe(`#loans/${String(loan)}/extras`)
+      expect(q('loans-extra-add')).not.toBeNull()
     })
-    expect(window.location.hash).toBe(`#loans/${String(loan)}/extras`)
-    // Once it is on the screen, the form holds the payment, with focus on its amount.
+    // It opens once its page is on the screen, holding the payment, with focus on its amount.
     if (elsewhere(other) === '') {
-      expect(document.activeElement).not.toBe(q('loans-extra-amount'))
+      expect(q('loans-extra-form')).toBeNull()
       setPage('loans')
     }
     await vi.waitFor(() => {
-      expect((q('loans-extra-amount') as HTMLInputElement).value).toBe('2000')
+      expect((q('loans-extra-amount') as HTMLInputElement | null)?.value).toBe('2000')
     })
-    // The month is counted on this loan's own dates.
-    const month = q('loans-extra-amount')!.closest('form')!.querySelector('select')!
-    expect(month.selectedOptions[0]!.textContent).toMatch(/^Payment\s4,\s5\sJun\s2025$/)
+    // The payment is counted on this loan's own dates.
+    expect(q('loans-extra-paid-on-hint')!.textContent).toBe('Goes with payment 4, due 5 Jun 2025.')
     expect(document.activeElement).toBe(q('loans-extra-amount'))
 
-    // Once: the form opened again later is empty.
+    // Once: opened again later, it is empty.
     q('loans-tab-costs')!.click()
     await vi.waitFor(() => {
-      expect(q('loans-extra-amount')).toBeNull()
+      expect(q('loans-extra-add')).toBeNull()
     })
     q('loans-tab-extras')!.click()
     await vi.waitFor(() => {
-      expect((q('loans-extra-amount') as HTMLInputElement | null)?.value).toBe('')
+      expect(q('loans-extra-add')).not.toBeNull()
     })
+    expect(q('loans-extra-form')).toBeNull()
+    q('loans-extra-add')!.click()
+    expect((q('loans-extra-amount') as HTMLInputElement).value).toBe('')
   })
 })
 
@@ -518,31 +521,29 @@ describe('Add to the plan, for a fee', () => {
     expect(window.location.hash).toBe(`#loans/${String(loan)}/costs`)
     return loan
   }
-  /** The amount in the fee form, once it is drawn. */
+  /** The amount in the open fee form, once the tab is drawn; null when none is open. */
   const amount = async () => {
     await vi.waitFor(() => {
-      expect(q('loans-fee-amount')).not.toBeNull()
+      expect(q('loans-fee-add')).not.toBeNull()
     })
-    return (q('loans-fee-amount') as HTMLInputElement).value
+    return (q('loans-fee-amount') as HTMLInputElement | null)?.value ?? null
   }
 
-  it("fills the form of the loan's costs once it is on the screen", async () => {
+  it('opens a new fee, filled, once the loan is on the screen', async () => {
     await pressed()
-    expect(await amount()).toBe('')
+    expect(await amount()).toBeNull()
     setPage('loans')
     expect(await amount()).toBe('18.5')
     expect(document.activeElement).toBe(q('loans-fee-amount'))
 
     // Once: what is typed over it is still there after a look at another page.
-    const input = q('loans-fee-amount') as HTMLInputElement
-    input.value = '20'
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    type(q('loans-fee-amount')!, '20')
     setPage('transactions')
     setPage('loans')
     expect(await amount()).toBe('20')
   })
 
-  it("fills no other loan's form, nor its own at a later visit", async () => {
+  it('opens none on another loan, nor on its own at a later visit', async () => {
     const other = await addLoan({ name: 'Sample boat loan' })
     const loan = await pressed()
     const at = async (id: number, name: string) => {
@@ -553,8 +554,8 @@ describe('Add to the plan, for a fee', () => {
       setPage('loans')
       return amount()
     }
-    expect(await at(other, 'Sample boat loan')).toBe('')
-    expect(await at(loan, 'Sample van loan')).toBe('')
+    expect(await at(other, 'Sample boat loan')).toBeNull()
+    expect(await at(loan, 'Sample van loan')).toBeNull()
   })
 
   it('nor after another tab of the loan', async () => {
@@ -562,11 +563,11 @@ describe('Add to the plan, for a fee', () => {
     await amount()
     q('loans-tab-extras')!.click()
     await vi.waitFor(() => {
-      expect(q('loans-extra-amount')).not.toBeNull()
+      expect(q('loans-extra-add')).not.toBeNull()
     })
     setPage('loans')
     q('loans-tab-costs')!.click()
-    expect(await amount()).toBe('')
+    expect(await amount()).toBeNull()
   })
 })
 

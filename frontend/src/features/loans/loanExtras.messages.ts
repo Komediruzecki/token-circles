@@ -17,22 +17,26 @@ const EN = {
   withPaymentOn: 'Payment {n}, {day}',
   paidAfter: 'Paid {day}, after payment {n}',
 
-  // The form.
+  // The form (ExtraPaymentDialog.tsx).
+  paidOn: 'Paid on',
+  /** Asked for a payment by its number, on a loan without dates. */
   when: 'When',
-  paidOn: 'Paid on (optional)',
   amount: 'Amount',
-  note: 'Note (optional)',
-  notePlaceholder: 'Bonus, gift, savings',
-  /** Under the day: before one is typed, for a day after a due date, and for a due date. */
-  dayWanted: 'The day the bank booked it, when that is not a due date.',
+  note: 'Note',
+  dayMissing: 'Choose the day it is paid.',
+  /** Under the day, on a loan where only the payment counts. */
+  goesWith: 'Goes with payment {n}, due {day}.',
+  /** On a loan that follows its bank: behind the "i", under a day after a due date, under a due date. */
+  dayWanted: 'The day the bank booked it.',
   dayInterest: plural({
     one: 'After payment {payment} ({due}): {n} day of interest on it goes with the next installment.',
     other:
       'After payment {payment} ({due}): {n} days of interest on it go with the next installment.',
   }),
   noDayInterest: "Payment {n}'s due date: no day interest.",
-  adding: 'Adding…',
+  /** The button, and the title of its dialog. */
   add: 'Add extra payment',
+  edit: 'Edit extra payment',
   addedOn: 'Added {amount} paid on {day} to "{loan}".',
   addedWith: 'Added {amount} with payment {n} to "{loan}".',
   changedOn: 'Saved your changes to the extra payment paid on {day}.',

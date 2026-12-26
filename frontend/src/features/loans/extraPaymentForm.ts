@@ -1,7 +1,6 @@
 /**
- * The Extra payments tab's two forms, written down once: the one that adds an extra payment and
- * the one that changes a saved one in place. Their values, the body they send, the check each runs
- * before sending, and the toast that says it worked.
+ * The form that adds an extra payment to a loan, or changes a saved one (ExtraPaymentDialog.tsx): its
+ * values, the body it sends, the check it runs before sending, and the toast that says it worked.
  *
  * The check is the one both runtimes run (shared/loanSchema.ts), so an amount of zero, one it
  * cannot read or one with a third decimal is caught here, in the same words, and a field the
@@ -11,10 +10,16 @@
  * A change checks only what it changes, as the runtimes do: an extra payment that goes with a
  * payment a since-shortened term has passed keeps its month while its amount changes.
  *
- * The day it was paid (`paid_on`) goes only when there is one, or as none when a saved day is taken
- * off: an extra payment without one sends exactly what it always sent. With a day, the day decides
- * the payment it goes with, in the form as in the runtimes.
+ * It asks for the day it is paid, and sends the payment that day goes with. The day itself (`paid_on`)
+ * goes too only where it counts: on a loan that follows its bank's plan, for a day that is no due date,
+ * because then it owes interest for the days since. A due date and no day are the same plan there. On any
+ * other loan a day would change how the rest is worked out, so one goes only where it was saved with one.
+ * A loan whose first payment date cannot be read is asked for the payment instead.
  */
+import { createSignal } from 'solid-js'
+import { daysBetween } from '../../../../shared/calendarMonths'
+import { calendarDay } from '../../../../shared/dateFormat'
+import { addCalendarMonths, paymentsDueBy } from '../../../../shared/loanSchedule'
 import { checkExtraPaymentCreate, checkExtraPaymentEdit } from '../../../../shared/loanSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
@@ -25,25 +30,29 @@ import type { Form } from '../../components/form'
 import type { SavedExtra } from './loanData'
 
 export interface ExtraPaymentValues {
-  /** The payment it goes with, counting the first as 1, from the form's list. */
+  /** The payment it goes with, counting the first as 1: asked where the loan has no dates. */
   month: string
   amount: string
   note: string
-  /** YYYY-MM-DD it was paid, or '' for with its payment. */
+  /** YYYY-MM-DD it is paid: a due date, or a day of its own. */
   paid_on: string
 }
 
-/** The loan the forms write to, as the page has it now. */
+/** The loan the form writes to, as the page has it now. */
 export interface ExtraPaymentLoan {
   id: number
   name: string
   term_months: number
   /** The first payment's due date: a day is counted from it. */
   start_date?: string
+  /** Its last payment as it stands, with the extra payments it has. */
+  last_month?: number
+  /** It follows its bank's plan: a day that is no due date owes interest of its own. */
+  follows_bank?: boolean
 }
 
 /**
- * What the forms send. The runtimes trim the note. The day goes when there is one, and as none
+ * What the form sends. The runtimes trim the note. The day goes when there is one, and as none
  * when `hadDay` and it was taken off.
  */
 export function extraPaymentBody(
@@ -60,52 +69,87 @@ export function extraPaymentBody(
 }
 
 export type ExtraPaymentForm = Form<ExtraPaymentValues> & {
-  /** Start a new extra payment with payment `month`. */
-  start: (month: number) => void
-  /** Change `extra`, which the form opens holding. */
+  isOpen: () => boolean
+  /** Opens on a new one: with payment `month`, on its due date, unless the day is known. */
+  start: (month: number, known?: { amount?: string; paid_on?: string }) => void
+  /** Opens on `extra`, to change it. */
   open: (extra: SavedExtra) => void
+  close: () => void
+  /** The saved one being changed, or null while adding. */
+  editing: () => SavedExtra | null
+  /** Whether it asks for a day, or for a payment by its number. */
+  dated: () => boolean
+  /** Whether the day itself counts, and not only the payment it goes with. */
+  dayCounts: () => boolean
+  /** The payment the day goes with, its due date, and how many days later it is; null for none. */
+  goesWith: () => { month: number; due: string; days: number } | null
 }
 
 export interface ExtraPaymentFormOptions {
-  /** 'add' saves a new extra payment; 'change' saves the one `open` was given. */
-  mode: 'add' | 'change'
   loan: () => ExtraPaymentLoan
   /** An amount as the page shows money. */
   money: (amount: number) => string
-  /** After a save. The add form starts over with the same payment; a change closes. */
-  onSaved: () => void
 }
 
 export function createExtraPaymentForm(options: ExtraPaymentFormOptions): ExtraPaymentForm {
-  /** The saved extra payment a change opened, which its check compares against. */
-  let editing: SavedExtra | null = null
+  const [editing, setEditing] = createSignal<SavedExtra | null>(null)
+  const [isOpen, setOpen] = createSignal(false)
 
-  /** The saved one as the edit's check compares against it: its day as the runtimes store it. */
-  const opened = () =>
-    editing ? { ...editing, note: editing.note, paid_on: editing.paidOn ?? null } : null
+  /** The due date of payment `month`, '' for a loan whose first one cannot be read. */
+  const dueOf = (month: number) => addCalendarMonths(options.loan().start_date ?? '', month - 1)
+  const dated = () => dueOf(1) !== ''
+  const dayOf = (extra: SavedExtra) => extra.paidOn ?? dueOf(extra.month)
+  const dayCounts = () => options.loan().follows_bank === true || Boolean(editing()?.paidOn)
+  /** Whether a saved one's day is left as it is: then nothing about it is checked again or sent. */
+  const dayKept = (values: ExtraPaymentValues) => {
+    const saved = editing()
+    return saved !== null && values.paid_on === dayOf(saved)
+  }
+  const paymentOf = (day: string) => paymentsDueBy(options.loan().start_date ?? '', day)
+
+  /** The values as they go: the payment the day goes with, and the day where it counts. */
+  const sent = (values: ExtraPaymentValues): ExtraPaymentValues => {
+    const saved = editing()
+    if (!dated()) return values
+    if (saved && dayKept(values))
+      return { ...values, month: String(saved.month), paid_on: saved.paidOn ?? '' }
+    const month = paymentOf(values.paid_on) ?? 0
+    const own = dayCounts() && dueOf(month) !== values.paid_on
+    return { ...values, month: String(month), paid_on: own ? values.paid_on : '' }
+  }
 
   const form = createForm<ExtraPaymentValues>({
     initial: { month: '1', amount: '', note: '', paid_on: '' },
     check: (values) => {
-      const body = extraPaymentBody(values, Boolean(editing?.paidOn), editing)
-      const { term_months: term, start_date: start } = options.loan()
-      const before = opened()
-      return fieldErrorsOf(
-        before
-          ? checkExtraPaymentEdit(body, before, term, start)
-          : checkExtraPaymentCreate(body, term, start)
+      const saved = editing()
+      const { term_months: term, start_date: start, last_month: last = term } = options.loan()
+      // The day is what was asked, so the rules read it, also where only its payment goes.
+      const read = dated() && !dayKept(values) ? values : sent(values)
+      const body = extraPaymentBody(read, Boolean(saved?.paidOn), saved)
+      const errors = fieldErrorsOf(
+        saved
+          ? // The saved one as the check compares against it: its day as the runtimes store it.
+            checkExtraPaymentEdit(body, { ...saved, paid_on: saved.paidOn ?? null }, term, start)
+          : checkExtraPaymentCreate(body, Math.min(term, last), start)
       )
+      return dated() && !calendarDay(values.paid_on)
+        ? { ...errors, paid_on: LOAN_EXTRAS.dayMissing }
+        : errors
     },
     send: async (values) => {
       const loan = options.loan()
-      const body = extraPaymentBody(values, Boolean(editing?.paidOn), editing)
-      const paidOn = values.paid_on && formatDate(values.paid_on)
-      if (editing) {
-        await apiPut(`/api/loans/${loan.id}/prepayments/${editing.ref}`, body)
+      const saved = editing()
+      const { month, paid_on: day } = sent(values)
+      const body = extraPaymentBody(
+        { ...values, month, paid_on: day },
+        Boolean(saved?.paidOn),
+        saved
+      )
+      const paidOn = day && formatDate(day)
+      if (saved) {
+        await apiPut(`/api/loans/${loan.id}/prepayments/${saved.ref}`, body)
         showToast(
-          paidOn
-            ? LOAN_EXTRAS.changedOn({ day: paidOn })
-            : LOAN_EXTRAS.changedWith({ n: values.month }),
+          paidOn ? LOAN_EXTRAS.changedOn({ day: paidOn }) : LOAN_EXTRAS.changedWith({ n: month }),
           'success'
         )
         return
@@ -115,29 +159,49 @@ export function createExtraPaymentForm(options: ExtraPaymentFormOptions): ExtraP
       showToast(
         paidOn
           ? LOAN_EXTRAS.addedOn({ ...added, day: paidOn })
-          : LOAN_EXTRAS.addedWith({ ...added, n: values.month }),
+          : LOAN_EXTRAS.addedWith({ ...added, n: month }),
         'success'
       )
     },
     saved: () => {
-      options.onSaved()
+      close()
     },
-    failure: () => (options.mode === 'change' ? LOAN_EXTRAS.notChanged : LOAN_EXTRAS.notAdded),
+    failure: () => (editing() ? LOAN_EXTRAS.notChanged : LOAN_EXTRAS.notAdded),
   })
+  const close = () => {
+    setOpen(false)
+    setEditing(null)
+    form.reset()
+  }
 
   return Object.assign(form, {
-    start: (month: number) => {
-      editing = null
-      form.reset({ month: String(month), amount: '', note: '', paid_on: '' })
+    isOpen,
+    start: (month: number, known: { amount?: string; paid_on?: string } = {}) => {
+      setEditing(null)
+      form.reset({ month: String(month), amount: '', note: '', paid_on: dueOf(month), ...known })
+      setOpen(true)
     },
     open: (extra: SavedExtra) => {
-      editing = extra
+      setEditing(() => extra)
       form.reset({
         month: String(extra.month),
         amount: writeAmount(extra.amount),
         note: extra.note,
-        paid_on: extra.paidOn ?? '',
+        paid_on: dayOf(extra),
       })
+      setOpen(true)
+    },
+    close,
+    editing,
+    dated,
+    dayCounts,
+    goesWith: () => {
+      const { term_months: term, last_month: last = term } = options.loan()
+      const day = form.values.paid_on
+      const month = paymentOf(day) ?? 0
+      if (month < 1 || month > (editing() ? Math.max(term, editing()!.month) : last)) return null
+      const due = dueOf(month)
+      return { month, due, days: daysBetween(due, day) }
     },
   })
 }

@@ -14,7 +14,8 @@
  */
 import { expect, test } from '@playwright/test'
 import { amountSays } from './line-form'
-import { addRate, fillLoan, fillRate, rateLines } from './loan-form'
+import { answerExtra, openCostForm, sendCostForm } from './loan-costs-forms'
+import { addRate, fillLoan, fillRate, rateLines, retype } from './loan-form'
 import {
   E2E_BASE,
   gotoServerless,
@@ -369,45 +370,45 @@ for (const mode of MODES) {
       await expect(page.getByTestId('loans-detail-name')).toHaveText(name, { timeout: 20_000 })
 
       const writes = watchLoanWrites(page)
-      const form = page.getByTestId('loans-extra-form')
+      const form = await openCostForm(page, 'extra')
       const amount = form.getByTestId('loans-extra-amount')
-      await form.getByTestId('loans-extra-month').selectOption('3')
+      // The day its payment 3 is due.
+      await answerExtra(form, { day: '2026-05-01' })
       for (const [typed, said] of [
         ['', 'Enter the amount of the extra payment.'],
         ['lots', 'Enter the amount as a number, like 1000.'],
         ['1000.555', 'Use at most two decimal places, like 1000.50.'],
       ] as const) {
         await amount.fill(typed)
-        await form.getByTestId('loans-extra-add').click()
+        await form.getByTestId('loans-extra-save').click()
 
         await expect(amount).toHaveAttribute('aria-invalid', 'true')
-        await expect(amount).toHaveAccessibleDescription(said)
+        await expect(amount).toHaveAccessibleDescription(amountSays(said))
         await expect(amount).toBeFocused()
       }
       expect(writes).toEqual([])
-      await expect(form.getByLabel('Amount', { exact: true })).toBeFocused()
+      await expect(amount).toHaveAccessibleName('Amount')
 
       await amount.fill('1000,50')
-      await form.getByTestId('loans-extra-add').click()
+      await sendCostForm(page, 'extra')
 
       await expect(
         toasts(page).getByText(`Added ${await money(page, 1000.5)} with payment 3 to "${name}".`)
       ).toBeVisible()
       const item = page.getByTestId('loans-extra-item')
       await expect(item).toHaveCount(1)
-      await expect(amount).not.toHaveAttribute('aria-invalid', 'true')
 
-      // Changed in place.
+      // Changed.
       await item.getByTestId('loans-extra-edit').click()
-      const edit = page.getByTestId('loans-extra-edit-form')
-      await expect(edit.getByTestId('loans-extra-edit-amount')).toBeFocused()
-      await edit.getByTestId('loans-extra-edit-amount').fill('0')
-      await edit.getByTestId('loans-extra-save').click()
-      await expect(edit.getByTestId('loans-extra-edit-amount')).toHaveAccessibleDescription(
-        'Enter an amount more than zero.'
+      await expect(amount).toBeFocused()
+      await expect(amount).not.toHaveAttribute('aria-invalid', 'true')
+      await retype(amount, '0')
+      await form.getByTestId('loans-extra-save').click()
+      await expect(amount).toHaveAccessibleDescription(
+        amountSays('Enter an amount more than zero.')
       )
-      await edit.getByTestId('loans-extra-edit-amount').fill('1500')
-      await edit.getByTestId('loans-extra-save').click()
+      await retype(amount, '1500')
+      await sendCostForm(page, 'extra')
 
       await expect(
         toasts(page).getByText('Saved your changes to the extra payment with payment 3.')
@@ -424,7 +425,7 @@ for (const mode of MODES) {
       expect(errors).toEqual([])
     })
 
-    test('an extra payment past the end of a loan another tab shortened is marked at When, and nothing is added @smoke', async ({
+    test('an extra payment past the end of a loan another tab shortened is marked at its day, and nothing is added @smoke', async ({
       page,
     }) => {
       const errors = watchErrors(page)
@@ -441,20 +442,20 @@ for (const mode of MODES) {
       }, `#loans/${loan.id}/extras`)
       await expect(page.getByTestId('loans-detail-name')).toHaveText(name, { timeout: 20_000 })
 
-      const form = page.getByTestId('loans-extra-form')
-      const when = form.getByTestId('loans-extra-month')
-      await when.selectOption('48')
-      await form.getByTestId('loans-extra-amount').fill('100')
-      // Another tab cut the loan to 24 payments. The page still offers the 60 it opened with, so
-      // only the runtime can tell that payment 48 is gone: its refusal is marked at the field.
+      const form = await openCostForm(page, 'extra')
+      const day = form.getByTestId('loans-extra-paid-on')
+      // The day payment 48 is due.
+      await answerExtra(form, { amount: '100', day: '2030-02-01' })
+      // Another tab cut the loan to 24 payments. The page still counts the 60 it opened with, so
+      // only the runtime can tell that payment 48 is gone: its refusal is marked at the day.
       await changeElsewhere(page, mode, `/api/loans/${loan.id}`, { term_months: 24 })
-      await form.getByTestId('loans-extra-add').click()
+      await form.getByTestId('loans-extra-save').click()
 
-      await expect(when).toHaveAttribute('aria-invalid', 'true')
-      await expect(when).toHaveAccessibleDescription(
-        'Choose which payment the extra payment goes with.'
+      await expect(day).toHaveAttribute('aria-invalid', 'true')
+      await expect(day).toHaveAccessibleDescription(
+        /Choose which payment the extra payment goes with\./
       )
-      await expect(when).toBeFocused()
+      await expect(day).toBeFocused()
       await expect(page.getByTestId('loans-extra-notice')).toHaveText('')
       await expect(page.getByTestId('loans-extra-item')).toHaveCount(0)
       await expect(errorToasts(page)).toHaveCount(0)

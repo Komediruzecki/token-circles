@@ -9,6 +9,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type } from '../../../components/lineForm/testing'
 
 vi.mock('../../../core/api', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
@@ -47,7 +48,7 @@ const settle = async () => {
 }
 const el = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const byLabel = (label: string) => host.querySelector<HTMLElement>(`[aria-label="${label}"]`)
-const form = () => el('loans-extra-edit-form')
+const form = () => el('loans-extra-form')
 
 async function send(method: string, path: string, body?: unknown) {
   const { routeApiRequest } = await import('../../../core/storage/localApiRouter')
@@ -106,7 +107,7 @@ async function openLoan(): Promise<number> {
 async function openChange(month: number) {
   byLabel(`Change the extra payment with payment ${month}`)!.click()
   await settle()
-  expect(form()?.getAttribute('aria-label')).toBe(`Change the extra payment with payment ${month}`)
+  expect(form()?.textContent).toContain('Edit extra payment')
 }
 
 beforeAll(async () => {
@@ -155,15 +156,14 @@ describe('extra payments in local-first', () => {
     const loanId = await openLoan()
     await openChange(6)
 
-    byLabel('Remove the extra payment with payment 3')!.click()
-    await settle()
-    expect(form()?.getAttribute('aria-label')).toBe('Change the extra payment with payment 6')
+    // In another tab: this one has the change open.
+    await elsewhere('DELETE', `/loans/${loanId}/prepayments/1`)
+    expect(byLabel('Remove the extra payment with payment 3')).toBeNull()
 
-    const amount = el('loans-extra-edit-amount') as HTMLInputElement
-    amount.focus()
-    amount.value = '650'
-    amount.dispatchEvent(new Event('input', { bubbles: true }))
-    form()!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    type(el('loans-extra-amount')!, '650')
+    form()!
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await settle()
 
     expect(await stored(loanId)).toEqual([
