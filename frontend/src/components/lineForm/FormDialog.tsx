@@ -12,6 +12,7 @@ import { onCleanup, onMount, Show } from 'solid-js'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import FormNotice from '../form/FormNotice'
 import SubmitButton from '../form/SubmitButton'
 import styles from './formDialog.module.css'
@@ -131,9 +132,9 @@ export default function FormDialog<T extends FormValues>(props: FormDialogProps<
       class={styles.overlay}
       classList={{ [styles.side]: props.side === true }}
       data-test-id={props.overlayTestId}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {
