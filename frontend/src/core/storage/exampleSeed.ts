@@ -25,7 +25,6 @@ export interface PlannedAccount {
   key: AccountKey
   name: string
   type: 'giro' | 'savings' | 'ib' | 'property'
-  currency: 'EUR'
   /** The balance today: the opening plus every row after it. */
   balance: number
   /** The opening anchor's balance, kept as the account's starting balance. */
@@ -1265,7 +1264,6 @@ function planAccounts(
       key: acct.key,
       name: acct.name,
       type: acct.type,
-      currency: 'EUR',
       balance: cents(start + running),
       starting_balance: start,
       starting_date: opening,
@@ -1303,7 +1301,6 @@ function planProperties(
       key: home.key,
       name: home.name,
       type: 'property',
-      currency: 'EUR',
       balance: home.later.worth,
       starting_balance: home.worth,
       starting_date: home.on,

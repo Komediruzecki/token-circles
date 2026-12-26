@@ -5639,9 +5639,17 @@ function newTransferGroupId(): string {
   return `xfer-${Date.now()}-${exampleGroupSeq}`
 }
 
+/** What the examples count in, their figures as they are: this browser's currency, once it has one. */
+async function examplesCurrency(t: WriteTx): Promise<string> {
+  const chosen = (await t.objectStore('settings').get('currency')) as
+    { value?: unknown } | undefined
+  return readCurrencyCode(chosen?.value) ?? UNCHOSEN_CURRENCY
+}
+
 /** What one example profile's transaction rows are written with. */
 interface ExampleRowContext {
   profileId: number
+  currency: string
   seededAt: string
   thisMonth: string
   catOf: (name: string | null) => number | null
@@ -5657,7 +5665,7 @@ function exampleTransactionRecord(
   row: PlannedTransaction,
   context: ExampleRowContext
 ): Record<string, unknown> {
-  const { profileId, seededAt, thisMonth, catOf, accountId, personId, groupId } = context
+  const { profileId, currency, seededAt, thisMonth, catOf, accountId, personId, groupId } = context
   // Written on its day, and never later than the seed itself: a row of today, at midnight UTC,
   // can be hours ahead of the seed east of Greenwich, and would read as edited (exampleEdits).
   const onItsDay = `${row.date}T00:00:00.000Z`
@@ -5669,7 +5677,7 @@ function exampleTransactionRecord(
     type: row.type,
     category_id: catOf(row.category),
     date: row.date,
-    currency: 'EUR',
+    currency,
     profile_id: profileId,
     reconciled: row.date < thisMonth ? 1 : 0,
     notes: row.notes,
@@ -5727,6 +5735,7 @@ async function writeExampleTransfers(
   }
   const context: ExampleRowContext = {
     profileId,
+    currency: await examplesCurrency(t),
     seededAt: new Date().toISOString(),
     thisMonth: localDay(new Date()).slice(0, 7),
     catOf: (name) => (name === null ? null : (categoryId.get(name) ?? null)),
@@ -5763,6 +5772,7 @@ async function writeExamplePlan(
 ): Promise<void> {
   const seededAt = new Date().toISOString()
   const thisMonth = localDay(new Date()).slice(0, 7)
+  const currency = await examplesCurrency(t)
 
   const head = t
   const catStore = head.objectStore('categories')
@@ -5800,7 +5810,9 @@ async function writeExamplePlan(
     const { key, ...row } = account
     accountId.set(
       key,
-      (await head.objectStore('accounts').add({ ...row, profile_id: profileId })) as number
+      (await head
+        .objectStore('accounts')
+        .add({ ...row, currency, profile_id: profileId })) as number
     )
   }
   const personId = new Map<string, number>()
@@ -5833,6 +5845,7 @@ async function writeExamplePlan(
   const txStore = t.objectStore('transactions')
   const context: ExampleRowContext = {
     profileId,
+    currency,
     seededAt,
     thisMonth,
     catOf,
@@ -5853,7 +5866,7 @@ async function writeExamplePlan(
         ...anchor,
         profile_id: profileId,
         account_id: accountId.get(account),
-        currency: 'EUR',
+        currency,
         holds: null,
         created_at: seededAt,
         updated_at: seededAt,
