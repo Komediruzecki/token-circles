@@ -2,7 +2,7 @@
  * describeFailure: every way a load fails, in words a person can act on, and never the raw text.
  */
 import { describe, expect, it } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { ApiError, networkError, OfflineError } from '../apiError'
 import { FAILURE } from '../failures.messages'
 import {
@@ -17,7 +17,12 @@ import { SHARED_PROFILE } from '../sharedProfile.messages'
 
 describe('describeFailure', () => {
   it.each([
-    [new ApiError(403, SUMMARY_ONLY_REFUSAL), 'totals-only', SHARED_PROFILE.totalsOnly, false],
+    [
+      Object.assign(new ApiError(403, HOUSEHOLD_ACCESS.summaryOnly), { code: SUMMARY_ONLY }),
+      'totals-only',
+      SHARED_PROFILE.totalsOnly,
+      false,
+    ],
     [
       new ApiError(403, 'Profile does not belong to this user, or is invalid'),
       'no-access',
@@ -131,9 +136,13 @@ describe('describeFailure', () => {
   })
 
   it('tells a refusal of single records from any other 403', () => {
-    expect(isTotalsOnlyRefusal(new ApiError(403, SUMMARY_ONLY_REFUSAL))).toBe(true)
+    expect(
+      isTotalsOnlyRefusal(
+        Object.assign(new ApiError(403, 'In another language.'), { code: SUMMARY_ONLY })
+      )
+    ).toBe(true)
     expect(isTotalsOnlyRefusal(new ApiError(403, 'Forbidden'))).toBe(false)
-    expect(isTotalsOnlyRefusal(new Error(SUMMARY_ONLY_REFUSAL))).toBe(false)
+    expect(isTotalsOnlyRefusal(new Error(HOUSEHOLD_ACCESS.summaryOnly))).toBe(false)
   })
 })
 

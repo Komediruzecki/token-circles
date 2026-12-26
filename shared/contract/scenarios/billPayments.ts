@@ -4,7 +4,7 @@
  * expense; undo removes the payment; deleting the charge or the bill takes it with it. Every
  * scenario runs on both runtimes with real dates. Invented names and amounts.
  */
-import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
+import { BILL_PAYMENT_MESSAGES, CHARGE_TAKEN } from '../../billPayments';
 import { addTransaction, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -186,7 +186,10 @@ export const billPayments = [
     expect((await sheet(api, expect, music)).charges).toEqual([]);
     const second = await api.post(`/api/bills/${music}/mark-paid`, { transactionId: netflix });
     expect(second.status).toBe(409);
-    expect(second.body).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeTaken });
+    expect(second.body).toEqual({
+      error: BILL_PAYMENT_MESSAGES.chargeTaken,
+      code: CHARGE_TAKEN,
+    });
     expect(await paid(api, expect, music)).toBe(false);
   }),
 

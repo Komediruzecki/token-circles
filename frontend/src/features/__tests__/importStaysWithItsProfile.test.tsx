@@ -12,7 +12,7 @@
 import { batch, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../../shared/householdAccess'
 import { openProfile } from '../../core/apiProfileScope'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -219,7 +219,7 @@ describe('an import that is still running at a switch', () => {
 
     await vi.waitFor(
       () => {
-        expect(said()).toEqual([`Personal: ${PROFILE_GONE_REFUSAL}`])
+        expect(said()).toEqual([`Personal: ${HOUSEHOLD_ACCESS.profileGone}`])
       },
       { timeout: 5_000 }
     )

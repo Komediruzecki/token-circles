@@ -15,7 +15,7 @@
  * several at once, each that plainly is a month goes to it, the bill's or the loan's own; the others
  * are left for their own details.
  */
-import { LOAN_HISTORY_MESSAGES } from '../../../../shared/loanHistory/schema'
+import { LOAN_GONE, LOAN_HISTORY_MESSAGES } from '../../../../shared/loanHistory/schema'
 import { paymentBillOf } from '../../../../shared/loanPayments'
 import { ApiError } from '../../core/apiError'
 import { asOneWrite } from '../../core/dataVersions'
@@ -287,16 +287,13 @@ async function bindSeveral(
   }
 }
 
-/** What both runtimes answer for a loan deleted meanwhile, with a 404 too: in English in each. */
-const LOAN_GONE = 'Loan not found'
-
 /** The loan's history; null from a server without that route, which answers 404 or something else. */
 async function historyOf(loan: HistoryLoan): Promise<LoanHistoryProposal | null> {
   try {
     const history: unknown = await readHistory(loan)
     return isProposal(history) ? history : null
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404 && err.message !== LOAN_GONE) return null
+    if (err instanceof ApiError && err.status === 404 && err.code !== LOAN_GONE) return null
     throw err
   }
 }

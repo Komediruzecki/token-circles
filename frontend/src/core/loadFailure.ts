@@ -6,7 +6,7 @@
  * a refusal, a request that got no answer, a timeout, an answer that is not JSON and a bug in the
  * page each get their own sentence. The technical detail is kept for a Details toggle at most.
  */
-import { SUMMARY_ONLY_REFUSAL } from '../../../shared/householdAccess'
+import { SUMMARY_ONLY } from '../../../shared/householdAccess'
 import { ApiError, statusMessage } from './apiError'
 import { isChunkLoadError } from './bootRecovery'
 import { FAILURE } from './failures.messages'
@@ -79,7 +79,7 @@ export function withinTime<T>(promise: Promise<T>, ms?: number): Promise<T> {
 
 /** Whether the Worker refused a single-record read on a profile shared as totals only. */
 export function isTotalsOnlyRefusal(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 403 && error.message === SUMMARY_ONLY_REFUSAL
+  return error instanceof ApiError && error.status === 403 && error.code === SUMMARY_ONLY
 }
 
 /** An answer that arrived but could not be read: not JSON, or not the shape the client expects. */

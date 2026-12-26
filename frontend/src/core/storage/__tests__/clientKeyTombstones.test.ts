@@ -9,10 +9,8 @@
  * rule is the same in both runtimes so that a key means the same thing wherever it lands.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  CLIENT_KEY_DELETED,
-  CLIENT_KEY_DELETED_MESSAGE,
-} from '../../../../../shared/clientKeyDeleted'
+import { CLIENT_KEY } from '../../../../../shared/clientKey.messages'
+import { CLIENT_KEY_DELETED } from '../../../../../shared/clientKeyDeleted'
 import { getDB, KEY_TOMBSTONES_STORE } from '../idb.js'
 import {
   clearAll,
@@ -104,7 +102,7 @@ describe('an entry sent again after its row was deleted, local-first', () => {
 
     expect(again.status).toBe(410)
     expect(await again.json()).toEqual({
-      error: CLIENT_KEY_DELETED_MESSAGE,
+      error: CLIENT_KEY.deleted,
       code: CLIENT_KEY_DELETED,
     })
     expect(await rows()).toEqual([])

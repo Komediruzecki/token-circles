@@ -11,7 +11,7 @@ import { resolve } from 'node:path'
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BILL_PAYMENT_MESSAGES } from '../../../../shared/billPayments'
+import { BILL_PAYMENT_MESSAGES, CHARGE_TAKEN } from '../../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX } from '../../../../shared/billSchema'
 import { ApiError } from '../../core/apiError'
 import { orientationFacts } from '../../core/orientation'
@@ -1635,7 +1635,8 @@ describe('bills the person already has under another name', () => {
     answer({ '/api/transactions': netflix, '/api/bills/31/payments': { payments: [] } })
     apiMocks.apiPost.mockImplementation(async (url: string) => {
       if (url === '/api/bills') return { id: 31 }
-      throw new ApiError(409, BILL_PAYMENT_MESSAGES.chargeTaken)
+      // Known by its code: the words are for the person, in their language.
+      throw Object.assign(new ApiError(409, 'In another language.'), { code: CHARGE_TAKEN })
     })
     apiMocks.apiPut.mockResolvedValue({ ok: true })
     const scan = await mount('Netflix')

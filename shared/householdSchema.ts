@@ -4,6 +4,7 @@
  * Pure and runtime-neutral: used by Worker routes and frontend UI.
  */
 
+import { HOUSEHOLD_MESSAGES } from './householdSchema.messages';
 import { STORED_EMAIL_PATTERN } from './signInSchema';
 
 /**
@@ -63,20 +64,19 @@ export function validateHouseholdName(
   raw: unknown
 ): { ok: true; name: string } | { ok: false; error: string } {
   const name = typeof raw === 'string' ? normalizeHouseholdName(raw) : '';
-  if (name.length < 1) return { ok: false, error: 'Household name is required' };
-  if (name.length > 80)
-    return { ok: false, error: 'Household name must be 80 characters or fewer' };
+  if (name.length < 1) return { ok: false, error: HOUSEHOLD_MESSAGES.name };
+  if (name.length > 80) return { ok: false, error: HOUSEHOLD_MESSAGES.nameLong };
   return { ok: true, name };
 }
 
 export function validateInvitePayload(
   raw: unknown
 ): { ok: true; email: string; role: InviteRole } | { ok: false; error: string } {
-  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid invite payload' };
+  if (!raw || typeof raw !== 'object') return { ok: false, error: HOUSEHOLD_MESSAGES.invite };
   const obj = raw as Record<string, unknown>;
   const email = typeof obj.email === 'string' ? obj.email.trim().toLowerCase() : '';
   if (!email || !STORED_EMAIL_PATTERN.test(email) || email.length > 254) {
-    return { ok: false, error: 'A valid email address is required' };
+    return { ok: false, error: HOUSEHOLD_MESSAGES.email };
   }
   const role: InviteRole =
     obj.role === undefined || obj.role === ''
@@ -85,7 +85,7 @@ export function validateInvitePayload(
         ? obj.role
         : ('' as InviteRole);
   if (!role) {
-    return { ok: false, error: 'Role must be "member" or "admin"' };
+    return { ok: false, error: HOUSEHOLD_MESSAGES.role };
   }
   return { ok: true, email, role };
 }
@@ -95,13 +95,12 @@ export function validateProfileVisibilityPayload(
 ):
   | { ok: true; visibility: ProfileVisibility; householdId: number | null }
   | { ok: false; error: string } {
-  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid visibility payload' };
+  if (!raw || typeof raw !== 'object') return { ok: false, error: HOUSEHOLD_MESSAGES.sharing };
   const obj = raw as Record<string, unknown>;
   if (!isProfileVisibility(obj.visibility)) {
     return {
       ok: false,
-      error:
-        'Visibility must be "private", "household_summary", "household_view" or "household_shared"',
+      error: HOUSEHOLD_MESSAGES.visibility,
     };
   }
   const rawHouseholdId = obj.household_id ?? obj.householdId;
@@ -109,12 +108,12 @@ export function validateProfileVisibilityPayload(
   if (rawHouseholdId !== null && rawHouseholdId !== undefined && rawHouseholdId !== '') {
     const n = Number(rawHouseholdId);
     if (!Number.isInteger(n) || n <= 0) {
-      return { ok: false, error: 'household_id must be a positive integer or null' };
+      return { ok: false, error: HOUSEHOLD_MESSAGES.householdId };
     }
     householdId = n;
   }
   if (obj.visibility !== 'private' && householdId === null) {
-    return { ok: false, error: 'Select a household to share this profile with' };
+    return { ok: false, error: HOUSEHOLD_MESSAGES.household };
   }
   return { ok: true, visibility: obj.visibility, householdId };
 }

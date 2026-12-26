@@ -4,13 +4,13 @@
  * The Dashboard of such a profile shows totals and charts. Its budget radar reads
  * /api/budgets/alerts, which refused every summary member with 403, so the radar could only fail.
  * It now answers them the month's totals, budgeted and spent, and no single budget. Single records
- * stay refused, with the sentence the app recognises (shared/householdAccess.ts).
+ * stay refused, with the code the app knows it by (shared/householdAccess.ts).
  *
  * Every name, address and amount here is invented.
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SUMMARY_ONLY_REFUSAL } from '../../shared/householdAccess';
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../shared/householdAccess';
 import { hashPassword } from '../src/auth';
 
 const PASSWORD = 'correct horse battery staple';
@@ -31,11 +31,12 @@ function req(
   cookie: string,
   method: string,
   path: string,
-  opts?: { body?: unknown; profileId?: number }
+  opts?: { body?: unknown; profileId?: number; profileIds?: number[] }
 ) {
   const headers: Record<string, string> = { Cookie: cookie };
   if (opts?.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts?.profileId !== undefined) headers['X-Profile-Id'] = String(opts.profileId);
+  if (opts?.profileIds !== undefined) headers['X-Profile-Ids'] = JSON.stringify(opts.profileIds);
   return SELF.fetch(`https://api.example.com${path}`, {
     method,
     headers,
@@ -207,17 +208,26 @@ describe('the budget figures of a profile shared as totals only', () => {
 });
 
 describe('single records of a profile shared as totals only', () => {
-  it('stay refused, with the sentence the app recognises', async () => {
-    const { memberCookie } = await householdSharing('household_summary');
-    for (const path of [
-      '/api/transactions',
-      '/api/budgets',
-      '/api/recurring',
-      '/api/portfolio/holdings',
-    ]) {
-      const res = await req(memberCookie, 'GET', path, { profileId: OWNER.profile });
-      expect(res.status, path).toBe(403);
-      expect(((await res.json()) as { error: string }).error, path).toBe(SUMMARY_ONLY_REFUSAL);
+  const lists = ['/api/transactions', '/api/budgets', '/api/accounts'];
+  it.each([
+    [
+      'the profile it reads',
+      { profileId: OWNER.profile },
+      [...lists, '/api/recurring', '/api/portfolio/holdings'],
+    ],
+    ['the profiles it reads', { profileIds: [OWNER.profile] }, lists],
+  ])(
+    'stay refused with the code the app knows, where a request names %s',
+    async (_, named, paths) => {
+      const { memberCookie } = await householdSharing('household_summary');
+      for (const path of paths) {
+        const res = await req(memberCookie, 'GET', path, named);
+        expect(res.status, path).toBe(403);
+        expect(await res.json(), path).toEqual({
+          error: HOUSEHOLD_ACCESS.summaryOnly,
+          code: SUMMARY_ONLY,
+        });
+      }
     }
-  });
+  );
 });

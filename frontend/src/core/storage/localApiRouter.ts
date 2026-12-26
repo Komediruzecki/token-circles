@@ -1,4 +1,4 @@
-import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../shared/householdAccess'
 import { FAILURE } from '../failures.messages'
 import { validateBody } from '../validation'
 import { AccountInUseError, databaseOpen, ProfileGoneError, ProfileOwnershipError } from './idb'
@@ -1330,7 +1330,8 @@ export async function routeApiRequest(url: string, init?: RequestInit): Promise<
       if (err instanceof ProfileOwnershipError) return json({ error: err.message }, 400)
       if (err instanceof AccountInUseError) return json({ error: err.message }, 409)
       // The profile this tab has open is gone: refused as the Worker refuses it (idb.ts).
-      if (err instanceof ProfileGoneError) return json({ error: PROFILE_GONE_REFUSAL }, 403)
+      if (err instanceof ProfileGoneError)
+        return json({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE }, 403)
       return failed(method, `/api${path}`, 500, err)
     }
     // Many handlers answer their own catch with the exception's text: here, once, for them all.

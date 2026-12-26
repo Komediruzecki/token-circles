@@ -11,7 +11,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../../shared/householdAccess'
 import { asked, choicesOf } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
@@ -283,7 +283,7 @@ describe('two profiles selected: the Goals page', () => {
 
     await renameGoal('Sample Roof Fund')
     await vi.waitFor(() => {
-      expect(goalModal()?.textContent).toContain(PROFILE_GONE_REFUSAL)
+      expect(goalModal()?.textContent).toContain(HOUSEHOLD_ACCESS.profileGone)
     })
     expect(await stored('goals', SAMS.goal)).toMatchObject({ name: 'Sample Rainy Day' })
     expect(await stored('goals', ROBINS.goal)).toMatchObject({ name: 'Sample Rainy Day' })
@@ -389,7 +389,7 @@ describe('two profiles selected: the Categories page', () => {
 
     await renameCategory('Sample Market')
     await vi.waitFor(() => {
-      expect(categoryModal()?.textContent).toContain(PROFILE_GONE_REFUSAL)
+      expect(categoryModal()?.textContent).toContain(HOUSEHOLD_ACCESS.profileGone)
     })
     expect(await stored('categories', SAMS.category)).toMatchObject({ name: 'Sample Groceries' })
     expect(await stored('categories', ROBINS.category)).toMatchObject({ name: 'Sample Groceries' })
@@ -473,7 +473,7 @@ describe('two profiles selected: the Budgets page', () => {
     await (await getDB()).delete('profiles', SAM.id)
     await setLimit(rowOf(budgetRows(), SAM.id)!, '235.50')
     await vi.waitFor(() => {
-      expect(toastTexts()).toContain(PROFILE_GONE_REFUSAL)
+      expect(toastTexts()).toContain(HOUSEHOLD_ACCESS.profileGone)
     })
     expect(await stored('budgets', SAMS.budget)).toMatchObject({ amount: 200 })
     expect(await stored('budgets', ROBINS.budget)).toMatchObject({ amount: 200 })

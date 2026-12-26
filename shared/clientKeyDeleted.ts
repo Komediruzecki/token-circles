@@ -18,7 +18,3 @@ export const CLIENT_KEY_DELETED = 'client_key_deleted';
 
 /** The status of that refusal: what the key named is gone, and stays gone. */
 export const CLIENT_KEY_DELETED_STATUS = 410;
-
-/** What that refusal says, where no screen handles it. */
-export const CLIENT_KEY_DELETED_MESSAGE =
-  "This entry was saved once and deleted since, so it won't be added again.";

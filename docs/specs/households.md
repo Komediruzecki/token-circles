@@ -107,19 +107,21 @@ What a member of the profile's household may do at each level (`worker/src/profi
 `MEMBER_VISIBILITIES`; tests in `worker/test/households-view-only.test.ts`). The owner may do all
 three at every level.
 
-| Level         | Totals and charts (`summary`) | Records (`read`)                | Changes (`write`)                               |
-| ------------- | ----------------------------- | ------------------------------- | ----------------------------------------------- |
-| Private       | No                            | No                              | No                                              |
-| Totals only   | Yes                           | 403 with `SUMMARY_ONLY_REFUSAL` | 403 with `TOTALS_ONLY_WRITE_REFUSAL`            |
-| View only     | Yes                           | Yes                             | 403 with `VIEW_ONLY_REFUSAL`                    |
-| View and edit | Yes                           | Yes                             | Yes, one record at a time; owner-only acts: 6.1 |
+| Level         | Totals and charts (`summary`) | Records (`read`)       | Changes (`write`)                               |
+| ------------- | ----------------------------- | ---------------------- | ----------------------------------------------- |
+| Private       | No                            | No                     | No                                              |
+| Totals only   | Yes                           | 403 with `summaryOnly` | 403 with `totalsOnly`                           |
+| View only     | Yes                           | Yes                    | 403 with `viewOnly`                             |
+| View and edit | Yes                           | Yes                    | Yes, one record at a time; owner-only acts: 6.1 |
 
-- The refusals are sentences in `shared/householdAccess.ts`, so the app can show them as they come.
-  `VIEW_ONLY_REFUSAL` reads "This profile is shared with you as View only. Ask its owner for View
-  and edit." and `TOTALS_ONLY_WRITE_REFUSAL` "This profile is shared with you as Totals only. Ask
+- The refusals are sentences in `shared/householdAccess.messages.ts` (`HOUSEHOLD_ACCESS`), so the app
+  can show them as they come. `summaryOnly` has the code `summary_only` beside it, by which the app
+  knows it. `viewOnly` reads "This profile is shared with you as View only. Ask its owner for View
+  and edit." and `totalsOnly` "This profile is shared with you as Totals only. Ask
   its owner for View and edit." Before #762 a write to a Totals only profile answered "Profile
   does not belong to this user, or is invalid", and Quick add showed that sentence after the
-  person had filled in the entry. A profile the person cannot see at all still answers it.
+  person had filled in the entry. A profile the person cannot see at all
+  answers `profileGone`, with the code `profile_gone`.
 - The budget alerts of a View only profile reach a member in full, as the owner gets them
   (`worker/src/routes/budgets.ts`); Totals only gets the one pair of totals in 6.5.
 
@@ -442,7 +444,8 @@ A link is dropped on both halves, and nothing else changes on the other half, wh
 
 - A totals-only profile adds to aggregate figures (dashboard, analytics, reports) with empty
   detail lists (recent transactions, upcoming bills, accounts). Asking for its records answers
-  403 with the sentence in `shared/householdAccess.ts` (`worker/src/profile.ts`, `getProfileId`;
+  403 with the sentence `HOUSEHOLD_ACCESS.summaryOnly` and its code (`worker/src/profile.ts`,
+  `getProfileId` and `getProfileIds`;
   tests `household-access-integrity.test.ts`, `households-totals-only.test.ts`).
 - Its budgets reach a member as one pair of figures: `GET /api/budgets/alerts` answers them the
   month's total budgeted and total spent in budgeted categories, with no single budget or category
@@ -468,7 +471,7 @@ The app reads `visibility` and `is_owner` from the profile list, so it knows bef
   person's first own profile, and a link to the Dashboard, instead of asking for records the
   Worker refuses (`RECORD_PAGES` in `frontend/src/App.tsx`).
 - **Quick entries.** The add button, Ctrl/Cmd+K, Ctrl/Cmd+Shift+T, N and T open no entry. They
-  show `TOTALS_ONLY_WRITE_REFUSAL` with "Switch to" the person's own profile, as on a View only
+  show `HOUSEHOLD_ACCESS.totalsOnly` with "Switch to" the person's own profile, as on a View only
   profile (6.7; Today, #762).
 - **Settings.** The record exports, and About this space with the owner's answers, show the reason
   and "Switch to" in place of their buttons and answers.
@@ -500,7 +503,7 @@ View only and Totals only profiles alike.
   "An import adds records, so it needs a profile you can change.", "Switch to" and Open
   Transactions.
 - **Quick entries.** The add button stays in its place, dimmed and marked unavailable. A press on
-  it, Ctrl/Cmd+K, Ctrl/Cmd+Shift+T, N or T opens no entry: a message shows `VIEW_ONLY_REFUSAL` with
+  it, Ctrl/Cmd+K, Ctrl/Cmd+Shift+T, N or T opens no entry: a message shows `HOUSEHOLD_ACCESS.viewOnly` with
   "Switch to" the person's own profile. An entry left open on the profile before closes when the
   person switches to this one.
 - **Dashboard and Analytics** show everything; Analytics' "Set budgets" prompts are left out.

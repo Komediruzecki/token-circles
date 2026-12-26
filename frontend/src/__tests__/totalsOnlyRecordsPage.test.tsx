@@ -11,7 +11,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../shared/householdAccess'
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import {
   setCurrentProfile,
@@ -212,13 +212,15 @@ describe('a page that fails', () => {
 
   it('shows the totals-only page for a refusal from any page, never the API sentence', async () => {
     const { ApiError } = await import('../core/apiError')
-    pageThrows.error = new ApiError(403, SUMMARY_ONLY_REFUSAL)
+    pageThrows.error = Object.assign(new ApiError(403, HOUSEHOLD_ACCESS.summaryOnly), {
+      code: SUMMARY_ONLY,
+    })
     await mountOnSharedProfile()
     setPage('settings')
     await settle()
 
     expect(byTestId('totals-only-page')).not.toBeNull()
-    expect(document.body.textContent).not.toContain(SUMMARY_ONLY_REFUSAL)
+    expect(document.body.textContent).not.toContain(HOUSEHOLD_ACCESS.summaryOnly)
 
     // Once on the person's own profile the page reads again, and loads.
     pageThrows.error = null

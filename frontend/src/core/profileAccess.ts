@@ -4,16 +4,12 @@
  * A household member sees another member's profile shared as Totals only (`household_summary`) in
  * totals and charts: the Dashboard and Analytics. The Worker refuses its single records with 403
  * (worker/src/profile.ts). One shared as View only (`household_view`) shows every record and takes
- * no change: the Worker refuses each write with VIEW_ONLY_REFUSAL. The app reads the profile list
+ * no change: the Worker refuses each write (`viewOnly`). The app reads the profile list
  * (`visibility`, `is_owner`) to know before it asks, so a records page can say why it is empty,
  * and no control offers a change the Worker would refuse (components/WriteGate.tsx). Local-only
  * profiles carry neither field: each is its person's own, so none of them is read-only.
  */
-import {
-  readOnlyLevel,
-  TOTALS_ONLY_WRITE_REFUSAL,
-  VIEW_ONLY_REFUSAL,
-} from '../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, readOnlyLevel } from '../../../shared/householdAccess'
 import { getCurrentProfile, getProfiles } from './appStore'
 import type { Profile } from '../types/models'
 
@@ -74,8 +70,8 @@ export function rowIsReadOnly(profileId: number | null | undefined): boolean {
 
 /** Why a change to the active profile is not offered, in the Worker's own words; null when it is. */
 export function readOnlyReason(): string | null {
-  if (activeIsViewOnly()) return VIEW_ONLY_REFUSAL
-  if (activeIsTotalsOnly()) return TOTALS_ONLY_WRITE_REFUSAL
+  if (activeIsViewOnly()) return HOUSEHOLD_ACCESS.viewOnly
+  if (activeIsTotalsOnly()) return HOUSEHOLD_ACCESS.totalsOnly
   return null
 }
 

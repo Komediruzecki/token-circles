@@ -34,7 +34,8 @@ and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(1
 - **An error that says a text of ours** takes what reads it: `new ApiError(0, () => FAILURE.unreachable)`.
   What stays on the screen with its error asks `plainMessage(error, …)` or `error.says()`, which follow
   the language; `error.message` is the sentence as it was then, for the logs. Ask an error what it is by
-  its class, its status or its `code`, never by its words: a missing connection is an `OfflineError`.
+  its class, its status or its `code`, never by its words: a missing connection is an `OfflineError`. The
+  Worker gives a refusal a code with `coded` (`worker/src/http.ts`), and local-first answers the same one.
 - **What a component keeps to show later** is what reads the text, or which one it is, never the text:
   `setProblem(() => () => ENTRIES.notSaved)`, `setNote('blocked')` with `CODE_ENTRY[note()]`. Two keep their
   words: a notice in the corner (`addToast`), which is gone within a minute, and an open question

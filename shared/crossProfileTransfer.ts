@@ -17,6 +17,8 @@
  *   and 0 income across Dashboard & Analytics aggregations while leaving account balances intact.
  */
 
+import { CROSS_PROFILE_TRANSFER } from './crossProfileTransfer.messages';
+
 export const TRANSFER_ROLES = ['standard', 'borrowed', 'reimbursement'] as const;
 
 export type CrossProfileTransferRole = (typeof TRANSFER_ROLES)[number];
@@ -97,7 +99,7 @@ export function validateCrossProfileTransferInput(
   defaultDate: string
 ): { ok: true; value: CrossProfileTransferInput } | { ok: false; error: string } {
   if (!raw || typeof raw !== 'object') {
-    return { ok: false, error: 'Invalid transfer payload' };
+    return { ok: false, error: CROSS_PROFILE_TRANSFER.payload };
   }
   const b = raw as Record<string, unknown>;
   const fromProfileId = positiveInt(b.from_profile_id ?? b.fromProfileId);
@@ -106,32 +108,32 @@ export function validateCrossProfileTransferInput(
   const toAccountId = positiveInt(b.to_account_id ?? b.toAccountId);
 
   if (!fromProfileId || !fromAccountId) {
-    return { ok: false, error: 'Source profile and account are required' };
+    return { ok: false, error: CROSS_PROFILE_TRANSFER.from };
   }
   if (!toProfileId || !toAccountId) {
-    return { ok: false, error: 'Destination profile and account are required' };
+    return { ok: false, error: CROSS_PROFILE_TRANSFER.to };
   }
   if (fromProfileId === toProfileId) {
     return {
       ok: false,
-      error: 'Cross-profile transfers must move between two different profiles',
+      error: CROSS_PROFILE_TRANSFER.same,
     };
   }
 
   const amount = typeof b.amount === 'number' ? b.amount : Number(b.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: 'Amount must be a positive number' };
+    return { ok: false, error: CROSS_PROFILE_TRANSFER.amount };
   }
   const roundedAmount = Math.round(amount * 100) / 100;
 
   const rawDate = typeof b.date === 'string' && b.date.trim() ? b.date.trim() : defaultDate;
   if (!ISO_DATE_RE.test(rawDate)) {
-    return { ok: false, error: 'Date must be in YYYY-MM-DD format' };
+    return { ok: false, error: CROSS_PROFILE_TRANSFER.date };
   }
 
   const rawRole = b.role ?? b.transfer_role ?? 'borrowed';
   if (!isCrossProfileTransferRole(rawRole)) {
-    return { ok: false, error: 'Role must be "standard", "borrowed", or "reimbursement"' };
+    return { ok: false, error: CROSS_PROFILE_TRANSFER.role };
   }
 
   const rawDesc = typeof b.description === 'string' ? b.description.trim() : '';
@@ -249,9 +251,10 @@ export function computeInterProfileBalances(
       amount,
       currency: outLeg.currency || 'EUR',
       fromProfileId: fromId,
-      fromProfileName: profileNames.get(fromId) ?? `Profile #${fromId}`,
+      fromProfileName:
+        profileNames.get(fromId) ?? CROSS_PROFILE_TRANSFER.profileNumber({ id: fromId }),
       toProfileId: toId,
-      toProfileName: profileNames.get(toId) ?? `Profile #${toId}`,
+      toProfileName: profileNames.get(toId) ?? CROSS_PROFILE_TRANSFER.profileNumber({ id: toId }),
       fromTransactionId: outLeg.id,
       toTransactionId: inLeg.id,
     });
@@ -284,9 +287,11 @@ export function computeInterProfileBalances(
     const debtorId = net > 0 ? hi : lo;
     balances.push({
       debtorProfileId: debtorId,
-      debtorProfileName: profileNames.get(debtorId) ?? `Profile #${debtorId}`,
+      debtorProfileName:
+        profileNames.get(debtorId) ?? CROSS_PROFILE_TRANSFER.profileNumber({ id: debtorId }),
       creditorProfileId: creditorId,
-      creditorProfileName: profileNames.get(creditorId) ?? `Profile #${creditorId}`,
+      creditorProfileName:
+        profileNames.get(creditorId) ?? CROSS_PROFILE_TRANSFER.profileNumber({ id: creditorId }),
       amount: Math.round(Math.abs(net) * 100) / 100,
     });
   }

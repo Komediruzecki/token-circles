@@ -714,7 +714,7 @@ export class ProfileOwnershipError extends Error {
 /**
  * Thrown by getCurrentProfileId when the profile this tab has open is not in the browser any more:
  * deleted in another tab, or every profile given a new id by a restore there. The router answers
- * it as the Worker does, 403 PROFILE_GONE_REFUSAL (handlers/helpers.ts `profileGone`), so the
+ * it as the Worker does, 403 `profileGone` (handlers/helpers.ts), so the
  * write is refused, never filed on another profile. The tab opens one that exists when its profile
  * list comes in (App.tsx).
  */

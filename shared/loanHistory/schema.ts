@@ -15,6 +15,12 @@ export const MAX_RUN_LINKS = 1000;
 
 export { LOAN_HISTORY_MESSAGES };
 
+/**
+ * The code of the 404 for a loan that is gone, by which the app tells it from the 404 of a server that
+ * has no history at all.
+ */
+export const LOAN_GONE = 'loan_gone';
+
 /** One link of a run, as checked. */
 export interface LinkInput {
   transaction_id: number | null;

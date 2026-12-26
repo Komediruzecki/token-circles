@@ -5,6 +5,7 @@
  * one stays with its reason; nothing leaves without the person.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../shared/householdAccess'
 import type * as ApiErrors from '../apiError'
 import type * as EntryQueue from '../entryQueue'
 import type * as EntryQueueWrites from '../entryQueueWrites'
@@ -820,19 +821,16 @@ describe('the entries waiting', () => {
   // Its first send landed and its answer was lost; the person deleted the transaction on another
   // device before this resend. The Worker refuses the key (migration 0064) and stores nothing.
   it('leave on their own when their row was deleted since, saying so, and send the next', async () => {
-    const { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_MESSAGE } =
-      await import('../../../../shared/clientKeyDeleted')
+    const { CLIENT_KEY_DELETED } = await import('../../../../shared/clientKeyDeleted')
+    const { CLIENT_KEY } = await import('../../../../shared/clientKey.messages')
     const { apiErrorFrom } = await import('../apiError')
     await addOffline('Market run')
     const nextKey = await addOffline('Bakery')
     const deleted = await apiErrorFrom(
-      new Response(
-        JSON.stringify({ error: CLIENT_KEY_DELETED_MESSAGE, code: CLIENT_KEY_DELETED }),
-        {
-          status: 410,
-          headers: { 'Content-Type': 'application/json' },
-        }
-      )
+      new Response(JSON.stringify({ error: CLIENT_KEY.deleted, code: CLIENT_KEY_DELETED }), {
+        status: 410,
+        headers: { 'Content-Type': 'application/json' },
+      })
     )
     net.apiPost.mockRejectedValueOnce(deleted).mockResolvedValueOnce({ id: 9 })
 
@@ -984,22 +982,26 @@ describe('the queue, as reviewed', () => {
     expect(queue.waitingCount()).toBe(1)
   })
 
-  it('keeps a refusal about the profile apart from one about the entry', async () => {
-    const gone = await addOffline('Market run')
-    const wrong = await addOffline('Bakery')
-    net.apiPost
-      .mockRejectedValueOnce(
-        new ApiErrorCls(403, 'This profile was deleted or is no longer shared with you.')
-      )
-      .mockRejectedValueOnce(new ApiErrorCls(400, 'Choose a category from the list.'))
+  it.each([
+    ['is gone', { code: PROFILE_GONE }, HOUSEHOLD_ACCESS.profileGone],
+    ['is only looked at', {}, HOUSEHOLD_ACCESS.viewOnly],
+  ])(
+    'keeps a refusal about a profile that %s apart from one about the entry',
+    async (_, of, says) => {
+      const gone = await addOffline('Market run')
+      const wrong = await addOffline('Bakery')
+      net.apiPost
+        .mockRejectedValueOnce(Object.assign(new ApiErrorCls(403, says), of))
+        .mockRejectedValueOnce(new ApiErrorCls(400, 'Choose a category from the list.'))
 
-    await sender.sendWaitingEntries()
+      await sender.sendWaitingEntries()
 
-    const byKey = new Map(queue.waitingEntries().map((entry) => [entry.key, entry]))
-    expect(byKey.get(gone)?.profileBlocked).toBe(true)
-    expect(byKey.get(wrong)?.profileBlocked).toBeUndefined()
-    expect(byKey.get(wrong)?.refused).toBe('Choose a category from the list.')
-  })
+      const byKey = new Map(queue.waitingEntries().map((entry) => [entry.key, entry]))
+      expect(byKey.get(gone)?.profileBlocked).toBe(true)
+      expect(byKey.get(wrong)?.profileBlocked).toBeUndefined()
+      expect(byKey.get(wrong)?.refused).toBe('Choose a category from the list.')
+    }
+  )
 
   it('waits, rather than sending again at once, when a refusal cannot be written down', async () => {
     await addOffline('Market run')

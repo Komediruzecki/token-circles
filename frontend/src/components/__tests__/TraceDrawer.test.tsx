@@ -1,7 +1,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { setProfiles } from '../../core/appStore'
 import { getDB } from '../../core/storage/idb'
 import { TRACE_LONG_PRESS_MS, useTraceTrigger } from '../../utils/useTraceTrigger'
@@ -435,7 +435,7 @@ describe('TraceDrawer', () => {
   it('says why there are no entries behind a figure of a profile shared as Totals only', async () => {
     localStorage.setItem('finance_storage_mode', 'self-hosted')
     vi.stubGlobal('fetch', async () =>
-      Response.json({ error: SUMMARY_ONLY_REFUSAL }, { status: 403 })
+      Response.json({ error: HOUSEHOLD_ACCESS.summaryOnly, code: SUMMARY_ONLY }, { status: 403 })
     )
     open({ title: 'Spent', total: '€165.00', filter: { type: 'expense' } })
 

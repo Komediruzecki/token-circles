@@ -13,12 +13,8 @@ import {
   renamesCategory,
   sameCategoryName,
 } from '../../../../shared/categorySchema'
-import {
-  CHECK_THE_DETAILS,
-  fieldErrorsOf,
-  refusalOf,
-  summarizeFields,
-} from '../../../../shared/refusal'
+import { fieldErrorsOf, refusalOf, summarizeFields } from '../../../../shared/refusal'
+import { REFUSAL } from '../../../../shared/refusal.messages'
 
 describe('a new category', () => {
   it('needs only a name; every other field takes its default', () => {
@@ -286,13 +282,13 @@ describe('the refusal answer', () => {
   })
 
   it('still says something, and sends no fields, when no field is named', () => {
-    expect(refusalOf({})).toEqual({ error: CHECK_THE_DETAILS })
+    expect(refusalOf({})).toEqual({ error: REFUSAL.details })
   })
 
   it('words every message without an em dash, and ends each with a full stop', () => {
     const messages = [
       ...Object.values({ ...CATEGORY_MESSAGES, taken: categoryNameTaken('Food').name }),
-      CHECK_THE_DETAILS,
+      REFUSAL.details,
     ]
     for (const message of messages) {
       expect(message).not.toContain('—')

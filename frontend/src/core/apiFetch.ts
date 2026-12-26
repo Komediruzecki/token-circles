@@ -3,7 +3,7 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
-import { PROFILE_GONE_REFUSAL } from '../../../shared/householdAccess'
+import { PROFILE_GONE } from '../../../shared/householdAccess'
 import { language } from '../../../shared/i18n/languages'
 import { ONCE_HEADER, REPLAYED_HEADER } from '../../../shared/once'
 import { REAUTH_REQUIRED_CODE } from '../../../shared/reauth'
@@ -464,8 +464,8 @@ async function noteProfileGone(
   const verb = (init?.method ?? 'GET').toUpperCase()
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS' || isReadSentAsPost(apiPath)) return
   try {
-    const body = (await response.clone().json()) as { error?: unknown } | null
-    if (body?.error === PROFILE_GONE_REFUSAL) invalidateEntity('profiles')
+    const body = (await response.clone().json()) as { code?: unknown } | null
+    if (body?.code === PROFILE_GONE) invalidateEntity('profiles')
   } catch {
     // Not JSON: not that refusal.
   }

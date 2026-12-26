@@ -3,7 +3,7 @@
  */
 import { daysInMonth } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
-import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../../shared/householdAccess'
 import { refusalOf } from '../../../../../shared/refusal'
 import { activeProfileId, profileOpenedHere } from '../../apiProfileScope'
 import { normalizedTransactionAmount } from '../../transactionAmount'
@@ -110,7 +110,7 @@ export async function writeProfileIdFromHeaders(headers?: HeadersInit): Promise<
  * A household view lists the rows of every selected profile, and the app names the profile that
  * owns the row it changes (core/apiProfileScope.ts, rowProfileHeaders), which need not be the
  * active one. Null when the request names a profile this browser does not have, deleted in another
- * tab while a page still showed its rows: the change is refused with PROFILE_GONE_REFUSAL
+ * tab while a page still showed its rows: the change is refused (HOUSEHOLD_ACCESS.profileGone)
  * (`profileGone`), as the Worker refuses it, and never goes to the active profile instead. A
  * request that names no profile at all changes the active profile's row, as it always did.
  *
@@ -132,7 +132,7 @@ export async function rowWriteProfileId(headers?: HeadersInit): Promise<number |
  * The app names the active profile on every request, and another one only for a row it adds on that
  * profile's behalf: the bill editor's "+ Add category", opened on another profile's bill, names the
  * bill's profile. Null when the request names another profile this browser no longer has: the create
- * is refused with PROFILE_GONE_REFUSAL (`profileGone`), never filed on the active profile instead.
+ * is refused (`profileGone`), never filed on the active profile instead.
  *
  * A request that names the active profile, or none, keeps `getCurrentProfileId`, which also makes
  * the first profile of an empty browser: strict here, the first account of a new browser would be
@@ -150,7 +150,8 @@ export async function createProfileId(headers?: HeadersInit): Promise<number | n
 }
 
 /** The 403 for a change that names a profile this browser no longer has (`rowWriteProfileId`). */
-export const profileGone = (): Response => json({ error: PROFILE_GONE_REFUSAL }, 403)
+export const profileGone = (): Response =>
+  json({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE }, 403)
 
 /**
  * Resolve the requested target profile ids from a request's headers, per-request.

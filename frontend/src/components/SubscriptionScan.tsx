@@ -37,7 +37,7 @@ import {
   Show,
   Switch,
 } from 'solid-js'
-import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
+import { CHARGE_TAKEN } from '../../../shared/billPayments'
 import { BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
 import { matchesPayeePattern } from '../../../shared/payeeText'
@@ -538,8 +538,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       console.error('Failed to move the new bill to its next date', billId, err)
       return SCAN.addedSetDate
     }
-    const taken =
-      refusal instanceof ApiError && refusal.message === BILL_PAYMENT_MESSAGES.chargeTaken
+    const taken = refusal instanceof ApiError && refusal.code === CHARGE_TAKEN
     const due = { day: dayText(rowDate) }
     return taken ? SCAN.addedChargeTaken(due) : SCAN.addedNotLinked(due)
   }

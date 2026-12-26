@@ -130,7 +130,8 @@ In the way:
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).
    And why a goal, a budget, a tag, a category, a holding, a housing payment, a bill, an account, a
    recurring rule, a transaction, a forgiven loan or a remembered payee is refused
-   (`shared/*Schema.messages.ts`). The forms themselves move with their pages.
+   (`shared/*Schema.messages.ts`), and a bill's payment, a household, a transfer between two profiles, or
+   a change to a profile shared for reading only. The forms themselves move with their pages.
    Any other refusal the API words itself is in English until its own texts move. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.
@@ -154,11 +155,7 @@ In the way:
      filter by its label ("Tag:").
    - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
-   - `loadFailure.ts` and `apiFetch.ts` know two refusals of the API by their whole sentence
-     (`shared/householdAccess.ts`), and `SubscriptionScan.tsx` and `loanPaymentBinding.ts` two more
-     (`shared/billPayments.ts`). `SubscriptionScan.tsx` knows a name that is too long by its sentence too
-     (`shared/billSchema.ts`), and `DashboardCard.tsx` "no reason of its own" by the one that says so.
-   - `loanPaymentLater.ts` tells a deleted loan from an older server by the refusal "Loan not found".
+   - `DashboardCard.tsx` knows "no reason of its own" by the sentence that says so.
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its

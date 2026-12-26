@@ -15,10 +15,7 @@
  */
 
 /** What a key may be: letters, digits, `-` and `_`, 8 to 64 of them. */
-const CLIENT_KEY = /^[A-Za-z0-9_-]{8,64}$/;
-
-/** The answer to a key that is not one, under its field. */
-export const CLIENT_KEY_MESSAGE = "This entry's key isn't one Token Circles can use.";
+const KEY = /^[A-Za-z0-9_-]{8,64}$/;
 
 export type ClientKeyRead =
   { readonly ok: true; readonly key: string | null } | { readonly ok: false };
@@ -28,7 +25,7 @@ export function readClientKey(body: unknown): ClientKeyRead {
   if (typeof body !== 'object' || body === null) return { ok: true, key: null };
   const key = (body as { client_key?: unknown }).client_key;
   if (key === undefined || key === null) return { ok: true, key: null };
-  return typeof key === 'string' && CLIENT_KEY.test(key) ? { ok: true, key } : { ok: false };
+  return typeof key === 'string' && KEY.test(key) ? { ok: true, key } : { ok: false };
 }
 
 /**
@@ -38,7 +35,3 @@ export function readClientKey(body: unknown): ClientKeyRead {
  * the person to look at (core/entrySender.ts refuses it like any other refusal).
  */
 export const CLIENT_KEY_REUSED = 'client_key_reused';
-
-/** What that refusal says, where no screen handles it: the waiting entries list. */
-export const CLIENT_KEY_REUSED_MESSAGE =
-  'This entry is in your account already, with other details. Check it there, then drop this one.';

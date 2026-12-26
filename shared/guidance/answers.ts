@@ -48,6 +48,7 @@
  * Pure and hand-written, as the Worker imports it and `shared/` has no zod.
  */
 import { MONEY_MAX } from '../fieldReaders';
+import { ANSWERS_MESSAGES } from './answers.messages';
 import type { FactsAnswers } from './facts';
 
 /** The answers to "Where do you live?": the places compared with, and the two that name none. */
@@ -148,26 +149,7 @@ export type AnswersRecord = Record<string, unknown>;
 /** A change to the answers: a field set to its new answer, or to null to clear it ("Remove answer"). */
 export type AnswerChanges = { [K in keyof Answers]?: Answers[K] | null };
 
-/** The words for each refusal. */
-export const ANSWERS_MESSAGES = {
-  record: 'Send the answers as the JSON text of one object, like {"region": "DE"}.',
-  size: 'Keep the answers to 4 KB or less.',
-  region: 'Use a short id for the region, like DE or EU27.',
-  adults: 'Use a whole number from 1 to 99 for the adults.',
-  children: 'Use a whole number from 0 to 99 for the children.',
-  supportCategoryIds: 'List the support categories by their ids, like [12, 15], up to 100 of them.',
-  carriesCardBalance: 'Answer whether you carry a card balance with true or false.',
-  freeMoney:
-    'Send the free money answer with its region, like {"region": "DE", "answer": "taken"}.',
-  setsAsideYearly: 'Answer whether you set yearly bills aside with true or false.',
-  savedElsewhere:
-    'Send the savings held elsewhere as an amount and a currency, like {"amount": 5000, "currency": "EUR"}.',
-  enoughPerYear:
-    'Send a year of more than enough as an amount above 0 and a currency, like {"amount": 60000, "currency": "EUR"}.',
-  tenure: 'Use a short id for how you live, like rentPrivate.',
-  kindsAsked: 'Answer whether the essentials question was answered with true or false.',
-  savingsGoal: 'Use a savings goal from 0 to 100 percent.',
-} as const;
+export { ANSWERS_MESSAGES };
 
 /** A count a write accepts: a whole number in range. 99 bounds it; the questions offer 3. */
 const COUNT_MOST = 99;

@@ -4,7 +4,7 @@
  *
  * Every name and amount here is made up.
  */
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 
 /** Every way a read can fail that the widgets must survive. */
 export const FAILURE_MODES = [
@@ -42,7 +42,7 @@ export const RETRY_FOR: Record<FailureMode, boolean> = {
 
 /** Raw text the failing answers carry, none of which may reach the screen. */
 export const RAW_TEXTS = [
-  SUMMARY_ONLY_REFUSAL,
+  HOUSEHOLD_ACCESS.summaryOnly,
   'Summary-only',
   'D1_ERROR',
   'Profile does not belong',
@@ -263,7 +263,7 @@ const json = (body: unknown, status = 200) =>
 export function failingAnswer(mode: FailureMode): Promise<Response> {
   switch (mode) {
     case '403 totals only':
-      return Promise.resolve(json({ error: SUMMARY_ONLY_REFUSAL }, 403))
+      return Promise.resolve(json({ error: HOUSEHOLD_ACCESS.summaryOnly, code: SUMMARY_ONLY }, 403))
     case '403':
       return Promise.resolve(
         json({ error: 'Profile does not belong to this user, or is invalid' }, 403)

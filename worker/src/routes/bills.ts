@@ -19,6 +19,8 @@ import {
 import { addDays, daysInMonth, weekdayOf } from '../../../shared/calendarMonths';
 import {
   BILL_PAYMENT_MESSAGES,
+  CHARGE_TAKEN,
+  CHARGE_TOO_EARLY,
   baseAmountOf,
   declinedCharge,
   latestPayment,
@@ -56,7 +58,7 @@ import {
 } from '../billMatching';
 import { missedPayments } from '../billMissed';
 import { isDueDateGoneBy } from '../../../shared/billMissed';
-import { accept, HttpError, refuse } from '../http';
+import { accept, coded, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localToday, rememberZoneAndLanguage, requestTimeZone } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
@@ -821,7 +823,7 @@ async function linkCharge(
   const occurrence = occurrenceNear(bill, charge.date.slice(0, 10));
   if (occurrence === null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooFar);
   if (!periodBegun(bill, occurrence, today)) {
-    throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooEarly);
+    throw coded(409, CHARGE_TOO_EARLY, BILL_PAYMENT_MESSAGES.chargeTooEarly);
   }
 
   const existing = await db.first<
@@ -839,7 +841,7 @@ async function linkCharge(
     (existing.kind === 'recorded' || existing.kind === 'autopay' || existing.kind === 'outside');
   if (existing && !replacing) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
   if (await db.first(DB, 'SELECT id FROM bill_payments WHERE transaction_id = ?', charge.id)) {
-    throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
+    throw coded(409, CHARGE_TAKEN, BILL_PAYMENT_MESSAGES.chargeTaken);
   }
   // A charge linked to a loan's history (migration 0070) pays that loan, not a bill.
   if (await db.first(DB, 'SELECT id FROM loan_payments WHERE transaction_id = ?', charge.id)) {
@@ -882,7 +884,8 @@ async function linkCharge(
     // the date paid, by another request since this one read them. Replacing, the date is still
     // taken when the payment it replaces changed under it, or the charge did.
     const refusal = uniqueRefusal(err);
-    if (refusal === 'transaction') throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
+    if (refusal === 'transaction')
+      throw coded(409, CHARGE_TAKEN, BILL_PAYMENT_MESSAGES.chargeTaken);
     if (refusal === 'occurrence') {
       if (replacing && !(await stillAsRead())) {
         throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeMissing);
@@ -899,12 +902,8 @@ async function linkCharge(
   // changed nothing. Edited or deleted, the charge is missing; still as read, another request
   // linked it to a bill in between.
   if ((results[row]?.meta?.changes ?? 0) === 0) {
-    throw new HttpError(
-      409,
-      (await stillAsRead())
-        ? BILL_PAYMENT_MESSAGES.chargeTaken
-        : BILL_PAYMENT_MESSAGES.chargeMissing
-    );
+    if (await stillAsRead()) throw coded(409, CHARGE_TAKEN, BILL_PAYMENT_MESSAGES.chargeTaken);
+    throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeMissing);
   }
   return { ok: true, paymentId: results[row]?.meta?.last_row_id, transactionId: charge.id };
 }
@@ -1179,11 +1178,6 @@ billsRoutes.post('/api/bills/:id/autopay', requireAuth, async (c) => {
   }
   return c.json({ ok: true });
 });
-
-/** What an undo says when the bill has no payment. */
-export const NO_PAYMENT_TO_UNDO = BILL_PAYMENT_MESSAGES.noPaymentToUndo;
-/** What an undo says when the payment its toast named is gone. */
-export const PAYMENT_ALREADY_UNDONE = BILL_PAYMENT_MESSAGES.paymentAlreadyUndone;
 
 /**
  * Undo one of the bill's payments: the one `paymentId` names (the toast's), the one an older toast

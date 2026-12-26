@@ -5,7 +5,7 @@
  * role. Invented names and amounts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { BILL_PAYMENT_MESSAGES } from '../../../../../shared/billPayments'
+import { CHARGE_TOO_EARLY } from '../../../../../shared/billPayments'
 import { apiGet, apiPost, apiPut } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import { bindLoanPayment, bulkCharges, convertBill, unbindBill } from '../loanPaymentBinding'
@@ -675,7 +675,8 @@ describe('a charge for a date whose period has not begun', () => {
         is_active: 1,
       },
     ]
-    refusals = { 42: new ApiError(409, BILL_PAYMENT_MESSAGES.chargeTooEarly) }
+    const early = new ApiError(409, 'In another language.')
+    refusals = { 42: Object.assign(early, { code: CHARGE_TOO_EARLY }) }
     const result = await bindLoanPayment({
       loan: LOAN,
       charge: charge({ id: 42, date: '2027-01-02' }),

@@ -15,12 +15,7 @@
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  PROFILE_GONE_REFUSAL,
-  SUMMARY_ONLY_REFUSAL,
-  TOTALS_ONLY_WRITE_REFUSAL,
-  VIEW_ONLY_REFUSAL,
-} from '../../shared/householdAccess';
+import { HOUSEHOLD_ACCESS } from '../../shared/householdAccess';
 import { hashPassword } from '../src/auth';
 import { canAccessProfile, type ProfileAccessMode } from '../src/profile';
 
@@ -31,7 +26,7 @@ const OUTSIDER = { id: 9952, email: 'outsider-view@example.com', profile: 99521 
 const OWNER_ACCOUNT = 99581;
 const MEMBER_ACCOUNT = 99582;
 const KETTLE = 99591;
-const NOT_YOURS = PROFILE_GONE_REFUSAL;
+const NOT_YOURS = HOUSEHOLD_ACCESS.profileGone;
 
 type Level = 'private' | 'household_summary' | 'household_view' | 'household_shared';
 const LEVELS: readonly Level[] = [
@@ -249,7 +244,7 @@ describe('a profile shared as View only', () => {
     ];
     for (const res of writes) {
       expect(res.status).toBe(403);
-      expect(await errorOf(res)).toBe(VIEW_ONLY_REFUSAL);
+      expect(await errorOf(res)).toBe(HOUSEHOLD_ACCESS.viewOnly);
     }
     const kettle = await env.DB.prepare('SELECT description FROM transactions WHERE id = ?')
       .bind(KETTLE)
@@ -300,19 +295,19 @@ describe('the write refusals at the other levels', () => {
       profileId: OWNER.profile,
     });
     expect(write.status).toBe(403);
-    expect(await errorOf(write)).toBe(TOTALS_ONLY_WRITE_REFUSAL);
+    expect(await errorOf(write)).toBe(HOUSEHOLD_ACCESS.totalsOnly);
     const plan = await req(h.memberCookie, 'PATCH', '/api/retirement/settings', {
       body: { monthlyIncome: 1370 },
       profileId: OWNER.profile,
     });
     expect(plan.status).toBe(403);
-    expect(await errorOf(plan)).toBe(TOTALS_ONLY_WRITE_REFUSAL);
+    expect(await errorOf(plan)).toBe(HOUSEHOLD_ACCESS.totalsOnly);
     expect(await savedPlans()).toBe(0);
     const read = await req(h.memberCookie, 'GET', '/api/transactions', {
       profileId: OWNER.profile,
     });
     expect(read.status).toBe(403);
-    expect(await errorOf(read)).toBe(SUMMARY_ONLY_REFUSAL);
+    expect(await errorOf(read)).toBe(HOUSEHOLD_ACCESS.summaryOnly);
   });
 
   it('lets a View and edit member write one record, and leaves emptying the profile to its owner', async () => {

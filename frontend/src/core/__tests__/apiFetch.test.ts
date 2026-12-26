@@ -422,9 +422,10 @@ describe('a request that runs out of time', () => {
 async function refusingProfileGone(mode: 'serverless' | 'self-hosted') {
   vi.resetModules()
   vi.stubEnv('VITE_API_URL', '')
-  const { PROFILE_GONE_REFUSAL } = await import('../../../../shared/householdAccess')
+  const { PROFILE_GONE } = await import('../../../../shared/householdAccess')
+  const refusal = { error: 'In another language.', code: PROFILE_GONE }
   const refused = () =>
-    new Response(JSON.stringify({ error: PROFILE_GONE_REFUSAL }), {
+    new Response(JSON.stringify(refusal), {
       status: 403,
       headers: { 'Content-Type': 'application/json' },
     })
@@ -438,18 +439,18 @@ async function refusingProfileGone(mode: 'serverless' | 'self-hosted') {
   )
   const { apiFetch } = await import('../apiFetch')
   const dataVersions = await import('../dataVersions')
-  return { apiFetch, dataVersions, PROFILE_GONE_REFUSAL }
+  return { apiFetch, dataVersions, refusal }
 }
 
 describe('a write refused because its profile is gone', () => {
   it.each(['serverless', 'self-hosted'] as const)(
     'reads the profile list again, in %s mode, so the tab moves off it',
     async (mode) => {
-      const { apiFetch, dataVersions, PROFILE_GONE_REFUSAL } = await refusingProfileGone(mode)
+      const { apiFetch, dataVersions, refusal } = await refusingProfileGone(mode)
 
       const res = await apiFetch('/api/transactions', { method: 'POST', body: '{}' })
       expect(res.status).toBe(403)
-      expect(await res.json()).toEqual({ error: PROFILE_GONE_REFUSAL })
+      expect(await res.json()).toEqual(refusal)
       expect(dataVersions.entityVersion('profiles')).toBe(1)
     }
   )

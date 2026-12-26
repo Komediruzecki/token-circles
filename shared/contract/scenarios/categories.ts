@@ -1,4 +1,4 @@
-import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../householdAccess';
 import { addTransaction, listTransactions, rowsOf, transactionForm } from '../helpers';
 import { CATEGORY_MAPPING_MESSAGES } from '../../categoryMappingSchema';
 import { CATEGORY_MESSAGES } from '../../categorySchema';
@@ -787,7 +787,7 @@ export const categories = [
         await toGone.delete(`/api/categories/${theirs}`),
       ]) {
         expect(reply.status).toBe(403);
-        expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
+        expect(reply.body).toEqual({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE });
       }
       expect((await toGone.get(`/api/categories/${theirs}`)).status).toBe(404);
       expect((await api.get(`/api/categories/${mine}`)).body).toMatchObject({

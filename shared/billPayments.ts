@@ -9,6 +9,7 @@
  * import gets by default. A body with none of these is an older client's Mark paid, which wrote the
  * expense: it still does.
  */
+import { BILL_PAYMENT_MESSAGES } from './billPayments.messages';
 import { coveredDate } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
@@ -90,21 +91,11 @@ export type MarkPaidChoice =
   | { kind: 'outside'; occurrence?: string }
   | { kind: 'confirmed'; transactionId: number; replaces?: number };
 
-/** The words both runtimes answer Mark paid and its undo with. */
-export const BILL_PAYMENT_MESSAGES = {
-  alreadyPaid: 'Bill already paid for current period',
-  badChoice: 'Choose how the bill was paid: a charge, outside the app, or a new expense.',
-  chargeMissing: "That charge isn't in this bill's profile.",
-  chargeNotExpense: 'Only an expense can pay a bill.',
-  chargeTaken: 'That charge already pays a bill.',
-  chargeTakenByLoan: 'That charge is already linked to a loan.',
-  chargeTooFar: 'That charge is too far from the date the bill is due.',
-  chargeTooEarly: "That charge pays the next period's bill. Link it once that period starts.",
-  noPaymentToUndo: 'This bill has no payment to undo.',
-  paymentAlreadyUndone: 'That payment was already undone.',
-  expenseChanged: "This bill's payment was changed on another device. Reload and try again.",
-  badOccurrence: "That isn't a date this bill was due on.",
-} as const;
+export { BILL_PAYMENT_MESSAGES };
+
+/** The codes of two of those refusals, by which the app counts a charge or says what to do with it. */
+export const CHARGE_TAKEN = 'charge_taken';
+export const CHARGE_TOO_EARLY = 'charge_too_early';
 
 const OCCURRENCE = /^\d{4}-\d{2}-\d{2}$/;
 
