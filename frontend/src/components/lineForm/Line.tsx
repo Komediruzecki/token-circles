@@ -106,6 +106,18 @@ export default function Line(props: LineProps) {
     )
   )
 
+  // A refusal puts its words under the question. One who is at it already doesn't arrive there anew, so it is
+  // brought into sight as high as it is now, once the focus is at the first of the marked ones.
+  createEffect(
+    on(
+      () => props.parts?.message() !== undefined,
+      (wrong) => {
+        if (wrong) requestAnimationFrame(lines.keep)
+      },
+      { defer: true }
+    )
+  )
+
   return (
     <div
       ref={line}

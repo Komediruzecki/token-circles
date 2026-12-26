@@ -497,6 +497,9 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **A wallet is asked "Cash now"**, not what its bank says.
 - **The words of an amount or a name shrink to the room they have** (`--letters`, `lineForm.module.css`), as its digits
   do. "Your bank's balance now" ran off a phone of 320 px.
+- **What a refusal says is brought into sight** at the question one is at already (`Line.tsx`, `lines.keep`), in every
+  form on a line. Safari leaves the focus in the field as Save is pressed, so nothing arrived there anew, and on a phone
+  on its side the words stood under the keyboard.
 
 ### An entry without a category
 

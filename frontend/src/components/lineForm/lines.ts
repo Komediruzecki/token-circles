@@ -86,7 +86,7 @@ export interface Lines {
   release: () => void
   /** The person scrolls or uses a key: nothing brings the question back under their hands. */
   acted: () => void
-  /** The sheet has become lower: the field the person is in stays in sight, with its question. */
+  /** The sheet has become lower, or a question higher: the field the person is in stays in sight, with its question. */
   keep: () => void
   /** Changes what is on the page, and lets what changed place slide there: what slides. */
   settle: (change: () => void) => Animation[]

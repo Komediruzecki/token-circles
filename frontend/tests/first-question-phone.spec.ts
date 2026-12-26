@@ -161,6 +161,31 @@ test.describe('a phone on its side', () => {
     expect(await hidden(page, dialog)).toEqual([])
   })
 
+  test('what a refusal says is in sight over the keyboard, at the question one is at', async ({
+    page,
+  }) => {
+    await withKeys(page, 240)
+    await gotoServerless(page, 'accounts', 'accounts-header')
+    await viaApp(page, 'POST', '/api/accounts', {
+      name: 'Example flat',
+      type: 'property',
+      balance: 230000,
+      starting_date: '2025-06-30',
+    })
+    await page.getByTestId('account-name').filter({ hasText: 'Example flat' }).click()
+    await page.getByRole('button', { name: 'Update value' }).click()
+    const sheet = page.getByTestId('property-value')
+    await sheet.getByTestId('property-value-add').tap()
+    await expect.poll(() => room(page)).toBe(150)
+    await sheet.getByTestId('property-value-save').tap()
+    const words = sheet.getByText("Enter what it's worth, like 230000.")
+    await expect(words).toBeVisible()
+    await expect
+      .poll(() => words.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+      .toBeLessThanOrEqual(150)
+    expect(await keysUp(page)).toBe(true)
+  })
+
   test('what is there already opens without the keyboard, and a field far down stays in sight over it', async ({
     page,
   }) => {
