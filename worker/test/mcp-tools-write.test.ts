@@ -131,6 +131,100 @@ describe('write tools', () => {
     expect(stored?.type).toBe(DEFAULT_ACCOUNT_TYPE);
   });
 
+  // Every balance of a profile adds up in its currency. The tool stored any three letters, EUR when
+  // none were given, so a profile in dollars got an account that said euros.
+  describe("create_account and the profile's currency", () => {
+    const MONEY = 9602;
+    const make = (args: Record<string, unknown>) =>
+      call('create_account', { profileId: MONEY, ...args });
+    const labels = async () => {
+      const { results } = await env.DB.prepare(
+        'SELECT name, currency FROM accounts WHERE profile_id = ? ORDER BY id'
+      )
+        .bind(MONEY)
+        .all<{ name: string; currency: string }>();
+      return results.map((row) => `${row.name} ${row.currency}`);
+    };
+    const counted = async () =>
+      (
+        await env.DB.prepare("SELECT value FROM settings WHERE profile_id = ? AND key = 'currency'")
+          .bind(MONEY)
+          .first<{ value: string }>()
+      )?.value ?? null;
+
+    /** What a call is told that names another one, whether the profile chose its own or never did. */
+    const refusal = (code: string) =>
+      `This profile counts in ${code}. Leave currency out, or send ${code}. In the app's Settings another one can be chosen only while the profile has no accounts and no transactions. Nothing was added.`;
+
+    beforeEach(async () => {
+      await env.DB.prepare("INSERT OR IGNORE INTO profiles (id, name, user_id) VALUES (?, 'M', ?)")
+        .bind(MONEY, USER_ID)
+        .run();
+      await env.DB.prepare('DELETE FROM accounts WHERE profile_id = ?').bind(MONEY).run();
+      await env.DB.prepare('DELETE FROM settings WHERE profile_id = ?').bind(MONEY).run();
+    });
+
+    it('takes the one the profile counts in when none is given', async () => {
+      await env.DB.prepare(
+        "INSERT INTO settings (key, value, profile_id) VALUES ('currency', 'USD', ?)"
+      )
+        .bind(MONEY)
+        .run();
+      unwrap(await make({ name: 'Everyday' }));
+      unwrap(await make({ name: 'Savings', currency: 'usd' }));
+      expect(await labels()).toEqual(['Everyday USD', 'Savings USD']);
+    });
+
+    it('refuses another one, says which it is, and stores nothing', async () => {
+      await env.DB.prepare(
+        "INSERT INTO settings (key, value, profile_id) VALUES ('currency', 'USD', ?)"
+      )
+        .bind(MONEY)
+        .run();
+      const refused = await make({ name: 'Trip', currency: 'GBP' });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0].text).toBe(refusal('USD'));
+      expect(await labels()).toEqual([]);
+    });
+
+    it('refuses letters that are no currency code', async () => {
+      const refused = await make({ name: 'Trip', currency: 'U$D' });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0].text).toContain('currency');
+      expect(await labels()).toEqual([]);
+    });
+
+    it('refuses to choose one for a profile that never did, an empty one too', async () => {
+      for (const currency of ['USD', 'RMB']) {
+        const refused = await make({ name: 'Trip', currency });
+        expect(refused.isError).toBe(true);
+        expect(refused.content[0].text).toBe(refusal('EUR'));
+      }
+      expect(await labels()).toEqual([]);
+      expect(await counted()).toBeNull();
+    });
+
+    it('counts such a profile in euros, and leaves the choice to its owner', async () => {
+      unwrap(await make({ name: 'Everyday' }));
+      expect(unwrap(await make({ name: 'Savings', currency: 'eur' })).currency).toBe('EUR');
+      expect(await labels()).toEqual(['Everyday EUR', 'Savings EUR']);
+      expect(await counted()).toBeNull();
+    });
+
+    it('makes one currency of calls at once, whichever comes first', async () => {
+      const answers = await Promise.all(
+        [
+          { name: 'Dollars', currency: 'USD' },
+          { name: 'Everyday' },
+          { name: 'Francs', currency: 'CHF' },
+          { name: 'Cash' },
+        ].map(make)
+      );
+      expect(answers.map((answer) => answer.isError === true)).toEqual([true, false, true, false]);
+      expect((await labels()).sort()).toEqual(['Cash EUR', 'Everyday EUR']);
+    });
+  });
+
   it('create_account takes a credit card, as the Accounts form does', async () => {
     const card = unwrap(
       await call('create_account', { name: 'Visa', type: 'credit', currency: 'EUR' })

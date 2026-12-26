@@ -5,6 +5,7 @@ import { defineTool } from './registry';
 import { executeImport } from '../routes/imports';
 import { CLEAR_FILED } from '../filed-by';
 import { recalcGoalsByCategory } from '../recalc-goals';
+import { currencyForToolAccount } from '../base-currency';
 import { HttpError, accept, refuse } from '../http';
 import * as db from '../db';
 import { localMonth, requestTimeZone } from '../local-date';
@@ -203,7 +204,7 @@ defineTool({
 defineTool({
   name: 'create_account',
   title: 'Create an account',
-  description: `Create an account in the profile: ${TYPES_IN_WORDS}. Returns its id, which create_transactions and list_transactions take.`,
+  description: `Create an account in the profile: ${TYPES_IN_WORDS}. Returns its id, which create_transactions and list_transactions take, and its currency.`,
   scope: 'write',
   input: z
     .object({
@@ -212,7 +213,15 @@ defineTool({
       // The app's own list (shared/accountSchema.ts). Any string used to be stored, and one type
       // the app did not have emptied its account list.
       type: z.enum(ACCOUNT_TYPES).default(DEFAULT_ACCOUNT_TYPE).describe(`${TYPES_IN_WORDS}.`),
-      currency: z.string().length(3).default('EUR'),
+      // Balances add up in the profile's currency whatever the account says, so there is no second
+      // one (base-currency.ts). Any three letters used to be stored, and EUR when none were given.
+      currency: z
+        .string()
+        .regex(/^[A-Za-z]{3}$/, 'Use a three-letter currency code, like EUR.')
+        .optional()
+        .describe(
+          "Leave it out: the account gets the profile's currency, the only one its accounts can have. Another one is refused."
+        ),
       bankName: z.string().max(200).optional(),
       startingBalance: z.number().default(0),
     })
@@ -225,11 +234,12 @@ defineTool({
       args.name
     );
     if (existing) throw new HttpError(409, `An account named "${args.name}" already exists.`);
+    const currency = await currencyForToolAccount(c.env.DB, profileId, args.currency);
 
     const res = await db.insert(c.env.DB, 'accounts', {
       name: args.name,
       type: args.type,
-      currency: args.currency.toUpperCase(),
+      currency,
       bank_name: args.bankName ?? '',
       balance: args.startingBalance,
       starting_balance: args.startingBalance,
@@ -237,7 +247,7 @@ defineTool({
       drift_check: defaultDriftCheck(args.type),
       profile_id: profileId,
     });
-    return { id: Number(res.meta.last_row_id), name: args.name };
+    return { id: Number(res.meta.last_row_id), name: args.name, currency };
   },
 });
 
