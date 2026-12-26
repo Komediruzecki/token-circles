@@ -55,12 +55,11 @@ test('a day in the list has a ground of its own only while it is held at the top
   await expect.poll(async () => (await days()).length).toBeGreaterThan(0)
   await expect.poll(async () => (await days()).some((d) => d.held || d.solid)).toBe(false)
 
-  await page
-    .getByTestId('transactions-day-group')
-    .nth(3)
-    .evaluate((row) => {
-      window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY + 120)
-    })
+  // One that waits below the screen comes to the top in one go, as on the way back to a scrolled list.
+  await page.getByTestId('transactions-day-group').evaluateAll((rows) => {
+    const row = rows.find((r) => r.getBoundingClientRect().top > window.innerHeight) ?? rows[3]
+    window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - 20)
+  })
   await expect.poll(async () => (await days()).filter((d) => d.held).length).toBeGreaterThan(0)
   await expect.poll(async () => (await days()).filter((d) => d.held && !d.solid)).toEqual([])
   await atRest(page)

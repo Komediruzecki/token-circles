@@ -55,7 +55,7 @@ describe('a sticky row', () => {
 
   it('is marked while it stands in the page, and not while it is held at the top', () => {
     const observer = mounted()
-    expect(observer.options.rootMargin).toBe('-45px 0px 0px 0px')
+    expect(observer.options.rootMargin).toBe('-45px 0px 1000000px 0px')
     observer.at(row, 300, 45)
     expect(row.hasAttribute('data-in-flow')).toBe(true)
     observer.at(row, 44, 45)
@@ -66,7 +66,7 @@ describe('a sticky row', () => {
   })
 
   it('counts as held from the first touch of the one held before it', () => {
-    expect(mounted(36).options.rootMargin).toBe('-80px 0px 0px 0px')
+    expect(mounted(36).options.rootMargin).toBe('-80px 0px 1000000px 0px')
     end()
   })
 
@@ -75,7 +75,7 @@ describe('a sticky row', () => {
     row.style.top = '0px'
     window.dispatchEvent(new Event('resize'))
     const again = Observer.made[1]!
-    expect(again.options.rootMargin).toBe('-1px 0px 0px 0px')
+    expect(again.options.rootMargin).toBe('-1px 0px 1000000px 0px')
     expect(again.seen.has(row)).toBe(true)
     end()
     expect(again.seen.size).toBe(0)
@@ -89,7 +89,7 @@ describe('a sticky row', () => {
     row.style.top = '192px'
     before.at(row, 300, 80)
     const after = Observer.made[1]!
-    expect(after.options.rootMargin).toBe('-228px 0px 0px 0px')
+    expect(after.options.rootMargin).toBe('-228px 0px 1000000px 0px')
     expect(after.seen.has(row)).toBe(true)
     after.at(row, 192, 228)
     expect(row.hasAttribute('data-in-flow')).toBe(false)
