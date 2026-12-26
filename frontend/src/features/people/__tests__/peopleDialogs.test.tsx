@@ -3,10 +3,11 @@
  * one owes. What each of them says is held by peopleTexts.test.tsx. Invented people and amounts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sentTo, serverSays } from '../../../__tests__/fakeServer'
+import { Refusal, sentTo, serverSays } from '../../../__tests__/fakeServer'
 import { byId, click, draw, press, setTheStage, settle, type } from '../../../__tests__/scenes'
 import { answerTo, asked, give } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
+import { toasts } from '../../../core/toastStore'
 import type { Answer } from '../../../__tests__/fakeServer'
 
 vi.mock(
@@ -35,7 +36,23 @@ const person = (id: number, name: string, extra: object = {}) => ({
 const PIA = person(1, 'Pia', { note: 'From work' })
 const BEN = person(2, 'Ben')
 const UNA = person(3, 'Una')
-const LOANS = { id: 20, profile_id: 1, name: 'Borrowed', type: 'expense', holds_loans: true }
+const LOANS = {
+  id: 20,
+  profile_id: 1,
+  name: 'Borrowed',
+  type: 'expense',
+  color: '#333333',
+  icon: null,
+  holds_loans: true,
+}
+const CHECKING = {
+  id: 10,
+  profile_id: 1,
+  name: 'Checking',
+  type: 'giro',
+  balance: 9,
+  currency: 'EUR',
+}
 const loan = (id: number) => ({
   id,
   date: '2026-12-01',
@@ -52,6 +69,7 @@ const loan = (id: number) => ({
   flag: null,
 })
 const UNNAMED = { count: 2, balances: [], last_date: '2026-12-04' }
+const NONE = { count: 0, balances: [], last_date: null }
 
 async function onThePage(people: object[], says: Record<string, Answer> = {}) {
   serverSays({
@@ -63,7 +81,7 @@ async function onThePage(people: object[], says: Record<string, Answer> = {}) {
       ])
     ),
     'GET /api/people/unnamed/rows': { rows: [loan(201), loan(202)], ...UNNAMED },
-    'GET /api/accounts': [],
+    'GET /api/accounts': [CHECKING],
     'GET /api/categories': [LOANS],
     ...says,
   })
@@ -136,6 +154,42 @@ describe('loan rows that name nobody', () => {
     await press('name-person-submit')
     expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_id: 2 }])
   })
+
+  it('go to the first person there is by the name alone, without the spaces round it', async () => {
+    await onThePage([], ANSWERS)
+    await assign()
+    await type('[data-test-id="name-person-new-input"]', ' Kai ')
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_name: 'Kai' }])
+  })
+
+  it('lose their tick once they are assigned, and the others keep theirs', async () => {
+    await onThePage([PIA, BEN], {
+      ...ANSWERS,
+      'GET /api/people/unnamed/rows': { rows: [loan(201), loan(202), loan(203)], ...UNNAMED },
+    })
+    await click('[data-person-toggle="unnamed"]')
+    const inRow = (n: number, what: string) =>
+      `[data-test-id="unnamed-rows"] > :nth-child(${String(n)}) [data-test-id="${what}"]`
+    const bar = () => byId('unnamed-bulk-bar')?.textContent
+    await click(inRow(1, 'unnamed-row-check'))
+    await click(inRow(2, 'unnamed-row-check'))
+    expect(bar()).toContain('2 selected')
+
+    await click(inRow(3, 'unnamed-assign-btn'))
+    await answer('name-person-modal', 'Person', '2')
+    await press('name-person-submit')
+    expect(bar()).toContain('2 selected')
+
+    await press('unnamed-bulk-assign-btn')
+    await answer('name-person-modal', 'Person', '2')
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([
+      { ids: [203], person_id: 2 },
+      { ids: [201, 202], person_id: 2 },
+    ])
+    expect(bar()).toContain('Select all')
+  })
 })
 
 describe('two who are one', () => {
@@ -161,10 +215,93 @@ describe('two who are one', () => {
     await press('merge-confirm-btn')
     expect(sentTo(MERGE)).toEqual([{ into_person_id: 2 }])
   })
+
+  it('stay two when the server refuses, and the row that was open is open again', async () => {
+    await onThePage([PIA, BEN], { [MERGE]: new Refusal(500, {}) })
+    await fromMenu('person-merge-item')
+    await press('merge-confirm-btn')
+    expect(byId('merge-person-modal')).not.toBeNull()
+    expect(document.querySelector('[data-person-toggle="1"]')?.getAttribute('aria-expanded')).toBe(
+      'true'
+    )
+  })
+})
+
+describe('money that is recorded', () => {
+  it('says whose it is in the name of its dialog', async () => {
+    await onThePage([PIA, BEN])
+    await click('[data-person-toggle="1"]')
+    await press('record-money-btn')
+    const names = byId('record-loan-modal')!.getAttribute('aria-labelledby')!.split(' ')
+    expect(names.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      'Record money',
+      'Pia',
+    ])
+  })
+})
+
+describe('a person who is added', () => {
+  const ADD = 'POST /api/people'
+
+  it('starts as the profile of the household whose row asked for it', async () => {
+    const member = { profile_id: 2, name: 'Studio', balances: [], last_date: null, row_count: 1 }
+    await onThePage([PIA], {
+      'GET /api/people': { people: [PIA], household_members: [member], unnamed: UNNAMED },
+      [ADD]: { ...BEN, name: 'Studio' },
+    })
+    await press('link-household-profile-2')
+    expect(answerTo(byId('person-modal'), 'Name')).toBe('Studio')
+    expect(answerTo(byId('person-modal'), 'Household profile')).toBe('2')
+    await press('person-save-btn')
+    expect(sentTo(ADD)).toEqual([{ name: 'Studio', note: '', linked_profile_id: 2 }])
+  })
+
+  it('is said by the name typed when the answer breaks on its way', async () => {
+    await onThePage([], {
+      'GET /api/people': { people: [], household_members: [], unnamed: NONE },
+      [ADD]: 'unread',
+    })
+    await press('people-empty-add-btn')
+    await answer('person-modal', 'Name', ' Kai ')
+    await press('person-save-btn')
+    expect(sentTo(ADD)).toEqual([{ name: 'Kai', note: '', linked_profile_id: null }])
+    expect(byId('person-modal')).toBeNull()
+    expect(toasts().map(({ message }) => message)).toContain('Added Kai.')
+  })
 })
 
 describe('a person who is changed', () => {
   const EDIT = 'PUT /api/people/1'
+
+  it('can be the profile of someone else, where there is another profile', async () => {
+    await onThePage([PIA, BEN])
+    await fromMenu('person-edit-btn')
+    expect(byId('line-add-linked_profile_id')).not.toBeNull()
+    await click('[data-test-id="person-modal"] [aria-label="Close"]')
+
+    setProfiles([FLAT] as never)
+    await press('person-panel-menu')
+    await press('person-edit-btn')
+    expect(byId('person-modal')).not.toBeNull()
+    expect(byId('line-add-linked_profile_id')).toBeNull()
+  })
+
+  it('sends nothing when nothing changed, a space at the end of the note included', async () => {
+    await onThePage([PIA, BEN], { [EDIT]: { ok: true } })
+    await fromMenu('person-edit-btn')
+    await answer('person-modal', 'Note', 'From work ')
+    await press('person-save-btn')
+    expect(sentTo(EDIT)).toEqual([])
+    expect(byId('person-modal')).toBeNull()
+  })
+
+  it('keeps a name stored longer than one may be now, when only the note changes', async () => {
+    await onThePage([{ ...PIA, name: 'P'.repeat(121) }, BEN], { [EDIT]: { ok: true } })
+    await fromMenu('person-edit-btn')
+    await answer('person-modal', 'Note', 'From school')
+    await press('person-save-btn')
+    expect(sentTo(EDIT)).toEqual([{ note: 'From school' }])
+  })
 
   it('sends what changed, and after an answer that never came all of it', async () => {
     await onThePage([PIA, BEN], { [EDIT]: 'lost' })

@@ -609,7 +609,7 @@ export default function PeoplePage() {
               : before?.people.find((person) => person.id === to.person_id)?.name,
         }
       : answer
-    setSelectedUnnamedIds([])
+    setSelectedUnnamedIds((chosen) => chosen.filter((id) => !ids.includes(id)))
     setAssignedTo({ personId: res.person_id, before })
     showToast(
       res.person_name
