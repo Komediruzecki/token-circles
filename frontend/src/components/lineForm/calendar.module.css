@@ -36,6 +36,8 @@
   align-items: center;
 }
 .month select {
+  --select-room: 20px;
+  --select-inset: 5px;
   height: 44px;
   margin: 0;
   padding: 0 5px;
@@ -55,6 +57,14 @@
   background: var(--dialog-bg);
   color: var(--text);
   font: 400 16px/1.4 var(--font-inter);
+}
+/* Between the two buttons of a narrow phone there is room for the longest month and a year, and for nothing
+   beside them. */
+@container (max-width: 300px) {
+  .month select {
+    --select-room: 5px;
+    --select-arrow: none;
+  }
 }
 
 .week {
