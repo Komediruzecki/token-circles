@@ -9,6 +9,10 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Rail submenu closes when the rail scrolls
+
+- **`OrbitRail` `onScroll` closes an open flyout once `scrollTop` moves past 8 px** instead of calling `remeasure()`, and returns focus with `{ preventScroll: true }`.
+
 ### Five repairs from the look before the release
 
 - **`OrbitRail` on a screen up to 500 px high:** `.foot` (Settings, Tours) is no longer sticky, and `visibleBottom()` takes the

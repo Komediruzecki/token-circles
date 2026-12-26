@@ -103,6 +103,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Budgets fits a phone held sideways and a tablet held upright.** The words in Monthly pace ran across their ring, and categories were cut to "He..." and "Ho...".
 - **The logo is whole in the setup on a phone.** All but its orange dot was missing.
 - **The log in Settings is easier to read.** Its counts and levels stand out from the ground in all four themes, an error's row is tinted, and the add button no longer covers Close.
+- **A submenu shuts when you scroll the menu.** Its box stretched and bent as the icons moved away behind it.
 
 ## [6.1.0] — 2026-12-25
 
