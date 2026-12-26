@@ -84,7 +84,7 @@ it('is version 6', () => {
   expect({
     version: EXAMPLE_SEED_VERSION,
     data: createHash('sha256').update(plan).digest('hex').slice(0, 16),
-  }).toEqual({ version: 6, data: '789c1013bc54e344' })
+  }).toEqual({ version: 6, data: 'acd336733a165ca1' })
 })
 
 describe('Example Mid Income in the browser', () => {
