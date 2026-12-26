@@ -18,7 +18,10 @@ interface PlanDef {
   name: string
   monthlyPriceUsd: number
   annualPriceUsd: number
-  /** The prices of a named day (YYYY-MM-DD). Absent from an older worker, null on Free. */
+  /**
+   * The prices of a named day (YYYY-MM-DD). Null on Free and for a visitor who isn't shown them,
+   * absent from an older worker (worker/src/priceList.ts).
+   */
   reference?: { date: string; monthly: number; annual: number } | null
   limits: {
     receiptsPerProfile: number | null
@@ -481,7 +484,6 @@ export default function BillingPlans(props: {
                   <Show when={p.reference}>
                     {(then) => (
                       <div
-                        lang="hr"
                         data-testid="reference-price"
                         style={{
                           'font-size': '12px',
@@ -490,7 +492,7 @@ export default function BillingPlans(props: {
                         }}
                       >
                         {PLANS.priceOn({
-                          date: `${then().date.split('-').reverse().join('.')}.`,
+                          date: formatDate(then().date, 'dayLong'),
                           price: formatMoney(
                             interval() === 'annual' ? then().annual : then().monthly,
                             'EUR',

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { mailSenderOf, type MailSenderVars } from '../emailTemplates';
 import { PLANS, BETA_NOTICE, FAIR_USE_NOTICE } from '../plans';
-import { priceListFile, priceListLinks } from '../priceList';
+import { priceListFile, priceListLinks, seesDatedPrice } from '../priceList';
 
 // Public plan catalogue — serves plans.ts (the single source of truth) to the frontend so the
 // Plan & billing comparison (Settings, Account) stays in sync with worker enforcement. No auth:
@@ -17,7 +17,9 @@ function sellerAddress(env: MailSenderVars): string | undefined {
 
 plansRoutes.get('/api/plans', (c) => {
   return c.json({
-    plans: Object.values(PLANS),
+    plans: Object.values(PLANS).map((plan) =>
+      seesDatedPrice(c.req.raw.cf?.country) ? plan : { ...plan, reference: null }
+    ),
     notices: { beta: BETA_NOTICE, fairUse: FAIR_USE_NOTICE },
     priceLists: priceListLinks(new Date(), sellerAddress(c.env)),
   });

@@ -67,13 +67,12 @@ describe('the dated price', () => {
         { path: '/api/price-lists/earlier.csv', publishedAt: '2026-12-26T11:00:00.000Z' },
       ],
     })
-    expect(line('basic')?.textContent).toBe('Cijena na 10.09.2026.: €3')
-    expect(line('basic')?.getAttribute('lang')).toBe('hr')
+    expect(line('basic')?.textContent).toBe('Price on 10 September 2026: €3')
     expect(line('free')).toBeNull()
 
     const annual = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Annual')
     annual?.click()
-    expect(line('basic')?.textContent).toBe('Cijena na 10.09.2026.: €30')
+    expect(line('basic')?.textContent).toBe('Price on 10 September 2026: €30')
 
     const links = [...host.querySelectorAll('[data-testid="price-list"]')]
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -82,6 +81,15 @@ describe('the dated price', () => {
     ])
     expect(links[0].textContent).toBe('Price list (CSV)')
     expect(links[1].textContent).toContain('2026')
+  })
+
+  it('is left out where the worker sends none, and the list stays', async () => {
+    await mount({
+      plans: [plan('basic', 4, null)],
+      priceLists: [{ path: '/api/price-list.csv', publishedAt: '2026-12-26T11:00:00.000Z' }],
+    })
+    expect(line('basic')).toBeNull()
+    expect(host.querySelectorAll('[data-testid="price-list"]')).toHaveLength(1)
   })
 
   it('is left out with an older worker', async () => {
