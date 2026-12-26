@@ -34,7 +34,7 @@ export interface GlassLook {
 export const GLASS_LOOKS: Readonly<Record<ThemeId, GlassLook>> = {
   dark: {
     light: false,
-    card: '#0f1c40',
+    card: '#132658',
     lamp: '#d4e5ff',
     toward: [0.56, 0.62, 0.55],
     young: '#8fc9ff',
@@ -57,7 +57,7 @@ export const GLASS_LOOKS: Readonly<Record<ThemeId, GlassLook>> = {
   },
   dusk: {
     light: false,
-    card: '#22264b',
+    card: '#2c2b54',
     lamp: '#ffcaa2',
     toward: [0.8, 0.3, 0.52],
     young: '#dcc9ff',
@@ -80,7 +80,7 @@ export const GLASS_LOOKS: Readonly<Record<ThemeId, GlassLook>> = {
   },
   patina: {
     light: false,
-    card: '#211c17',
+    card: '#2a2119',
     lamp: '#f6d9bf',
     toward: [0.6, 0.6, 0.53],
     young: '#9fdcc3',

@@ -234,7 +234,7 @@ test.describe('Where It Went public card maker @smoke', () => {
 
     expect(analysis.w).toBe(2400)
     expect(analysis.h).toBe(1800)
-    // Dark look lit navy ground (#0f1c40 card + top-right #d4e5ff lamp)
+    // Dark look lit navy ground (#132658 card + top-right #d4e5ff lamp)
     expect(analysis.ground[2]!).toBeGreaterThan(analysis.ground[0]! + 25)
     expect(analysis.ground[2]!).toBeGreaterThan(analysis.ground[1]! + 15)
     expect(analysis.copperRange).toBeGreaterThanOrEqual(100)
