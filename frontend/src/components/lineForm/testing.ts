@@ -90,14 +90,14 @@ export const answer = (root: ParentNode, label: string, value: string): void => 
   give(asked(root, label), value)
 }
 
-/** The words that describe a control: what is wrong with its answer, a warning under it. */
+/** The words that describe a control: what is wrong with its answer, a warning under it. Not its unit. */
 export function saidOf(control: HTMLElement): string {
   return (
     (control.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id))
-      // An amount's sign is said first. What is worked out about it comes after.
-      .filter((part) => part !== null && !part.hasAttribute('data-sign'))
+      // What an answer is counted in is said first, and what is worked out about it after.
+      .filter((part) => part !== null && !part.matches('[data-sign], [data-unit]'))
       .map((part) => words(part))
       .join(' | ')
   )

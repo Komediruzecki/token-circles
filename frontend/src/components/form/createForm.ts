@@ -243,15 +243,25 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
 
   /** Focus the first marked control in page order (for a group, the first control inside it). */
   const focusFirstMarked = () => {
-    const marked = [...controls]
+    const first = [...controls]
       .filter(([name]) => errors[name] !== undefined)
-      .map(([, id]) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null)
-      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
-    const first = marked.at(0)
+      .flatMap(([name, id]) => {
+        const el = document.getElementById(id)
+        return el === null ? [] : [{ name, id, el }]
+      })
+      .sort((a, b) =>
+        a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+      )
+      .at(0)
     if (!first) return
-    const target = first.matches(FOCUSABLE) ? first : first.querySelector<HTMLElement>(FOCUSABLE)
-    target?.focus()
+    const focus = (el: HTMLElement | null) => {
+      const target = el?.matches(FOCUSABLE) ? el : el?.querySelector<HTMLElement>(FOCUSABLE)
+      target?.focus()
+    }
+    focus(first.el)
+    // Out of sight, it was found at the control it belongs to: being there has brought it on the page.
+    const now = controls.get(first.name)
+    if (now !== undefined && now !== first.id) focus(document.getElementById(now))
   }
 
   /**

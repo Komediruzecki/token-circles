@@ -3,7 +3,7 @@
  * finds it to put focus on what is wrong), its message, and what describes its control. `Field` is
  * the boxed look, `components/lineForm` the one on a line.
  */
-import { createUniqueId, onCleanup } from 'solid-js'
+import { createEffect, createUniqueId, onCleanup } from 'solid-js'
 import type { JSX } from 'solid-js'
 import type { FieldName, Form, FormValues } from './createForm'
 
@@ -15,6 +15,11 @@ export interface FieldPartsOptions<T extends FormValues> {
   id?: string
   /** Help that stays in sight under the field: it is named after the message. */
   hint?: JSX.Element
+  /**
+   * Other fields that belong to it and are out of sight now: what is wrong with one is said here, and a
+   * refused save finds this control for it.
+   */
+  speaksFor?: () => readonly FieldName<T>[]
 }
 
 export interface FieldParts {
@@ -36,7 +41,12 @@ export function fieldParts<T extends FormValues>(props: FieldPartsOptions<T>): F
   const errorId = `${controlId}-error`
   const hintId = `${controlId}-hint`
   onCleanup(props.form.register(props.name, controlId))
-  const message = () => props.form.error(props.name)
+  const others = () => props.speaksFor?.() ?? []
+  createEffect(() => {
+    for (const name of others()) onCleanup(props.form.register(name, controlId))
+  })
+  const message = () =>
+    [props.name, ...others()].map((name) => props.form.error(name)).find((said) => said)
   return {
     controlId,
     labelId: `${controlId}-label`,

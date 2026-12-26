@@ -197,7 +197,7 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.line[data-answered] .label {
+.line[data-answered] > .row > .label {
   display: flex;
   flex: 0 1000000 auto;
   flex-wrap: wrap;
@@ -208,20 +208,20 @@
   overflow: hidden;
   font: 400 13.5px/24px var(--font-inter);
 }
-.line[data-answered] .label::before {
+.line[data-answered] > .row > .label::before {
   width: 12px;
   height: 24px;
   content: '';
 }
-.line[data-keeps][data-answered] .label {
+.line[data-keeps][data-answered] > .row > .label {
   flex-shrink: 0;
 }
 /* What a fact is stays in sight: with no room beside it, it stands under it. */
-.line[data-answered] .fact > .label {
+.line[data-answered] > .fact > .label {
   flex-shrink: 1;
   height: auto;
 }
-.line[data-answered] .fact > .label::before {
+.line[data-answered] > .fact > .label::before {
   content: none;
 }
 
@@ -320,23 +320,23 @@
   overflow: hidden;
   opacity: 0;
 }
-.line[data-answered] :is(.sign, .unit),
-.row:focus-within .sign {
+.line[data-answered] > .row > :is(.sign, .unit),
+.row:focus-within > .sign {
   width: auto;
   opacity: 1;
 }
-.line[data-answered] .sign,
-.row:focus-within .sign {
+.line[data-answered] > .row > .sign,
+.row:focus-within > .sign {
   padding-inline-end: 5px;
 }
 .unit {
   color: var(--text-secondary);
 }
 /* It follows its number, not the row's end. */
-.line[data-answered] .sum:has(+ .unit) {
+.line[data-answered] > .row > .sum:has(+ .unit) {
   flex-grow: 0;
 }
-.line[data-answered] .sum + .unit {
+.line[data-answered] > .row > .sum + .unit {
   flex-grow: 1;
 }
 
@@ -448,6 +448,27 @@
   min-width: 0;
   padding: 4px 0 14px;
   animation: opens var(--move-slide);
+}
+/* The questions under a question: no circles, a size down, and a thin line each to write on. */
+.inside {
+  --mark: 0px;
+  --row: 44px;
+  --beside: 0px;
+}
+.inside > .line > .row {
+  border-bottom: 1px solid var(--border-field);
+  border-radius: 0;
+  font-size: 16px;
+}
+.inside > .line > .row:focus-within {
+  border-bottom-color: var(--action);
+  box-shadow: 0 1px 0 var(--action);
+}
+.inside > .line[data-wrong] > .row {
+  border-bottom-color: var(--danger-outline);
+}
+.inside > .line > :is(.error, .hint) {
+  padding-block: 6px 8px;
 }
 @keyframes opens {
   from {

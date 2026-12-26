@@ -5,6 +5,8 @@
  * - An answer chosen from a list leads to the next question without one, and opens it. With none left
  *   the choices shut. What has an answer already, and what a form can go without, is passed by.
  * - Moving onto another question shuts the choices of the last.
+ * - A question can have questions of its own under it (`LineForm of`). They are open while one is at it,
+ *   and Enter leads through them before it leads past them.
  * - A press never moves what it is on from under itself: the focus it gives comes first and changes
  *   nothing, the click that ends it does. A choice that shut on the press alone moved the button
  *   pressed away, and its click was lost.
@@ -23,15 +25,27 @@ export interface LineEntry {
   readonly el: HTMLElement
   /** It has no answer and wants one. */
   readonly asks: () => boolean
-  /** It has choices to open under it. */
+  /** It has something to open under it. */
   readonly opens: boolean
+  /** What opens are questions of its own: they are there whenever one is at it. */
+  readonly eager: boolean
   /** Something is wrong with its answer. */
   readonly wrong: () => boolean
   /** Puts the focus on its control, or with `inside` on the choices open under it. */
   readonly focus: (inside: boolean) => void
 }
 
+/** The questions under a question, as the line that one stands on knows them. */
+interface Under {
+  has: (name: string) => boolean
+  /** The first that wants an answer. */
+  first: () => string | undefined
+  go: (name: string) => void
+}
+
 export interface Lines {
+  /** The question all of these stand under, when they do. */
+  readonly of: string | undefined
   /** The question the person is at. */
   at: Accessor<string | undefined>
   /** The question that holds the ring: the last one the person was at. */
@@ -41,8 +55,12 @@ export interface Lines {
   /** Whether the line is lit from this question to the next: every answer up to there is in. */
   lit: (name: string) => boolean
   add: (entry: LineEntry) => () => void
-  /** The next question without an answer after this one. */
+  /** The next question without an answer after this one: one under it, one past it. */
   next: (name: string) => string | undefined
+  /** The next past it and what is under it. */
+  after: (name: string) => string | undefined
+  /** Questions stand under this one from now on. */
+  nest: (name: string, under: Under) => () => void
   /** Goes to a question: its choices open, or its field takes the focus. */
   go: (name: string) => void
   /** The form starts at a question, as it is drawn. */
@@ -113,11 +131,13 @@ function reach(el: HTMLElement): void {
   })
 }
 
-export function createLines(): Lines {
+/** `of` is the question they all stand under, and `lines` where it stands itself. */
+export function createLines(under?: { of: string; lines: Lines }): Lines {
   const [at, setAt] = createSignal<string>()
   const [ring, setRing] = createSignal<string>()
   const [open, setOpen] = createSignal<string>()
   const [entries, setEntries] = createSignal<readonly LineEntry[]>([])
+  const nested = new Map<string, Under>()
   let path: HTMLElement | undefined
   let wait: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => {
@@ -195,19 +215,37 @@ export function createLines(): Lines {
     })
   }
 
-  const next: Lines['next'] = (name) => {
+  const after: Lines['after'] = (name) => {
     const list = inOrder()
-    return list.slice(list.findIndex((one) => one.name === name) + 1).find((one) => one.asks())
-      ?.name
+    const next = list
+      .slice(list.findIndex((one) => one.name === name) + 1)
+      .find((one) => one.asks())
+    return next?.name ?? under?.lines.after(under.of)
   }
+  const next: Lines['next'] = (name) => nested.get(name)?.first() ?? after(name)
 
   const go: Lines['go'] = (name) => {
     clearTimeout(wait)
     const line = entry(name)
-    if (!line) return
+    if (!line) {
+      // One under a question here, or one on the line that all of these stand under.
+      const holder = [...nested.values()].find((one) => one.has(name)) ?? under?.lines
+      holder?.go(name)
+      return
+    }
     put(name, line.opens ? name : undefined)
     line.focus(true)
   }
+  if (under)
+    onCleanup(
+      under.lines.nest(under.of, {
+        has: (name) => entry(name) !== undefined,
+        first: () => inOrder().find((one) => one.asks())?.name,
+        go: (name) => {
+          go(name)
+        },
+      })
+    )
 
   const shut: Lines['shut'] = () => {
     clearTimeout(wait)
@@ -221,6 +259,7 @@ export function createLines(): Lines {
   }
 
   return {
+    of: under?.of,
     at,
     ring,
     open,
@@ -237,6 +276,13 @@ export function createLines(): Lines {
       }
     },
     next,
+    after,
+    nest: (name, one) => {
+      nested.set(name, one)
+      return () => {
+        if (nested.get(name) === one) nested.delete(name)
+      }
+    },
     go,
     begin: (name) => {
       // Its row takes the focus at once, or the dialog looks for a field to give it to (dialogFocus.ts).
@@ -256,7 +302,7 @@ export function createLines(): Lines {
       clearTimeout(wait)
       const line = entry(name)
       if (!line) return
-      const opens = line.opens && (open() === name || line.wrong())
+      const opens = line.opens && (line.eager || open() === name || line.wrong())
       put(name, opens ? name : undefined)
     },
     answered: (name) => {

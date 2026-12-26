@@ -15,6 +15,8 @@ export default function FactLine(
     label?: string
     /** What can be done about it, a word: "Mark unpaid". */
     action?: { label: string; testId?: string; busy?: boolean; disabled?: boolean; run: () => void }
+    /** In its place: a button of its own, which wears `lineStyles.act`. */
+    end?: JSX.Element
     /** Why that did not work. */
     failed?: string | null
     failedTestId?: string
@@ -42,6 +44,7 @@ export default function FactLine(
         <Show when={props.label}>
           <span class={styles.label}>{props.label}</span>
         </Show>
+        {props.end}
         <Show when={props.action}>
           {(action) => (
             <button

@@ -50,6 +50,8 @@ export interface LineProps extends Pick<
   foot?: JSX.Element
   /** What opens under it. */
   panel?: () => JSX.Element
+  /** That is questions of its own: they are there whenever one is at it. */
+  eager?: boolean
   /** Puts the focus on its control, or with `inside` on what is open under it. */
   focus?: (inside: boolean) => void
   /** Its row: a label with a field in it, or a button. It wears `styles.row`. */
@@ -60,6 +62,8 @@ export default function Line(props: LineProps) {
   const lines = useLines()
   // Its name is what the form knows it by, for its life.
   const name = untrack(() => props.name)
+  // The circle is that of the question it stands under.
+  const circled = lines.of === undefined
   let line!: HTMLDivElement
 
   onMount(() => {
@@ -69,6 +73,7 @@ export default function Line(props: LineProps) {
         name,
         el: line,
         opens,
+        eager: opens && untrack(() => props.eager) === true,
         asks: () => !props.answered && props.optional !== true,
         wrong: () => props.parts?.message() !== undefined,
         focus: (inside) => {
@@ -112,14 +117,18 @@ export default function Line(props: LineProps) {
       data-at={lines.at() === name ? '' : undefined}
       data-wrong={props.parts?.message() === undefined ? undefined : ''}
     >
-      <span class={styles.wire} data-wire="" aria-hidden="true">
-        <i classList={{ [styles.lit]: lines.lit(name) }} />
-      </span>
+      <Show when={circled}>
+        <span class={styles.wire} data-wire="" aria-hidden="true">
+          <i classList={{ [styles.lit]: lines.lit(name) }} />
+        </span>
+      </Show>
       {props.children}
-      <span class={styles.mark} data-mark="" aria-hidden="true">
-        {props.icon}
-      </span>
-      <Show when={lines.ring() === name}>
+      <Show when={circled}>
+        <span class={styles.mark} data-mark="" aria-hidden="true">
+          {props.icon}
+        </span>
+      </Show>
+      <Show when={circled && lines.ring() === name}>
         <span
           class={styles.ring}
           data-ring=""
@@ -154,7 +163,15 @@ export default function Line(props: LineProps) {
       </Show>
       {props.foot}
       <Show when={lines.open() === name && props.panel}>
-        {(panel) => <div class={styles.panel}>{panel()()}</div>}
+        {(panel) => (
+          <div
+            class={styles.panel}
+            role={props.eager ? 'group' : undefined}
+            aria-labelledby={props.eager ? props.parts?.labelId : undefined}
+          >
+            {panel()()}
+          </div>
+        )}
       </Show>
     </div>
   )

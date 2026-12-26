@@ -5,8 +5,11 @@
  * The name of the thing and a note take as many lines as their words need. A number (`sign`, `unit`) is as it
  * was typed while one types, and as it was read once one is done (core/typedNumber.ts amountAtRest): 10000
  * is 10,000 and 126,5 is 126.50. A long amount is set smaller, so it is never cut off.
+ *
+ * With `under` it has questions of its own: the payment a rate starts with. They are there while one is at
+ * it, and what is wrong with one of them is said here while they are not.
  */
-import { createEffect, createUniqueId, For, Show } from 'solid-js'
+import { createEffect, For, mergeProps, Show } from 'solid-js'
 import {
   amountAtRest,
   belowZero,
@@ -59,12 +62,19 @@ export interface TextLineProps<T extends FormValues> extends AskedLine {
   spellcheck?: boolean
   disabled?: boolean
   id?: string
+  /** Its own questions, a `<LineForm of={its name}>`, and what the form calls them. */
+  under?: { names: readonly FieldName<T>[]; draw: () => JSX.Element }
 }
 
 export default function TextLine<T extends FormValues>(props: TextLineProps<T>): JSX.Element {
   const lines = useLines()
-  const parts = fieldParts(props)
-  const signId = createUniqueId()
+  const parts = fieldParts<T>(
+    mergeProps(props, {
+      speaksFor: () => (lines.open() === props.name ? [] : (props.under?.names ?? [])),
+    })
+  )
+  const signId = `${parts.controlId}-sign`
+  const unitId = `${parts.controlId}-unit`
   let control!: HTMLInputElement | HTMLTextAreaElement
   const last = () => lines.next(props.name) === undefined
   const onEnter = (
@@ -89,8 +99,9 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
       return parts.message() === undefined ? undefined : ('true' as const)
     },
     get 'aria-describedby'() {
-      // Its sign is hidden where it stands, and said with the amount.
-      return [props.sign && signId, parts.describedBy()].filter(Boolean).join(' ') || undefined
+      // Its sign and its unit are hidden where they stand, and said with the answer.
+      const measure = [props.sign && signId, props.unit && unitId]
+      return [...measure, parts.describedBy()].filter(Boolean).join(' ') || undefined
     },
     get required() {
       return props.required ?? props.optional !== true
@@ -292,6 +303,8 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
         </Show>
       }
       look={props.look}
+      panel={props.under?.draw}
+      eager
       focus={() => {
         control.focus({ preventScroll: true })
       }}
@@ -323,7 +336,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
           <Words />
         </Show>
         <Show when={props.unit}>
-          <span class={styles.unit} aria-hidden="true">
+          <span id={unitId} class={styles.unit} data-unit="" aria-hidden="true">
             {props.unit}
           </span>
         </Show>

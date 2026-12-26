@@ -11,9 +11,22 @@
  *   </LineForm>
  *
  * `more` are the questions a form can well go without. Each is a dashed button under the line until it is
- * pressed, or has an answer already; then it is a line like the others.
+ * pressed, or has an answer already; then it is a line like the others. One there can be several of keeps
+ * its button: the page draws those among its own, and a press adds one more.
+ *
+ * With `of` they are the questions under a question (TextLine `under`): the payment a loan's new rate
+ * starts with. They have no circles of their own.
  */
-import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
+import {
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+  useContext,
+} from 'solid-js'
 import { MOVE, reducedMotion } from '../../core/motion'
 import styles from './lineForm.module.css'
 import LineIcon from './lineIcons'
@@ -31,6 +44,19 @@ export interface MoreLine {
   onAdd?: () => void
 }
 
+/** A question there can be several of. */
+export interface MoreOf {
+  name: string
+  label: string
+  /** Puts one more on the line, and says that line's name. */
+  add: () => string
+  /** Not yet: its label says why. */
+  waits?: boolean
+}
+
+const several = (line: MoreLine | MoreOf): line is MoreOf => 'add' in line
+const once = (line: MoreLine | MoreOf): line is MoreLine => !several(line)
+
 /** Stands after the questions, so that they are there once this goes to one of them. */
 function Start(props: { at: string }) {
   const lines = useLines()
@@ -42,13 +68,17 @@ function Start(props: { at: string }) {
 
 export default function LineForm(props: {
   children: JSX.Element
-  more?: readonly MoreLine[]
+  more?: readonly (MoreLine | MoreOf)[]
   /** The question that opens with the form: one to choose at, before there is anything to type. */
   start?: string
+  /** The question these stand under. */
+  of?: string
 }) {
-  const lines = createLines()
+  const around = useContext(LinesContext)
+  const of = untrack(() => props.of)
+  const lines = createLines(of !== undefined && around ? { of, lines: around } : undefined)
   const [added, setAdded] = createSignal<readonly string[]>([])
-  const more = createMemo(() => props.more ?? [])
+  const more = createMemo(() => (props.more ?? []).filter(once))
   // Once on the line it stays there, also when its answer is taken away again.
   const onLine = createMemo<readonly string[]>(
     (had) => [
@@ -66,10 +96,16 @@ export default function LineForm(props: {
     const names = more().map((line) => line.name)
     return onLine().filter((name) => names.includes(name))
   })
-  const waiting = () => more().filter((line) => !shown().includes(line.name))
+  const waiting = () =>
+    (props.more ?? []).filter((line) => several(line) || !shown().includes(line.name))
 
+  // The question on this line, also for what stands under it.
   const nameOf = (target: EventTarget | null) =>
-    target instanceof Element ? target.closest<HTMLElement>('[data-line]')?.dataset.line : undefined
+    target instanceof Node
+      ? [...path.children].find(
+          (el): el is HTMLElement => el instanceof HTMLElement && el.contains(target)
+        )?.dataset.line
+      : undefined
   const arrive = (target: EventTarget | null) => {
     const name = nameOf(target)
     if (name !== undefined) lines.arrive(name)
@@ -97,14 +133,20 @@ export default function LineForm(props: {
   })
 
   let path!: HTMLDivElement
-  const add = (line: MoreLine, chip: HTMLElement) => {
+  const add = (line: MoreLine | MoreOf, chip: HTMLElement) => {
+    if (several(line) && line.waits) return
     const from = chip.getBoundingClientRect()
+    let { name } = line
     lines.settle(() => {
+      if (several(line)) {
+        name = line.add()
+        return
+      }
       line.onAdd?.()
-      setAdded((names) => [...names, line.name])
+      setAdded((names) => [...names, name])
     })
     const drawn = [...path.children].find(
-      (el): el is HTMLElement => el instanceof HTMLElement && el.dataset.line === line.name
+      (el): el is HTMLElement => el instanceof HTMLElement && el.dataset.line === name
     )
     // The button becomes the line.
     if (drawn && !reducedMotion() && typeof drawn.animate === 'function') {
@@ -118,7 +160,7 @@ export default function LineForm(props: {
         MOVE.slide
       )
     }
-    lines.go(line.name)
+    lines.go(name)
   }
 
   return (
@@ -129,6 +171,7 @@ export default function LineForm(props: {
           lines.setPath(el)
         }}
         class={styles.path}
+        classList={{ [styles.inside]: of !== undefined }}
         onPointerDown={press}
         onMouseDown={press}
         onFocusIn={(event) => {
@@ -162,6 +205,7 @@ export default function LineForm(props: {
                 type="button"
                 class={styles.chip}
                 data-test-id={`line-add-${line.name}`}
+                aria-disabled={(several(line) && line.waits) || undefined}
                 onClick={(event) => {
                   add(line, event.currentTarget)
                 }}
