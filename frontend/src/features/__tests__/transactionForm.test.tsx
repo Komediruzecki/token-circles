@@ -18,6 +18,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FORGIVE_MESSAGES } from '../../../../shared/peopleForgive'
 import { TAG_MESSAGES } from '../../../../shared/tagSchema'
 import { TRANSACTION_MESSAGES as M } from '../../../../shared/transactionSchema'
 import {
@@ -239,6 +240,82 @@ describe('an edit', () => {
     // In the person's own currency it is not worth a line: it waits under them.
     if (currency === 'EUR') byTestId('line-add-currency').click()
     expect(valueOf(byTestId('tx-currency'))).toBe(currency)
+  })
+
+  // The balance moves by the amount in one's own currency (amount_local).
+  it('put into one’s own currency counts as its amount', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    give(byTestId('tx-currency'), 'EUR')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(FX)).toMatchObject({
+        currency: 'EUR',
+        amount: 100,
+        exchange_rate: 1,
+        amount_local: 100,
+      })
+    })
+  })
+
+  it('put into another currency counts as its amount at the rate, once there is one', async () => {
+    await mountPage()
+    await editRow('Weekly groceries')
+    byTestId('line-add-currency').click()
+    give(byTestId('tx-currency'), 'USD')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Counts as €82.40 until you enter it.')
+    type(byTestId('tx-exchange-rate'), '0.92')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Comes to €75.81 at this rate.')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(PLAIN)).toMatchObject({
+        currency: 'USD',
+        amount: 82.4,
+        exchange_rate: 0.92,
+        amount_local: 75.81,
+      })
+    })
+  })
+
+  it('at another rate counts as its amount at that, and by what is typed before any rate', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Saved as €92.00.')
+    type(byTestId('tx-exchange-rate'), '0.9')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Comes to €90.00 at this rate.')
+    // Another currency has another rate, and the entry's own comes back with it.
+    give(byTestId('tx-currency'), 'GBP')
+    expect(byTestId('tx-exchange-rate').value).toBe('')
+    give(byTestId('tx-currency'), 'USD')
+    expect(byTestId('tx-exchange-rate').value).toBe('0.92')
+    type(byTestId('tx-exchange-rate'), '0.9')
+    type(byTestId('tx-amount-local'), '91.15')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(FX)).toMatchObject({ exchange_rate: 0.9, amount_local: 91.15 })
+    })
+  })
+
+  it('says under the type why it cannot be another', async () => {
+    await (
+      await getDB()
+    ).put('transactions', {
+      ...(await stored(PLAIN)),
+      description: 'Sample forgiven',
+      category_id: null,
+      account_id: null,
+      forgives_person_id: 71,
+    } as never)
+    await mountPage()
+    await editRow('Sample forgiven')
+    give(byTestId('tx-type-selector'), 'income')
+    give(byTestId('tx-category'), String(SALARY))
+    save()
+    await vi.waitFor(() => {
+      expect(saidOf(byTestId('tx-type-selector'))).toBe(FORGIVE_MESSAGES.rowForgives)
+    })
+    expect(byTestId('tx-type-selector').contains(document.activeElement)).toBe(true)
+    expect(await stored(PLAIN)).toMatchObject({ type: 'expense' })
   })
 
   it('saves a note, a beneficiary and a payor the person cleared', async () => {
@@ -565,6 +642,24 @@ describe('a new entry the form refuses', () => {
     expect(saidOf(byTestId('tx-amount'))).toBe(message)
     expect(document.activeElement).toBe(byTestId('tx-amount'))
     expect(await storedBy('Market run')).toBeUndefined()
+  })
+
+  it('in another currency counts as its amount at the rate typed', async () => {
+    await mountPage()
+    await openAddFormWithAccount()
+    fillExpense('Sample museum', '20')
+    byTestId('line-add-currency').click()
+    give(byTestId('tx-currency'), 'USD')
+    type(byTestId('tx-exchange-rate'), '0.92')
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Sample museum')).toMatchObject({
+        currency: 'USD',
+        amount: 20,
+        exchange_rate: 0.92,
+        amount_local: 18.4,
+      })
+    })
   })
 
   it('asks for the date it happened', async () => {

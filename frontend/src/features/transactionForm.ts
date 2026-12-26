@@ -151,12 +151,43 @@ export function draftValues(
 const amountOf = (text: string, stored?: number | null) => sentAmount(text, stored) ?? undefined
 const rateOf = (text: string) => typedQuantity(text) ?? undefined
 
+/** What the amount comes to at the rate typed, to the cent, or null while one of the two is missing. */
+function atItsRate(values: TransactionFormValues, opened: Transaction | null): number | null {
+  const amount = amountOf(values.amount, opened?.amount)
+  const rate = rateOf(values.exchange_rate)
+  if (typeof amount !== 'number' || typeof rate !== 'number' || rate <= 0) return null
+  return Math.round(amount * rate * 100) / 100
+}
+
+/** Whether the rate is the one an edit opened with, as the form wrote it. */
+function keepsItsRate(values: TransactionFormValues, opened: Transaction): boolean {
+  return values.exchange_rate === writeQuantity(opened.exchange_rate ?? 1)
+}
+
 /**
- * The body for these values: every field the form shows, so an edit can clear one. A blank local
- * amount or exchange rate is left out rather than sent blank: the edit form opens with no local
- * amount, and sent blank it would clear the row's. A category goes only with income and expenses,
- * a destination only with a transfer. `opened` is the row an edit opened: its amount goes back as
- * stored while the field still shows it as it opened.
+ * The amount in the person's own currency, which is what moves the balance: the one typed, or while
+ * that is blank what another currency or rate makes of it. An entry put into the person's own
+ * currency comes to its amount, one in another to its amount at the rate. Undefined leaves it to the
+ * runtimes, which move a stored one along with the amount (shared/transactionSchema.ts,
+ * editedLocalAmount) and take the amount itself for a new one.
+ */
+function localOf(values: TransactionFormValues, opened: Transaction | null) {
+  const typed = amountOf(values.amount_local)
+  if (typed !== undefined) return typed
+  const base = getLocalCurrency()
+  const currency = values.currency || base
+  const was = opened ? opened.currency || base : base
+  if (currency === base) return was === base ? undefined : amountOf(values.amount, opened?.amount)
+  if (opened && currency === was && keepsItsRate(values, opened)) return undefined
+  return atItsRate(values, opened) ?? undefined
+}
+
+/**
+ * The body for these values: every field the form shows, so an edit can clear one. A blank exchange
+ * rate is left out rather than sent blank, and so is a blank local amount that nothing follows from
+ * (`localOf`): the edit form opens with none, and sent blank it would clear the row's. A category goes
+ * only with income and expenses, a destination only with a transfer. `opened` is the row an edit
+ * opened: its amount goes back as stored while the field still shows it as it opened.
  */
 export function transactionBody(
   values: TransactionFormValues,
@@ -174,7 +205,7 @@ export function transactionBody(
     account_id: values.account_id ?? undefined,
     beneficiary: values.beneficiary,
     payor: values.payor,
-    amount_local: amountOf(values.amount_local),
+    amount_local: localOf(values, opened),
     exchange_rate: rateOf(values.exchange_rate),
     notes: values.notes,
     person_id: transfer ? null : values.person_id,

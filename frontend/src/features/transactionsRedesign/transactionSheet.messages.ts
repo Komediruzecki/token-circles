@@ -80,6 +80,8 @@ const EN = {
   currency: 'Currency',
   local: 'Amount in {currency}',
   localSaved: 'Saved as {amount}.',
+  localAtRate: 'Comes to {amount} at this rate.',
+  localUnsaid: 'Counts as {amount} until you enter it.',
   rate: '1 {foreign} in {base}',
   beneficiary: 'Beneficiary',
   beneficiaryInfo: 'Who you paid.',

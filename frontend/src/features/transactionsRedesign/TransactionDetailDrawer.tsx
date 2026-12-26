@@ -39,6 +39,7 @@ import { showConfirm } from '../../core/confirmStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { readAmount, writeQuantity } from '../../core/typedNumber'
 import { WORDS } from '../../core/words.messages'
 import { dayText } from '../../utils/dayText'
 import { LoanIcon } from '../loans/LoanIcon'
@@ -46,7 +47,7 @@ import { LoanOfCharge, LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
 import { makeCategory } from '../newCategory'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
-import { inLoanCategory, UNCATEGORIZED } from '../transactionForm'
+import { inLoanCategory, transactionBody, UNCATEGORIZED } from '../transactionForm'
 import ReceiptLine from './ReceiptLine'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import { TX_SHEET } from './transactionSheet.messages'
@@ -252,20 +253,29 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
   /** What it came to in the person's own currency, and at what rate. */
   const converts = () =>
     foreign() || values().amount_local !== '' || !['', '1'].includes(values().exchange_rate)
+  /** The currency its row is saved in. */
+  const savedIn = () => (row() ? row()!.currency || base() : undefined)
   const chooseCurrency = (code: string) => {
+    if (code === values().currency) return
     form().set('currency', code)
-    // A rate of 1 is the base currency's: one of another is asked for, and none is none.
-    if (code !== base() && values().exchange_rate === '1') form().set('exchange_rate', '')
-    if (code === base()) {
-      form().set('exchange_rate', '1')
-      form().set('amount_local', '')
-    }
+    // A rate is of one currency: another's is asked for, and the row's own comes back with its own.
+    const rate = code === savedIn() ? writeQuantity(row()?.exchange_rate ?? 1) : ''
+    form().set('exchange_rate', code === base() ? '1' : rate)
+    if (code === base()) form().set('amount_local', '')
   }
-  /** The amount in the person's currency as it is saved: a change of the amount moves it along. */
-  const localSaved = () => {
+  /**
+   * What it counts as in the person's currency while nobody has typed that: as it is saved, which a change
+   * of the amount moves along, what its rate makes of it, or with neither the amount as it stands.
+   */
+  const localHint = () => {
+    if (!foreign() || values().amount_local !== '') return undefined
+    const atRate = transactionBody(values(), row()).amount_local
+    if (typeof atRate === 'number') return TX_SHEET.localAtRate({ amount: formatCurrency(atRate) })
     const stored = row()?.amount_local
-    if (!foreign() || typeof stored !== 'number' || values().amount_local !== '') return undefined
-    return TX_SHEET.localSaved({ amount: formatCurrency(stored) })
+    if (typeof stored === 'number' && values().currency === savedIn())
+      return TX_SHEET.localSaved({ amount: formatCurrency(stored) })
+    const amount = locked() ? null : readAmount(values().amount)
+    return amount === null ? undefined : TX_SHEET.localUnsaid({ amount: formatCurrency(amount) })
   }
 
   // ---- receipt ----
@@ -445,7 +455,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
               onInput={chooseCurrency}
             />
             <Show when={converts()}>
-              <Show when={has(values().amount_local) || localSaved() !== undefined}>
+              <Show when={has(values().amount_local) || localHint() !== undefined}>
                 <TextLine
                   form={form()}
                   name="amount_local"
@@ -454,7 +464,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                   optional={saved()}
                   required={false}
                   inputmode="decimal"
-                  hint={localSaved()}
+                  hint={localHint()}
                   testId="tx-amount-local"
                   disabled={locked()}
                   value={values().amount_local}
