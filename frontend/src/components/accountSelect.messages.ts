@@ -13,6 +13,7 @@ const EN = {
   creating: 'Creating…',
   nameNeeded: 'Account name is required',
   nameTaken: 'An account with this name already exists. Pick it from the list.',
+  nameTakenOther: 'An account with this name already exists. Choose another name.',
   created: 'Account "{name}" created',
   notCreated: 'Failed to create the account',
 } as const

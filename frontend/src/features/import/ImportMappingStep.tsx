@@ -3,19 +3,23 @@
  * fields (three of them required, and starred) and review detected category types (with per-account setup for values
  * flagged as accounts). Shared by the Import page and the onboarding wizard.
  */
-import { createUniqueId, For, Show } from 'solid-js'
+import { createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js'
+import { ACCOUNT_MESSAGES } from '../../../../shared/accountSchema'
 import { IMPORT_FIELDS } from '../../../../shared/importMapping.messages'
+import BelowZero, { cardAhead } from '../../components/BelowZero'
 import { FloatingInput } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
 import { getLocalCurrency } from '../../core/api'
 import { FIELD_NAMES } from '../../core/importMapping'
 import { slots, withSlots } from '../../core/richText'
+import { readAmount } from '../../core/typedNumber'
 import { WORDS } from '../../core/words.messages'
 import styles from '../Import.module.css'
 import { IMPORT_ACCOUNT_TYPES } from './accountTypeChoices'
 import { IMPORT_MAPPING } from './importMappingStep.messages'
 import { importSourceName } from './importSourceName'
 import { StepMessage } from './StepMessage'
+import type { JSX } from 'solid-js'
 import type { ImportFlow, UploadResult } from './importFlow'
 
 /**
@@ -34,6 +38,71 @@ export function mappingSource(
     : importSourceName(upload.filename)
 }
 
+/** What an account held on its start date, and the button that puts it below zero. */
+function StartingBalance(props: {
+  type: string
+  value: string
+  error?: string
+  onInput: (value: string) => void
+  onField?: (el: HTMLInputElement | undefined) => void
+}): JSX.Element {
+  let field: HTMLInputElement | undefined
+  const errorId = createUniqueId()
+  const aheadId = createUniqueId()
+  const ahead = () => cardAhead(props.type, props.value)
+  onCleanup(() => {
+    props.onField?.(undefined)
+  })
+  return (
+    <div>
+      <FloatingInput
+        ref={(el) => {
+          field = el
+          props.onField?.(el)
+        }}
+        label={IMPORT_MAPPING.startingBalance({ currency: getLocalCurrency() })}
+        inputmode="decimal"
+        testId="import-account-balance"
+        invalid={Boolean(props.error)}
+        describedby={props.error ? errorId : ahead() ? aheadId : undefined}
+        value={props.value}
+        onInput={props.onInput}
+      />
+      <Show when={props.error}>
+        {(words) => (
+          <p
+            id={errorId}
+            class={styles.accountBalanceError}
+            data-test-id="import-account-balance-error"
+          >
+            {words()}
+          </p>
+        )}
+      </Show>
+      <Show when={!props.error && ahead()}>
+        {(words) => (
+          <p id={aheadId} class={styles.accountBalanceHint}>
+            {words()}
+          </p>
+        )}
+      </Show>
+      <BelowZero
+        type={props.type}
+        value={props.value}
+        onInput={props.onInput}
+        field={() => field}
+        testId="import-account-balance-below"
+      />
+    </div>
+  )
+}
+
+/** Whether a starting balance typed for an account cannot be read as a number. */
+const unreadBalance = (value: string | undefined): boolean => {
+  const trimmed = (value ?? '').trim()
+  return trimmed !== '' && readAmount(trimmed) === null
+}
+
 /**
  * `embedded`: rendered inside the onboarding wizard, whose footer carries the
  * step's forward action — hide the in-body Cancel/Continue row so there's a
@@ -50,6 +119,30 @@ export function ImportMappingStep(props: {
   const headers = () => flow.currentHeaders()
   /** Values Category types can type: a Category or Means of Payment column's. */
   const hasValues = () => flow.mappingValues().length > 0
+  // Account rows whose starting balance was refused on Continue (e.g. a lone minus after pressing
+  // Owed with nothing typed): marked at their own field instead of failing on the last step.
+  const [refusedBalances, setRefusedBalances] = createSignal<ReadonlySet<string>>(new Set())
+  const balanceFields = new Map<string, HTMLInputElement>()
+  const clearBalanceError = (name: string) => {
+    if (!refusedBalances().has(name)) return
+    const next = new Set(refusedBalances())
+    next.delete(name)
+    setRefusedBalances(next)
+  }
+  const continueToPreview = () => {
+    const types = flow.categoryTypes()
+    const balances = flow.accountBalances()
+    const bad = flow
+      .mappingValues()
+      .filter((name) => types[name] === 'account' && unreadBalance(balances[name]))
+    if (bad.length > 0) {
+      setRefusedBalances(new Set(bad))
+      balanceFields.get(bad[0])?.focus()
+      return
+    }
+    setRefusedBalances(new Set<string>())
+    void flow.goToPreview()
+  }
   // A workbook's sheets, to choose from here: the upload goes straight on to this step, and the
   // choice that sat on the upload step was never on screen once a file read.
   const sheets = () => {
@@ -308,14 +401,20 @@ export function ImportMappingStep(props: {
                                   })
                                 }}
                               />
-                              <FloatingInput
-                                label={IMPORT_MAPPING.startingBalance({
-                                  currency: getLocalCurrency(),
-                                })}
-                                inputmode="decimal"
-                                testId="import-account-balance"
+                              <StartingBalance
+                                type={flow.accountTypeOf(category)}
                                 value={flow.accountBalances()[category] || ''}
+                                error={
+                                  refusedBalances().has(category)
+                                    ? ACCOUNT_MESSAGES.startingBalance
+                                    : undefined
+                                }
+                                onField={(el) => {
+                                  if (el) balanceFields.set(category, el)
+                                  else balanceFields.delete(category)
+                                }}
                                 onInput={(value) => {
+                                  clearBalanceError(category)
                                   flow.setAccountBalances({
                                     ...flow.accountBalances(),
                                     [category]: value,
@@ -362,7 +461,7 @@ export function ImportMappingStep(props: {
               class={`${styles.btn} ${styles.btnPrimary}`}
               data-test-id="import-continue-preview"
               onClick={() => {
-                void flow.goToPreview()
+                continueToPreview()
               }}
               disabled={flow.loading()}
             >

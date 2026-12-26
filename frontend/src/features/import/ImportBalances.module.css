@@ -92,6 +92,8 @@
 
 .input {
   width: 10em;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 0 10px;
   border: 1px solid var(--border-field);
@@ -106,9 +108,43 @@
   min-height: 44px;
 }
 
-.error {
+/* The figure and the button that puts it below zero stay together when the line wraps. */
+.amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.amount > button {
+  margin-top: 0;
+}
+
+/* What is said of the figure: under the line it is on, buttons included where they fit beside it. */
+.error,
+.hint {
   flex-basis: 100%;
+  order: 1;
   margin: 0;
-  color: var(--danger-text);
   font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .amount {
+    flex-basis: 100%;
+  }
+
+  .error,
+  .hint {
+    order: 0;
+  }
+}
+
+.error {
+  color: var(--danger-text);
+}
+
+.hint {
+  color: var(--text-secondary);
 }

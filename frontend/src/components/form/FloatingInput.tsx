@@ -20,6 +20,8 @@ export interface FloatingInputProps {
   sign?: string
   /** The id of what is said about the value, beside the box. */
   describedby?: string
+  /** Marks the box invalid when what was typed is refused. */
+  invalid?: boolean
   /** Once the person is done with the box, for one that rewrites other fields. */
   onChange?: (value: string) => void
   testId?: string
@@ -44,6 +46,7 @@ export default function FloatingInput(props: FloatingInputProps) {
         autocomplete="off"
         placeholder={props.type === 'date' ? undefined : ' '}
         value={props.value}
+        aria-invalid={props.invalid ? 'true' : undefined}
         aria-describedby={
           [props.sign && signId, props.describedby].filter(Boolean).join(' ') || undefined
         }

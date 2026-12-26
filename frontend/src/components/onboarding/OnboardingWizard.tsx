@@ -74,6 +74,7 @@ import { WORDS } from '../../core/words.messages'
 import { handFileToImport } from '../../features/import/importHandoff'
 import { menuOpen } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
+import BelowZero, { cardAhead } from '../BelowZero'
 import { Field, FormNotice } from '../form'
 import { currentNextSteps, NextSteps } from '../GettingStarted'
 import { spaceQuestionsLead } from '../guidance/regionWords'
@@ -990,6 +991,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
     </div>
   )
 
+  let balanceField: HTMLInputElement | undefined
   const accountStep = () => (
     <div class={styles.step} data-test-id="onboarding-step-account">
       <Show
@@ -1089,38 +1091,48 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           label={SETUP.balance}
           class={styles.field}
           labelClass={styles.fieldLabel}
-          hint={SETUP.balanceHint}
+          hint={cardAhead(accountForm.values.type, accountForm.values.balance) ?? SETUP.balanceHint}
           hintClass={styles.hint}
         >
           {(control) => (
-            <div class={styles.row}>
-              <input
-                {...control}
-                class={styles.input}
-                data-test-id="onboarding-account-balance"
-                type="text"
-                inputmode="decimal"
-                placeholder={formatFixed(0, 2)}
-                autocomplete="off"
+            <>
+              <div class={styles.row}>
+                <input
+                  {...control}
+                  ref={balanceField}
+                  class={styles.input}
+                  data-test-id="onboarding-account-balance"
+                  type="text"
+                  inputmode="decimal"
+                  placeholder={formatFixed(0, 2)}
+                  autocomplete="off"
+                  value={accountForm.values.balance}
+                  onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
+                />
+                <select
+                  class={`${styles.input} ${styles.currencySelect}`}
+                  aria-label={SETUP.accountCurrency}
+                  data-test-id="onboarding-account-currency"
+                  value={accountForm.values.currency}
+                  onInput={(e) => accountForm.set('currency', e.currentTarget.value)}
+                >
+                  <For each={CURRENCIES}>
+                    {(c) => (
+                      <option value={c} selected={c === accountForm.values.currency}>
+                        {c}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </div>
+              <BelowZero
+                type={accountForm.values.type}
                 value={accountForm.values.balance}
-                onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
+                onInput={(value) => accountForm.set('balance', value)}
+                field={() => balanceField}
+                testId="onboarding-account-balance-below"
               />
-              <select
-                class={`${styles.input} ${styles.currencySelect}`}
-                aria-label={SETUP.accountCurrency}
-                data-test-id="onboarding-account-currency"
-                value={accountForm.values.currency}
-                onInput={(e) => accountForm.set('currency', e.currentTarget.value)}
-              >
-                <For each={CURRENCIES}>
-                  {(c) => (
-                    <option value={c} selected={c === accountForm.values.currency}>
-                      {c}
-                    </option>
-                  )}
-                </For>
-              </select>
-            </div>
+            </>
           )}
         </Field>
       </form>

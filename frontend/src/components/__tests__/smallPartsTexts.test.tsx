@@ -47,12 +47,13 @@ vi.mock('../../../../CHANGELOG.md?raw', () => ({
 }))
 
 const account =
-  (props: { invalid?: boolean } = {}) =>
+  (props: { invalid?: boolean; takenNames?: readonly string[] } = {}) =>
   async () => {
     const { AccountSelect } = await import('../AccountSelect')
     await draw(() => (
       <AccountSelect
         accounts={() => [{ id: 1, name: 'Everyday' }]}
+        takenNames={props.takenNames ? () => props.takenNames! : undefined}
         value={() => ''}
         onChange={() => {}}
         invalid={() => props.invalid ?? false}
@@ -61,8 +62,8 @@ const account =
   }
 const NEW = '[data-test-id="account-select"]'
 const NAME = '[data-test-id="account-select-name"]'
-const makes = (name: string) => async () => {
-  await account()()
+const makes = (name: string, takenNames?: readonly string[]) => async () => {
+  await account({ takenNames })()
   await choose(NEW, '__create-account__')
   await type(NAME, name)
   await press('account-select-submit')
@@ -131,6 +132,11 @@ const SCENES: readonly Scene[] = [
   ],
   ['a new account without a name', {}, makes(' ')],
   ['a new account with a name there is', {}, makes('everyday')],
+  [
+    'a new account with the name of a home',
+    {},
+    makes('example flat', ['Everyday', 'Example Flat']),
+  ],
   ['a new account being made', { 'POST /api/accounts': 'waits' }, makes('Savings jar')],
   ['a new account the Worker refuses', { 'POST /api/accounts': 400 }, makes('Savings jar')],
   [
@@ -203,7 +209,9 @@ describe('the menu of accounts, word for word', () => {
     'Credit card',
     ...['EUR', 'USD', 'GBP', 'JPY', 'CAD'],
     'Opening balance (optional)',
+    'Overdrawn',
   ]
+  const FORM_AFTER_NAME = FORM.slice(1)
 
   it.each([
     ['the accounts', MENU],
@@ -211,14 +219,33 @@ describe('the menu of accounts, word for word', () => {
     ['a new account', [...MENU, ...FORM, 'Create account', 'Cancel']],
     [
       'a new account without a name',
-      [...MENU, ...FORM, 'Account name is required', 'Create account', 'Cancel'],
+      [
+        ...MENU,
+        'Account name',
+        'Account name is required',
+        ...FORM_AFTER_NAME,
+        'Create account',
+        'Cancel',
+      ],
     ],
     [
       'a new account with a name there is',
       [
         ...MENU,
-        ...FORM,
+        'Account name',
         'An account with this name already exists. Pick it from the list.',
+        ...FORM_AFTER_NAME,
+        'Create account',
+        'Cancel',
+      ],
+    ],
+    [
+      'a new account with the name of a home',
+      [
+        ...MENU,
+        'Account name',
+        'An account with this name already exists. Choose another name.',
+        ...FORM_AFTER_NAME,
         'Create account',
         'Cancel',
       ],

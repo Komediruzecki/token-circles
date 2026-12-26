@@ -6,8 +6,8 @@
  * the Accounts form (starting_balance mirrors balance so the opening balance
  * survives balance recomputes).
  */
-import { createSignal, For, Show } from 'solid-js'
-import { MONEY_ACCOUNT_TYPES } from '../../../shared/accountSchema'
+import { createSignal, createUniqueId, For, Show } from 'solid-js'
+import { ACCOUNT_MESSAGES, MONEY_ACCOUNT_TYPES } from '../../../shared/accountSchema'
 import { ACCOUNT_TYPE_NAMES } from '../core/accountTypes.messages'
 import { createdRow } from '../core/afterLostAnswer'
 import { SAVED_NOT_SHOWN } from '../core/afterLostAnswer.messages'
@@ -17,6 +17,7 @@ import { readAmount } from '../core/typedNumber'
 import { WORDS } from '../core/words.messages'
 import { ACCOUNT_SELECT } from './accountSelect.messages'
 import styles from './AccountSelect.module.css'
+import BelowZero, { cardAhead } from './BelowZero'
 import type { AccountType } from '../types/models'
 
 const CREATE_SENTINEL = '__create-account__'
@@ -29,6 +30,12 @@ export interface AccountOption {
 
 export interface AccountSelectProps {
   accounts: () => AccountOption[]
+  /**
+   * Every account name already in the profile, including accounts not offered in this picker (such
+   * as a home or another non-money account). New accounts with one of these names are refused
+   * before anything is stored.
+   */
+  takenNames?: () => readonly string[]
   /** Selected account NAME ('' = none). Bank imports link by name (means_of_payment). */
   value: () => string
   onChange: (name: string) => void
@@ -54,36 +61,70 @@ export function AccountSelect(props: AccountSelectProps) {
   const [type, setType] = createSignal<AccountType>('giro')
   const [currency, setCurrency] = createSignal(getLocalCurrency())
   const [balance, setBalance] = createSignal('')
+  const [nameError, setNameError] = createSignal<(() => string) | null>(null)
+  const [balanceError, setBalanceError] = createSignal<(() => string) | null>(null)
   const [formError, setFormError] = createSignal<(() => string) | null>(null)
+  const nameErrorId = createUniqueId()
+  const balanceErrorId = createUniqueId()
+  const balanceHintId = createUniqueId()
+  let nameField: HTMLInputElement | undefined
+  let balanceField: HTMLInputElement | undefined
+  const ahead = () => cardAhead(type(), balance())
 
   const openCreate = () => {
     setName(props.suggestedName?.() ?? '')
     setType('giro')
     setCurrency(getLocalCurrency())
     setBalance('')
+    setNameError(null)
+    setBalanceError(null)
     setFormError(null)
     setCreating(true)
   }
 
   const closeCreate = () => {
     setCreating(false)
+    setNameError(null)
+    setBalanceError(null)
     setFormError(null)
   }
 
   const submit = async () => {
     const trimmed = name().trim()
+    let firstBad: HTMLInputElement | undefined
     if (!trimmed) {
-      setFormError(() => () => ACCOUNT_SELECT.nameNeeded)
-      return
+      setNameError(() => () => ACCOUNT_SELECT.nameNeeded)
+      firstBad = nameField
+    } else if (
+      props.accounts().some((a) => a.name.trim().toLowerCase() === trimmed.toLowerCase())
+    ) {
+      setNameError(() => () => ACCOUNT_SELECT.nameTaken)
+      firstBad = nameField
+    } else if (
+      props.takenNames?.().some((taken) => taken.trim().toLowerCase() === trimmed.toLowerCase())
+    ) {
+      setNameError(() => () => ACCOUNT_SELECT.nameTakenOther)
+      firstBad = nameField
+    } else {
+      setNameError(null)
     }
-    if (props.accounts().some((a) => a.name.toLowerCase() === trimmed.toLowerCase())) {
-      setFormError(() => () => ACCOUNT_SELECT.nameTaken)
+
+    const rawBalance = balance().trim()
+    const opening = rawBalance === '' ? 0 : readAmount(rawBalance)
+    if (opening === null) {
+      setBalanceError(() => () => ACCOUNT_MESSAGES.balance)
+      firstBad ??= balanceField
+    } else {
+      setBalanceError(null)
+    }
+
+    if (firstBad !== undefined || !trimmed || opening === null) {
+      firstBad?.focus()
       return
     }
     setSubmitting(true)
     setFormError(null)
     try {
-      const opening = readAmount(balance()) ?? 0
       // Saved with its answer lost, the account is found again by name (afterLostAnswer.ts): an
       // id that is not there is never handed on.
       const created = await createdRow(
@@ -95,7 +136,7 @@ export function AccountSelect(props: AccountSelectProps) {
           starting_balance: opening,
         }),
         () => apiGet<Array<{ id: number; name: string }>>('/api/accounts'),
-        (a) => a.name === trimmed
+        (a) => a.name.trim() === trimmed
       )
       if (created === null) toast(SAVED_NOT_SHOWN.account({ name: trimmed }), 'warning')
       else {
@@ -148,16 +189,29 @@ export function AccountSelect(props: AccountSelectProps) {
       <Show when={creating()}>
         <div class={styles.createCard} data-test-id="account-select-create">
           <div class={styles.createGrid}>
-            <input
-              class={styles.field}
-              placeholder={ACCOUNT_SELECT.name}
-              value={name()}
-              data-test-id="account-select-name"
-              onInput={(e) => setName(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void submit()
-              }}
-            />
+            <div class={styles.fieldGroup}>
+              <input
+                ref={nameField}
+                class={styles.field}
+                placeholder={ACCOUNT_SELECT.name}
+                value={name()}
+                aria-invalid={nameError() !== null ? 'true' : undefined}
+                aria-describedby={nameError() !== null ? nameErrorId : undefined}
+                data-test-id="account-select-name"
+                onInput={(e) => {
+                  setName(e.currentTarget.value)
+                  setNameError(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void submit()
+                }}
+              />
+              <Show when={nameError()}>
+                <p id={nameErrorId} class={styles.error} data-test-id="account-select-name-error">
+                  {nameError()!()}
+                </p>
+              </Show>
+            </div>
             <select
               class={styles.field}
               value={type()}
@@ -182,15 +236,58 @@ export function AccountSelect(props: AccountSelectProps) {
                 {(c) => <option value={c}>{c}</option>}
               </For>
             </select>
-            <input
-              class={styles.field}
-              type="text"
-              inputmode="decimal"
-              placeholder={ACCOUNT_SELECT.opening}
-              value={balance()}
-              data-test-id="account-select-balance"
-              onInput={(e) => setBalance(e.currentTarget.value)}
-            />
+            <div class={`${styles.fieldGroup} ${styles.balanceGroup}`}>
+              <input
+                ref={balanceField}
+                class={styles.field}
+                type="text"
+                inputmode="decimal"
+                placeholder={ACCOUNT_SELECT.opening}
+                value={balance()}
+                aria-invalid={balanceError() !== null ? 'true' : undefined}
+                aria-describedby={
+                  balanceError() !== null ? balanceErrorId : ahead() ? balanceHintId : undefined
+                }
+                data-test-id="account-select-balance"
+                onInput={(e) => {
+                  setBalance(e.currentTarget.value)
+                  setBalanceError(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void submit()
+                }}
+              />
+              <Show when={balanceError()}>
+                <p
+                  id={balanceErrorId}
+                  class={styles.error}
+                  data-test-id="account-select-balance-error"
+                >
+                  {balanceError()!()}
+                </p>
+              </Show>
+              <Show when={balanceError() === null && ahead()}>
+                {(words) => (
+                  <p
+                    id={balanceHintId}
+                    class={styles.hint}
+                    data-test-id="account-select-balance-hint"
+                  >
+                    {words()}
+                  </p>
+                )}
+              </Show>
+              <BelowZero
+                type={type()}
+                value={balance()}
+                onInput={(value) => {
+                  setBalance(value)
+                  setBalanceError(null)
+                }}
+                field={() => balanceField}
+                testId="account-select-balance-below"
+              />
+            </div>
           </div>
           <Show when={formError()}>
             <p class={styles.error}>{formError()!()}</p>

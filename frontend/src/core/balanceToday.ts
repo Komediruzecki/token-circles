@@ -17,6 +17,7 @@ import type { FactsEntry } from '../../../shared/guidance/facts'
 export interface StoredAccount {
   id: number
   name: string
+  type?: string
   balance: number
   starting_balance?: number | null
   /**

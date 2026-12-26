@@ -264,3 +264,57 @@ it('asks about each of two statements that were swapped, the short one beside th
   const perAccount = (id: number) => rows.filter((row) => row.account_id === id).length
   expect([perAccount(5), perAccount(6)]).toEqual([4, 10])
 }, 30_000)
+
+// Finding 10: a home (property) is not offered in the statement picker, so creating a new account
+// with its name must still be refused before anything is stored (otherwise the import routes rows
+// into the home and alters its worth).
+it('refuses a new account on a statement row with the name of a home before storing anything', async () => {
+  const db = await getDB()
+  await db.add('accounts', {
+    id: 7,
+    name: 'Example Flat',
+    type: 'property',
+    balance: 230000,
+    starting_balance: 230000,
+    starting_date: '2026-01-01',
+    currency: 'EUR',
+    in_net_worth: 1,
+    profile_id: 1,
+  } as never)
+
+  const file = new File([STATEMENT], 'june.csv', { type: 'text/csv' })
+  handFileToImport(file, 'bank-imports')
+  setPage('import')
+  const { default: Import } = await import('../Import')
+  dispose = render(() => <Import />, host)
+  await vi.waitFor(() => {
+    expect(pickers()).toHaveLength(1)
+    expect([...pickers()[0].options].map((o) => o.value)).toContain('Holiday pot')
+  })
+  // The home is not offered as a statement destination.
+  expect([...pickers()[0].options].map((o) => o.value)).not.toContain('Example Flat')
+
+  // Open "New account…" and try to create one with the home's name (case-insensitive, with spaces).
+  pickers()[0].value = '__create-account__'
+  pickers()[0].dispatchEvent(new Event('change', { bubbles: true }))
+  const nameInput = byTestId('account-select-name') as HTMLInputElement
+  nameInput.focus()
+  nameInput.value = ' example flat '
+  nameInput.dispatchEvent(new Event('input', { bubbles: true }))
+  byTestId('account-select-submit')!.click()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  expect(nameInput.getAttribute('aria-invalid')).toBe('true')
+  const err = byTestId('account-select-name-error')
+  expect(err?.textContent).toBe('An account with this name already exists. Choose another name.')
+  expect(nameInput.getAttribute('aria-describedby')).toBe(err?.id)
+  expect(document.activeElement).toBe(nameInput)
+
+  const stored = (await db.getAll('accounts')) as Array<{
+    id: number
+    name: string
+    balance: number
+  }>
+  expect(stored).toHaveLength(3)
+  expect(stored.find((a) => a.id === 7)?.balance).toBe(230000)
+}, 20_000)

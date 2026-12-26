@@ -221,6 +221,16 @@
   outline-offset: -1px;
 }
 
+.ownBox > input[aria-invalid='true'],
+.ownBox > input[aria-invalid='true']:hover {
+  border-color: var(--danger);
+}
+
+.ownBox > input[aria-invalid='true']:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--danger) 22%, transparent);
+}
+
 /* The reveal button covers the box's right end, so the text and the label stop short of it. */
 .revealable > input {
   padding-right: 48px;
