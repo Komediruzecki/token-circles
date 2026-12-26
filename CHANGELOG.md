@@ -44,6 +44,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press. For a bill "15" is the next 15th, for a purchase the last one.
 - **A recurring transaction can keep to the last day of every month.** Press "Last day" under its next date, or turn it on when that date is one.
 - **A category can be made where you choose one.** "New" is the last choice in the list of an entry, a bill or a recurring transaction. Name it and it's there.
+- **A loan's form is questions on a line too.** The term says how many years it is, and a rate that changes later has the payments it runs for under it. What makes the plan match your bank's waits behind "Match my bank to the cent".
+- **A loan's insurance, fees and extra payments have a form each.** They stood open on the page all the time. Now a button opens them, and Change opens the same form.
+- **An extra payment asks for the day you pay it.** It says which payment that day goes with, where it used to list every payment of the loan. Its calendar offers the next due dates.
 - **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.
 - **A buy of shares you already hold asks in the form whether to merge them.** The new average price stands beside the answer.
 - **A transfer between profiles asks two questions fewer.** Accounts are listed under their profile, only those the money can go to, and what happened is said with the names in it: "Ben borrowed it".
@@ -67,7 +70,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **When a request gets no answer, the crash screen no longer offers to erase data.** It says that you're offline, or that Token Circles can't be reached, and asks for a reload.
 - **Assigning loan rows says to whom, also when the answer breaks on the way.** Who owes whom said "Updated undefined loan rows.", and Transactions "Marked undefined rows as loan rows."
 - **One year is one year on Retirement.** A plan with one year to go said "1 yrs", and its chart was called "Projected net worth over 1 years".
-- **Changing an insurance policy or a fee of a loan says so.** On a loan's Costs the button kept its "Add" while you changed one, and there was no Cancel. It reads "Save changes" now, with Cancel beside it.
+- **Changing an insurance policy or a fee of a loan says so.** On a loan's Costs the button kept its "Add" while you changed one, and there was no Cancel. The form is called "Edit policy" or "Edit fee" now, with Save and Cancel at its foot.
 - **One day of interest "goes" with the next installment.** A loan's Extra payments said "1 day of interest on it go".
 - **A longer period opens on this month.** With Year to date, the calendar in Bills, Categories, Search and the PDF report took January, so bills and limits looked gone.
 - **Entries without a category open with the figure's type and days.** From a figure's parts they opened as every type, All time.
