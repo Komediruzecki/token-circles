@@ -236,7 +236,7 @@ describe('ConnectedSources check_reason and Map columns flow', () => {
       )
       importButton()!.click()
       await waitFor(() => executeBodies.length === 1 && dialog() === null, 'import completion')
-      expect(rowCheck()).toBeNull()
+      await waitFor(() => rowCheck() === null, 'the check to leave the row')
     }
   )
 
