@@ -227,8 +227,7 @@ beforeEach(() => {
   )
 })
 
-// The name of the tour a page's button starts moves with the tours.
-noPlainWordIsLeft(SCENES, ['Home', 'EUR', 'Calculators'])
+noPlainWordIsLeft(SCENES, ['Home', 'EUR'])
 
 /** What a page says, with the first three years or months of its chart: the others say the same. */
 const said = (): string[] => {

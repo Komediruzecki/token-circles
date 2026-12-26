@@ -22,15 +22,21 @@ import {
   readAccountState,
   writeAccountState,
 } from './accountState'
+import { PAGES } from './pages.messages'
 import type { Accessor, Signal } from 'solid-js'
 import type { MoneyGuideId } from '../components/tours/tourPathData'
+import type { TourAnchor } from '../components/tourSteps.messages'
+import type { PagesMessages } from './pages.messages'
 
 export interface SpotlightStep {
-  title: string
-  targetSelector: string
-  description: string
+  /** Whose words it says, in components/tourSteps.messages.ts. */
+  anchor?: TourAnchor
+  /** Words of its own, in place of those: what to press while the add button is drawn. */
+  title?: string
+  description?: string
   /** Shown instead of `description` when the highlighted target carries `data-tour-empty="true"`. */
   emptyDescription?: string
+  targetSelector: string
   /** Skip this step automatically when the highlighted target carries `data-tour-empty="true"`. */
   skipWhenEmpty?: boolean
   /** Skip this step automatically when its target does not exist once the page settles. */
@@ -43,628 +49,153 @@ export interface SpotlightStep {
 
 export type SpotlightStepOptions = Pick<
   SpotlightStep,
-  'emptyDescription' | 'skipWhenEmpty' | 'skipIfUnavailable' | 'writeOnly'
+  'skipWhenEmpty' | 'skipIfUnavailable' | 'writeOnly'
 >
 
 export interface SpotlightTour {
   id: string
-  label: string
+  /** What the menu of tours calls it, in the language of the moment. */
+  readonly label: string
   page: string
   steps: SpotlightStep[]
 }
 
 const TOURS_KEY = 'finance_spotlight_tours'
 
-/** Build a step whose target is the `data-tour="<key>"` anchor on `page`. */
+/** Build a step whose target is the `data-tour="<anchor>"` anchor on `page`, and says its words. */
 function step(
-  key: string,
+  anchor: TourAnchor,
   page: string,
-  title: string,
-  description: string,
   placement: SpotlightStep['placement'] = 'bottom',
   options?: SpotlightStepOptions
 ): SpotlightStep {
   return {
-    title,
-    description,
+    anchor,
     placement,
     requiredPage: page,
-    targetSelector: `[data-tour="${key}"]`,
+    targetSelector: `[data-tour="${anchor}"]`,
     ...options,
+  }
+}
+
+/** Build a tour by the name of its page or pages. It starts on the page of its id, or on `page`. */
+function tour(
+  id: string,
+  name: keyof PagesMessages,
+  steps: SpotlightStep[],
+  page = id
+): SpotlightTour {
+  return {
+    id,
+    get label() {
+      return PAGES[name]
+    },
+    page,
+    steps,
   }
 }
 
 // ── Tour definitions ─────────────────────────────────────────────────────────
 
 export const SPOTLIGHT_TOURS: SpotlightTour[] = [
-  // ── Dashboard ──
-  {
-    id: 'dashboard',
-    label: 'Dashboard',
-    page: 'dashboard',
-    steps: [
-      step(
-        'dashboard-header',
-        'dashboard',
-        'Dashboard',
-        'Your financial command center: income, expenses, and net balance at a glance.'
-      ),
-      step(
-        'dashboard-period',
-        'dashboard',
-        'Time period',
-        'Switch timeframe with the period arrows or open the period picker. Charts update instantly.'
-      ),
-      step(
-        'dashboard-metrics',
-        'dashboard',
-        'Summary metrics',
-        'Net worth, income, expenses, and kept balance for the selected period. Pick a row to update the chart.',
-        'bottom',
-        {
-          emptyDescription:
-            'Your net worth, income, expenses, and savings appear here as soon as you add an account or transaction.',
-        }
-      ),
-      step(
-        'dashboard-charts',
-        'dashboard',
-        'Charts',
-        'Your net worth over time and 12 months of income, expenses, and savings. Pick a metric in Summary to switch views, and hover for details.',
-        'top',
-        {
-          emptyDescription:
-            'Your 12-month history and net worth trend plot here once you record transactions or account balances.',
-        }
-      ),
+  tour('dashboard', 'dashboard', [
+    step('dashboard-header', 'dashboard'),
+    step('dashboard-period', 'dashboard'),
+    step('dashboard-metrics', 'dashboard'),
+    step('dashboard-charts', 'dashboard', 'top'),
+  ]),
+  // The page, Your next step, the seven circles and the prints: each anchor is there in every state.
+  tour('progress', 'progress', [
+    step('progress-header', 'progress'),
+    step('progress-next-step', 'progress'),
+    step('progress-circles', 'progress', 'top'),
+    step('progress-prints', 'progress'),
+  ]),
+  tour('transactions', 'transactions', [
+    step('transactions-header', 'transactions'),
+    step('transactions-add', 'transactions', 'bottom', { writeOnly: true }),
+    step('transactions-filters', 'transactions'),
+    step('transactions-table', 'transactions', 'top'),
+  ]),
+  tour('accounts', 'accounts', [
+    step('accounts-header', 'accounts'),
+    step('accounts-summary', 'accounts'),
+    step('accounts-list', 'accounts', 'top'),
+    step('accounts-add', 'accounts', 'bottom', { writeOnly: true }),
+  ]),
+  tour('portfolio', 'portfolio', [
+    step('portfolio-header', 'portfolio'),
+    step('portfolio-holdings', 'portfolio', 'top'),
+    step('portfolio-refresh', 'portfolio', 'bottom', { skipIfUnavailable: true }),
+  ]),
+  tour('budgets', 'budgets', [
+    step('budgets-header', 'budgets'),
+    step('budgets-month', 'budgets'),
+    step('budgets-summary', 'budgets', 'bottom', { skipIfUnavailable: true }),
+    step('budgets-allocations', 'budgets', 'top'),
+  ]),
+  tour('goals', 'goals', [
+    step('goals-header', 'goals'),
+    step('goals-add', 'goals', 'bottom', { writeOnly: true }),
+    step('goals-list', 'goals', 'top'),
+  ]),
+  tour('loans', 'loans', [
+    step('loans-header', 'loans'),
+    step('loans-add', 'loans', 'bottom', { writeOnly: true }),
+    step('loans-list', 'loans', 'top'),
+    step('loans-what-if', 'loans', 'top', { skipWhenEmpty: true }),
+  ]),
+  tour('bills', 'bills', [
+    step('bills-header', 'bills'),
+    step('bills-add', 'bills', 'bottom', { writeOnly: true }),
+    step('bills-tabs', 'bills'),
+  ]),
+  tour('categories', 'categories', [
+    step('categories-header', 'categories'),
+    step('categories-add', 'categories', 'bottom', { writeOnly: true }),
+    step('categories-list', 'categories', 'top'),
+  ]),
+  tour('import', 'importData', [
+    step('import-header', 'import', 'bottom', { writeOnly: true }),
+    step('import-methods', 'import', 'bottom', { writeOnly: true }),
+  ]),
+  tour('counterparties', 'counterparties', [
+    step('counterparties-header', 'counterparties'),
+    step('counterparties-content', 'counterparties', 'top'),
+  ]),
+  tour('analytics', 'analytics', [
+    step('analytics-header', 'analytics'),
+    step('analytics-trends', 'analytics', 'top'),
+    step('analytics-heatmap', 'analytics', 'top', { skipIfUnavailable: true }),
+    step('analytics-sankey', 'analytics', 'top', { skipIfUnavailable: true }),
+  ]),
+  tour('retirement', 'retirement', [
+    step('retirement-header', 'retirement'),
+    step('retirement-add', 'retirement', 'bottom', { writeOnly: true }),
+    step('retirement-planner', 'retirement', 'top'),
+    step('retirement-goals', 'retirement', 'top'),
+  ]),
+  // One step for each calculator's page.
+  tour(
+    'calculators',
+    'calculators',
+    [
+      step('calc-compound', 'compound'),
+      step('calc-emergency', 'emergency'),
+      step('calc-rentbuy', 'rentBuy'),
+      step('calc-grossnet', 'grossNet'),
+      step('calc-car', 'carCosts'),
+      step('calc-housing', 'housing'),
     ],
-  },
-
-  // ── Progress: the page, Your next step, the seven circles and the prints, each anchor shown in
-  // every state ──
-  {
-    id: 'progress',
-    label: 'Progress',
-    page: 'progress',
-    steps: [
-      step(
-        'progress-header',
-        'progress',
-        'Progress',
-        'Your seven circles, your years and your badges, all worked out from your own entries.'
-      ),
-      step(
-        'progress-next-step',
-        'progress',
-        'Your next step',
-        'The one step your circles point to now, with the reason in your own figures.'
-      ),
-      step(
-        'progress-circles',
-        'progress',
-        'Your seven circles',
-        'From Clear picture out to More than enough, each with your own figure. Open one to see what it checks.',
-        'top'
-      ),
-      step(
-        'progress-prints',
-        'progress',
-        'Prints',
-        'Twelve tracked months in a row make a print: your year drawn as a seal, petal by petal.'
-      ),
-    ],
-  },
-
-  // ── Transactions ──
-  {
-    id: 'transactions',
-    label: 'Transactions',
-    page: 'transactions',
-    steps: [
-      step(
-        'transactions-header',
-        'transactions',
-        'Transactions',
-        'View, add, edit, and delete every transaction in one place.'
-      ),
-      step(
-        'transactions-add',
-        'transactions',
-        'Add a transaction',
-        'Open the quick-add form here, or press Ctrl+Shift+T from anywhere.',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'transactions-filters',
-        'transactions',
-        'Smart filters',
-        'Filter by category, account, tags, type, or reconciled status, or search descriptions and counterparties.'
-      ),
-      step(
-        'transactions-table',
-        'transactions',
-        'Transaction table',
-        'Entries grouped by date with category icons, account flow, and amounts. Select entries to reveal bulk actions.',
-        'top',
-        {
-          emptyDescription:
-            'Your transactions appear here grouped by date once you add an entry or import a bank statement.',
-        }
-      ),
-    ],
-  },
-
-  // ── Accounts ──
-  {
-    id: 'accounts',
-    label: 'Accounts',
-    page: 'accounts',
-    steps: [
-      step(
-        'accounts-header',
-        'accounts',
-        'Accounts',
-        'Manage your bank, savings, investment, and cash accounts in one view.'
-      ),
-      step(
-        'accounts-summary',
-        'accounts',
-        'Balances',
-        'Total balance across all accounts, split into cash, savings and investments, and credit.'
-      ),
-      step(
-        'accounts-list',
-        'accounts',
-        'Your accounts',
-        'Accounts grouped by role with current balances and latest activity. Select any account to inspect its history.',
-        'top',
-        {
-          emptyDescription:
-            'Add your first checking, savings, investment, cash, or credit account here to track balances and history.',
-        }
-      ),
-      step(
-        'accounts-add',
-        'accounts',
-        'Add an account',
-        'Create giro, savings, investment, or cash accounts with a starting balance and date.',
-        'bottom',
-        { writeOnly: true }
-      ),
-    ],
-  },
-
-  // ── Portfolio ──
-  {
-    id: 'portfolio',
-    label: 'Portfolio',
-    page: 'portfolio',
-    steps: [
-      step(
-        'portfolio-header',
-        'portfolio',
-        'Portfolio',
-        'Track your stock and ETF holdings with live prices from Yahoo Finance.'
-      ),
-      step(
-        'portfolio-holdings',
-        'portfolio',
-        'Holdings',
-        'Ticker, shares, cost basis, current price, market value, and gain/loss for each holding.',
-        'top',
-        {
-          emptyDescription:
-            'Add your first stock, ETF, bond, or commodity holding here to track shares, cost basis, and live market value.',
-        }
-      ),
-      step(
-        'portfolio-refresh',
-        'portfolio',
-        'Refresh prices',
-        'Pull the latest prices from Yahoo Finance; gain/loss recalculates live.',
-        'bottom',
-        { skipIfUnavailable: true }
-      ),
-    ],
-  },
-
-  // ── Budgets ──
-  {
-    id: 'budgets',
-    label: 'Budgets',
-    page: 'budgets',
-    steps: [
-      step(
-        'budgets-header',
-        'budgets',
-        'Budgets',
-        'Zero-based budgeting: plan monthly category limits and track budgeted vs. actual spending.'
-      ),
-      step(
-        'budgets-month',
-        'budgets',
-        'Month',
-        'Move between months, or copy last month to start with your previous limits.'
-      ),
-      step(
-        'budgets-summary',
-        'budgets',
-        'Summary',
-        'Income, allocated, spent, remaining, and unallocated totals across all categories.',
-        'bottom',
-        { skipIfUnavailable: true }
-      ),
-      step(
-        'budgets-allocations',
-        'budgets',
-        'Category allocations',
-        'Per-category monthly limits and spending pace bars. Edit any limit inline to recalculate your pace live.',
-        'top',
-        {
-          emptyDescription:
-            'Add expense categories or build a starter plan from recent spending to set monthly category limits here.',
-        }
-      ),
-    ],
-  },
-
-  // ── Savings goals ──
-  {
-    id: 'goals',
-    label: 'Savings goals',
-    page: 'goals',
-    steps: [
-      step(
-        'goals-header',
-        'goals',
-        'Savings goals',
-        'Set financial targets with deadlines and track progress toward each one.'
-      ),
-      step(
-        'goals-add',
-        'goals',
-        'Add a goal',
-        'Create a savings goal with a target amount, an optional deadline, and a starting balance.',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'goals-list',
-        'goals',
-        'Your goals',
-        'Each card shows the name, target, progress ring, and projected completion date.',
-        'top',
-        {
-          emptyDescription:
-            'Add your first savings goal here to track progress rings, monthly contributions, and projected completion dates.',
-        }
-      ),
-    ],
-  },
-
-  // ── Loans ──
-  {
-    id: 'loans',
-    label: 'Loans',
-    page: 'loans',
-    steps: [
-      step(
-        'loans-header',
-        'loans',
-        'Loans',
-        'Every loan you are paying off: what is still owed, what goes out each month and which one ends next.'
-      ),
-      step(
-        'loans-add',
-        'loans',
-        'Add a loan',
-        'Enter the amount borrowed, the rate, the term in months and when the first payment is due.',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'loans-list',
-        'loans',
-        'Your loans',
-        'Each card shows how much is repaid, what is still owed and when the loan is done. Open one to see it in full. The arrow on its edge shows its payments with today marked, and its three-dot menu adds an extra payment or lists every payment.',
-        'top',
-        {
-          emptyDescription:
-            'Add your first loan here to track payoff dates, remaining balance, and test extra payments with What if.',
-        }
-      ),
-      step(
-        'loans-what-if',
-        'loans',
-        'What if',
-        'Try a bit more each month or a one-off payment, and see how much sooner the loan is done and how much interest that saves.',
-        'top',
-        { skipWhenEmpty: true }
-      ),
-    ],
-  },
-
-  // ── Bills ──
-  {
-    id: 'bills',
-    label: 'Bills',
-    page: 'bills',
-    steps: [
-      step(
-        'bills-header',
-        'bills',
-        'Bills',
-        'Track recurring bills and subscriptions with due dates and payment status.'
-      ),
-      step(
-        'bills-add',
-        'bills',
-        'Add a bill',
-        'Create a recurring bill or subscription with an amount, frequency, due date, and category.',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'bills-tabs',
-        'bills',
-        'Bills, subscriptions & calendar',
-        'Switch between regular bills, a subscriptions overview with monthly totals, and a due-date calendar.'
-      ),
-    ],
-  },
-
-  // ── Categories ──
-  {
-    id: 'categories',
-    label: 'Categories',
-    page: 'categories',
-    steps: [
-      step(
-        'categories-header',
-        'categories',
-        'Categories',
-        'Manage income and expense categories with colors, icons, and tax-deductible flags.'
-      ),
-      step(
-        'categories-add',
-        'categories',
-        'Add a category',
-        'Create a category with a name, color, icon, and type (income or expense).',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'categories-list',
-        'categories',
-        'Your categories',
-        'Each row shows the color, icon, name, type, spending, and linked monthly budget limit.',
-        'top',
-        {
-          emptyDescription:
-            'Add your first income or expense category here to organize transactions and link monthly budget limits.',
-        }
-      ),
-    ],
-  },
-
-  // ── Import ──
-  {
-    id: 'import',
-    label: 'Import data',
-    page: 'import',
-    steps: [
-      step(
-        'import-header',
-        'import',
-        'Import data',
-        'Bring in transactions from a bank statement, CSV/XLSX file, pasted CSV, or Google Sheets.',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'import-methods',
-        'import',
-        'Import methods',
-        'Pick a source (bank statement, file upload, pasted CSV, or Google Sheets URL), then map columns and preview before importing.',
-        'bottom',
-        { writeOnly: true }
-      ),
-    ],
-  },
-
-  // ── Counterparties ──
-  {
-    id: 'counterparties',
-    label: 'Counterparties',
-    page: 'counterparties',
-    steps: [
-      step(
-        'counterparties-header',
-        'counterparties',
-        'Counterparties',
-        'See who owes who, aggregated from the beneficiary and payor fields across your transactions.'
-      ),
-      step(
-        'counterparties-content',
-        'counterparties',
-        'Balances & table',
-        'Review net balances and activity across people, organizations, and shops, with a sortable directory below.',
-        'top',
-        {
-          emptyDescription:
-            'Transactions with a beneficiary or payor appear here once recorded, grouped into people, organizations, and shops.',
-        }
-      ),
-    ],
-  },
-
-  // ── Analytics ──
-  {
-    id: 'analytics',
-    label: 'Analytics',
-    page: 'analytics',
-    steps: [
-      step(
-        'analytics-header',
-        'analytics',
-        'Analytics',
-        'Deep-dive your spending with annual charts, a calendar heatmap, and a cash-flow diagram.'
-      ),
-      step(
-        'analytics-trends',
-        'analytics',
-        'Category trends',
-        'Compare monthly income and expenses across the selected year and inspect category totals.',
-        'top',
-        {
-          emptyDescription:
-            'Record or import transactions for this year to populate monthly trends, the daily spending heatmap, and the cash-flow diagram.',
-        }
-      ),
-      step(
-        'analytics-heatmap',
-        'analytics',
-        'Spending heatmap',
-        'Daily spending intensity across the year. Darker cells mean higher spending, and clicking a day lists its entries.',
-        'top',
-        { skipIfUnavailable: true }
-      ),
-      step(
-        'analytics-sankey',
-        'analytics',
-        'Cash flow',
-        'Where the money of the period you picked came from and where it went. Press a row for its entries.',
-        'top',
-        { skipIfUnavailable: true }
-      ),
-    ],
-  },
-
-  // ── Retirement ──
-  {
-    id: 'retirement',
-    label: 'Retirement',
-    page: 'retirement',
-    steps: [
-      step(
-        'retirement-header',
-        'retirement',
-        'Retirement',
-        'Project your retirement savings and track progress toward your target.'
-      ),
-      step(
-        'retirement-add',
-        'retirement',
-        'Add a goal',
-        'Set your current age, target age, monthly contribution, and expected return.',
-        'bottom',
-        { writeOnly: true }
-      ),
-      step(
-        'retirement-planner',
-        'retirement',
-        'Your assumptions',
-        'Every figure here is editable, and the chart redraws as you change it. What we could work out from your accounts and transactions is filled in already.',
-        'top'
-      ),
-      step(
-        'retirement-goals',
-        'retirement',
-        'Your retirement goals',
-        'Each card shows the target, current savings, and progress toward dedicated retirement pots.',
-        'top',
-        {
-          emptyDescription:
-            'Add dedicated retirement goals such as an early retirement fund or pension bridge to track them alongside your projection.',
-        }
-      ),
-    ],
-  },
-
-  // ── Calculators (combined, one step per calculator page) ──
-  {
-    id: 'calculators',
-    label: 'Calculators',
-    page: 'compound',
-    steps: [
-      step(
-        'calc-compound',
-        'compound',
-        'Compound interest',
-        'Model investment growth by adjusting principal, monthly contribution, rate, and years.'
-      ),
-      step(
-        'calc-emergency',
-        'emergency',
-        'Emergency fund',
-        'Size an emergency fund based on your monthly expenses.'
-      ),
-      step(
-        'calc-rentbuy',
-        'rentBuy',
-        'Rent vs buy',
-        'Compare renting against buying a home with detailed financial projections.'
-      ),
-      step(
-        'calc-grossnet',
-        'grossNet',
-        'Gross to net',
-        'What reaches your account from a Croatian gross pay, or the gross a net takes.'
-      ),
-      step(
-        'calc-car',
-        'carCosts',
-        'Car costs',
-        'What your car costs you by the month, the kilometre and the year, with the value it loses.'
-      ),
-      step(
-        'calc-housing',
-        'housing',
-        'Housing',
-        'Find affordable housing costs from your income, expenses, and savings goals.'
-      ),
-    ],
-  },
-
-  // ── Settings ──
-  {
-    id: 'settings',
-    label: 'Settings',
-    page: 'settings',
-    steps: [
-      step(
-        'settings-header',
-        'settings',
-        'Settings',
-        'Your preferences, your account, your profiles and your data.'
-      ),
-      step(
-        'settings-tabs',
-        'settings',
-        'Settings tabs',
-        'General: appearance, currency and reminders. Account: email, security and your plan. Household: profiles and sharing. Data: backups, exports, storage and API access. About: version and tours.'
-      ),
-      step(
-        'settings-currency',
-        'settings',
-        'Currency',
-        'Set the display currency used throughout the app.'
-      ),
-      step(
-        'settings-theme',
-        'settings',
-        'Theme',
-        'Choose one of four, or let this device decide between dark and light.'
-      ),
-      step(
-        'settings-storage',
-        'settings',
-        'Storage mode',
-        'In Data: switch between your account (cloud) and this browser only.'
-      ),
-    ],
-  },
+    'compound'
+  ),
+  tour('settings', 'settings', [
+    step('settings-header', 'settings'),
+    step('settings-tabs', 'settings'),
+    step('settings-currency', 'settings'),
+    step('settings-theme', 'settings'),
+    step('settings-storage', 'settings'),
+  ]),
 ]
 
 // ── State ──

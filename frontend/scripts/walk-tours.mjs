@@ -212,21 +212,26 @@ const MAX_TOUR_ATTEMPTS = 3
 /** The document a tour ran in was reloaded or replaced under it: no result, walk it again. */
 class PageLostError extends Error {}
 
-// Tour ids + labels come straight from the store, so a newly added tour is walked
-// without touching this script. The label is what the selection modal renders.
+// Tour ids come straight from the store, so a newly added tour is walked without touching this
+// script. The label is what the selection modal renders: the page's name, or the group's.
 const storeSrc = readFileSync(new URL('../src/core/spotlightStore.ts', import.meta.url), 'utf8')
-const TOURS = [...storeSrc.matchAll(/id:\s*'([a-z0-9-]+)',\s*\n\s*label:\s*'([^']+)',/g)].map(
+const pagesSrc = readFileSync(new URL('../src/core/pages.messages.ts', import.meta.url), 'utf8')
+const PAGES = Object.fromEntries(
+  [...pagesSrc.matchAll(/^ {2}(\w+): '([^']+)',$/gm)].map(([, name, label]) => [name, label])
+)
+const TOURS = [...storeSrc.matchAll(/^ {2}tour\(\s*'([a-z0-9-]+)',\s*'(\w+)'/gm)].map(
   (m, i, all) => {
     // A tour's steps are the step(...) calls up to the next tour. The fixture profile can be
     // edited and has rows on every page, so none of them is one the app has a reason to skip.
     const block = storeSrc.slice(m.index, all[i + 1]?.index)
-    return { id: m[1], label: m[2], steps: [...block.matchAll(/\bstep\(\s*'/g)].length }
+    return { id: m[1], label: PAGES[m[2]], steps: [...block.matchAll(/\bstep\(\s*'/g)].length }
   }
 )
-if (TOURS.length === 0 || TOURS.some((t) => t.steps === 0)) {
+if (TOURS.length === 0 || TOURS.some((t) => t.steps === 0 || !t.label)) {
   console.error(
     `FATAL: parsed ${TOURS.length} tours out of spotlightStore.ts, ` +
-      `${TOURS.filter((t) => t.steps === 0).length} of them with no steps — has the shape changed?`
+      `${TOURS.filter((t) => t.steps === 0).length} of them with no steps, ` +
+      `${TOURS.filter((t) => !t.label).length} with no name. Has the shape changed?`
   )
   process.exit(1)
 }

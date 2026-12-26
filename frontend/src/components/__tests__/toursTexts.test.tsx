@@ -180,8 +180,5 @@ describe('Tours, word for word', () => {
   })
 })
 
-// The tours' names are in core/spotlightStore.ts, and the circles' in shared/guidance/circles.ts.
-noPlainWordIsLeft(SCENES, [
-  ...SPOTLIGHT_TOURS.map((tour) => tour.label),
-  ...Object.values(CIRCLE_NAMES),
-])
+// The circles' names are in shared/guidance/circles.ts.
+noPlainWordIsLeft(SCENES, Object.values(CIRCLE_NAMES))

@@ -527,6 +527,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   net the page compares with is one of four (`NetName`), and each has its own sentence, where "this net" was
   put into others. What was read out last keeps its figures and follows the language. The counties are
   `COUNTIES` (`shared/pay/counties.messages.ts`), by the word the tax administration's tables have.
+- **The guided tours have moved** (`components/tourSteps.messages.ts`). A step names its anchor and has its words
+  under it, so `core/spotlightStore.ts` says only which steps a tour has, and the words load with the tour's
+  own file, once the first screen is up. A tour is called by its page's name (`core/pages.messages.ts`).
+  `scripts/walk-tours.mjs` reads the names there.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

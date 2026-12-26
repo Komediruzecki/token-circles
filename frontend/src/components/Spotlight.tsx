@@ -20,6 +20,7 @@ import {
 } from '../core/spotlightStore'
 import styles from './Spotlight.module.css'
 import { placeTip } from './spotlightPlacement'
+import { saysWhenEmpty, TOUR_STEPS } from './tourSteps.messages'
 import type { SpotlightStep } from '../core/spotlightStore'
 
 const TOOLTIP_WIDTH = 320
@@ -458,9 +459,16 @@ export default function Spotlight() {
   const stepDescription = createMemo(() => {
     const step = currentStep()
     if (!step) return ''
-    if (activeTargetEmpty() && step.emptyDescription) return step.emptyDescription
-    return step.description
+    const { anchor, description, emptyDescription } = step
+    if (activeTargetEmpty()) {
+      if (emptyDescription) return emptyDescription
+      if (anchor && !description && saysWhenEmpty(anchor)) return TOUR_STEPS.empty(anchor)
+    }
+    return description ?? (anchor ? TOUR_STEPS.says(anchor) : '')
   })
+
+  const stepTitle = (step: SpotlightStep) =>
+    step.title ?? (step.anchor ? TOUR_STEPS.title(step.anchor) : '')
 
   let activeTarget: HTMLElement | null = null
   let resizeObserver: ResizeObserver | null = null
@@ -834,29 +842,29 @@ export default function Spotlight() {
             style={tooltipStyle()}
           >
             {targetMissing() && step().targetSelector && (
-              <div class={styles.targetMissing}>
-                This step's feature isn't visible on the current page. Click Next to continue, or
-                navigate to the relevant page and the highlight will appear.
-              </div>
+              <div class={styles.targetMissing}>{TOUR_STEPS.notHere}</div>
             )}
 
             <div class={styles.stepCounter}>
-              Step {progress().current} of {progress().total}
+              {TOUR_STEPS.stepOf({
+                step: String(progress().current),
+                steps: String(progress().total),
+              })}
             </div>
 
-            <h3 class={styles.title}>{step().title}</h3>
+            <h3 class={styles.title}>{stepTitle(step())}</h3>
             <p class={styles.description}>{stepDescription()}</p>
 
             <div class={styles.actions}>
               <button class={styles.btnGhost} onClick={endSpotlight}>
-                End tour
+                {TOUR_STEPS.end}
               </button>
               <div class={styles.navActions}>
                 <button class={styles.btnGhost} onClick={handlePrev} disabled={isFirst()}>
-                  Back
+                  {TOUR_STEPS.back}
                 </button>
                 <button class={styles.btnPrimary} onClick={handleNext}>
-                  {isLast() ? 'Finish' : 'Next'}
+                  {isLast() ? TOUR_STEPS.finish : TOUR_STEPS.next}
                 </button>
               </div>
             </div>

@@ -12,6 +12,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
 import { addButtonStep } from '../../components/OrbitAdd/orbitAddTour'
+import { saysWhenEmpty, TOUR_STEPS } from '../../components/tourSteps.messages'
 import routerSrc from '../../router.tsx?raw'
 import {
   endSpotlight,
@@ -121,14 +122,14 @@ describe('spotlight tours', () => {
   it('every step targets a data-tour anchor (no magic CSS / label / test-id selectors)', () => {
     const bad = allSteps
       .filter((s) => !/^\[data-tour="[a-z0-9-]+"\]$/.test(s.targetSelector))
-      .map((s) => `${s.tour} / "${s.title}" -> ${s.targetSelector}`)
+      .map((s) => `${s.tour} / ${keyOf(s.targetSelector)} -> ${s.targetSelector}`)
     expect(bad, `non-data-tour selectors:\n${bad.join('\n')}`).toEqual([])
   })
 
   it('every step navigates to a real route', () => {
     const bad = allSteps
       .filter((s) => !routeNames.has(s.requiredPage ?? ''))
-      .map((s) => `${s.tour} / "${s.title}" -> requiredPage=${s.requiredPage}`)
+      .map((s) => `${s.tour} / ${keyOf(s.targetSelector)} -> requiredPage=${s.requiredPage}`)
     expect(bad, `steps with an unknown requiredPage:\n${bad.join('\n')}`).toEqual([])
   })
 
@@ -138,7 +139,7 @@ describe('spotlight tours', () => {
         const key = keyOf(s.targetSelector)
         return !key || !domKeys.has(key)
       })
-      .map((s) => `${s.tour} / "${s.title}" -> ${s.targetSelector}`)
+      .map((s) => `${s.tour} / ${keyOf(s.targetSelector)} -> ${s.targetSelector}`)
     expect(
       missing,
       `anchors referenced by a step but missing in the DOM:\n${missing.join('\n')}`
@@ -147,32 +148,37 @@ describe('spotlight tours', () => {
 
   it('every step has a meaningful title and description without em dashes', () => {
     for (const s of allSteps) {
-      expect(s.title.trim().length, `${s.tour} / step title`).toBeGreaterThan(0)
-      expect(s.description.trim().length, `${s.tour} / "${s.title}" description`).toBeGreaterThan(
-        10
-      )
-      expect(s.title, `${s.tour} / title has no em dash`).not.toContain('—')
-      expect(s.description, `${s.tour} / "${s.title}" description has no em dash`).not.toContain(
-        '—'
-      )
-      if (s.emptyDescription) {
-        expect(
-          s.emptyDescription,
-          `${s.tour} / "${s.title}" emptyDescription has no em dash`
-        ).not.toContain('—')
-      }
+      const anchor = s.anchor!
+      expect(anchor, `${s.tour} points at the anchor it speaks of`).toBe(keyOf(s.targetSelector))
+      const title = TOUR_STEPS.title(anchor)
+      const says = [
+        TOUR_STEPS.says(anchor),
+        ...(saysWhenEmpty(anchor) ? [TOUR_STEPS.empty(anchor)] : []),
+      ]
+      expect(title.trim().length, `${anchor} title`).toBeGreaterThan(0)
+      for (const text of says) expect(text.trim().length, anchor).toBeGreaterThan(10)
+      expect([title, ...says].join(' '), anchor).not.toContain('—')
     }
+  })
+
+  it('leaves out what adds or imports on a profile shared for viewing only', () => {
+    expect(allSteps.filter((s) => s.writeOnly).map((s) => s.anchor)).toEqual([
+      ...['transactions-add', 'accounts-add', 'goals-add', 'loans-add', 'bills-add'],
+      ...['categories-add', 'import-header', 'import-methods', 'retirement-add'],
+    ])
   })
 
   it('Progress has a tour: the page, Your next step, the seven circles and the prints', () => {
     const tour = SPOTLIGHT_TOURS.find((t) => t.id === 'progress')
     expect(tour?.page).toBe('progress')
-    expect(tour?.steps.map((s) => [keyOf(s.targetSelector), s.requiredPage, s.title])).toEqual([
-      ['progress-header', 'progress', 'Progress'],
-      ['progress-next-step', 'progress', 'Your next step'],
-      ['progress-circles', 'progress', 'Your seven circles'],
-      ['progress-prints', 'progress', 'Prints'],
-    ])
+    expect(tour?.steps.map((s) => [s.anchor, s.requiredPage, TOUR_STEPS.title(s.anchor!)])).toEqual(
+      [
+        ['progress-header', 'progress', 'Progress'],
+        ['progress-next-step', 'progress', 'Your next step'],
+        ['progress-circles', 'progress', 'Your seven circles'],
+        ['progress-prints', 'progress', 'Prints'],
+      ]
+    )
   })
 
   it('no two steps in the same tour reuse the same anchor', () => {
@@ -200,7 +206,7 @@ describe('spotlight tours with the add button drawn', () => {
         const key = keyOf(s.targetSelector)
         return !key || !domKeys.has(key)
       })
-      .map((s) => `${s.tour} / "${s.title}" -> ${s.targetSelector}`)
+      .map((s) => `${s.tour} / ${keyOf(s.targetSelector)} -> ${s.targetSelector}`)
     expect(missing, `anchors missing in the DOM:\n${missing.join('\n')}`).toEqual([])
   })
 
