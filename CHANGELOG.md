@@ -68,6 +68,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The bank rules count one as one.** "1 active keyword", "+1 counterpart" and "(1 rule)", where the editor said "1 active keywords", "+1 counterparts" and "(1 rules)".
 - **One point is one point under your savings goal.** Savings rate on Dashboard said "Reached, with 1 points to spare."
 - **The calculators count one as one.** Compound interest said "1 yrs" and "after 1 years", Rent vs buy "Rent Scenario (1 years)", and Emergency fund "closes the gap in 1 months".
+- **An account an AI assistant adds is in your currency.** It said euros, or any three letters the assistant sent, while your balances add up in the currency you chose. Another one is refused now.
+- **A restored account says the currency it counts in.** A backup can hold one in another currency. It comes back in yours, with the same balance, and Settings names it so you can check the number.
+- **An older backup from a browser keeps its currency for every profile.** Restored into an account, only the first profile got it, and the others counted in euros.
+- **Editing one account no longer leaves a profile with two currencies.** While none was chosen, the account you edited took the one on your screen and the others stayed in euros. All of them take it now.
+- **A profile shows the currency its first account gave it.** After a look at a profile in another currency, its amounts said that one until you reloaded the page.
+- **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
 
 ## [6.1.0] — 2026-12-25
 

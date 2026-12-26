@@ -83,7 +83,7 @@ token follows its profile by name, as every profile gets a new id.
 | `upsert_bank_import_rules`      | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
 | `test_bank_import_rules`        | read   | Dry-run rules against samples or recent uncategorized rows                       |
 | `create_transactions`           | write  | Bulk add to existing accounts, duplicates skipped                                |
-| `create_account`                | write  | Add an account                                                                   |
+| `create_account`                | write  | Add an account, in the profile's currency                                        |
 | `categorize_transactions`       | write  | Set category and tags by id                                                      |
 | `upsert_tag_rule`               | write  | Persist a categorization rule                                                    |
 | `upsert_budget`                 | write  | Create or adjust a budget                                                        |
