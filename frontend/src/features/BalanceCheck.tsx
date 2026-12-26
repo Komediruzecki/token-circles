@@ -279,7 +279,7 @@ function createOpeningForm(
       else if (firstDay && opened >= firstDay) fields.as_of_date = ANCHOR_MESSAGES.openingDay
       if (readBalance(balance) === null) fields.balance = ANCHOR_MESSAGES.balance
       if (on !== '' && !calendarDay(on)) fields.balance_date = ANCHOR_MESSAGES.date
-      else if (on !== '' && (on < opened || (firstDay && on > firstDay)))
+      else if (on !== '' && ((calendarDay(opened) && on < opened) || (firstDay && on > firstDay)))
         fields.balance_date = ANCHOR_MESSAGES.openingBalanceDay
       return fields
     },
@@ -362,7 +362,7 @@ function OpeningLines(props: {
         name="as_of_date"
         label={BALANCE_CHECK.openedOn}
         icon={<LineIcon name="date" />}
-        looks="far"
+        looks="behind"
         testId="balance-check-opening-day"
         value={props.form.values.as_of_date}
         onInput={(day) => props.form.set('as_of_date', day)}

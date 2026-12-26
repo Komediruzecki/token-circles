@@ -159,6 +159,13 @@ describe('Update value', () => {
     expect(saidUnder('property-value-worth')).toBe("Enter what it's worth, like 230000.")
     fill('property-value-day', addDays(localToday(), 1))
     expect(saidUnder('property-value-day')).toBe('Choose today or an earlier day.')
+    // One that is none is no day, and one typed short is one that has been.
+    fill('property-value-day', '31 feb')
+    press(find('property-value-save')!)
+    expect(saidUnder('property-value-day')).toBe('Enter the day of this value.')
+    const [, month, day] = addDays(localToday(), 40).split('-')
+    fill('property-value-day', `${day}/${month}`)
+    expect(held('property-value-day') < localToday()).toBe(true)
     expect(await stored()).toEqual([])
 
     fill('property-value-worth', '230.000')

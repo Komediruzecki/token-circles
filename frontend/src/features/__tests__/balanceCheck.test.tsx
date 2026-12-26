@@ -10,11 +10,13 @@
 import { Suspense } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addDays } from '../../../../shared/calendarMonths'
 import { give, saidOf, valueOf } from '../../components/lineForm/testing'
 import { apiGet, apiPost } from '../../core/api'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { showCurrency } from '../../core/shownCurrency'
 import { getDB, SOURCES_STORE } from '../../core/storage/idb'
+import { localToday } from '../../utils/period'
 import { BalanceCheckDialog, BalanceChecksList, periodLabel } from '../BalanceCheck'
 import styles from '../BalanceCheck.module.css'
 import type { showConfirm as ShowConfirm } from '../../core/confirmStore'
@@ -744,6 +746,18 @@ describe('an account that works back from its first check', () => {
     expect(find('balance-check-opening-balance-day')).toBeNull()
     press('line-add-balance_date')
     expect(saidUnder('balance-check-opening-balance-day')).toBe('')
+    // It is one the form can go without.
+    expect(find('balance-check-opening-balance-day')!.getAttribute('aria-required')).toBeNull()
+    // A day that is none is marked itself, and not the later one that can be read.
+    fill('balance-check-opening-balance-day', '2026-03-05')
+    fill('balance-check-opening-day', '31 feb')
+    press('balance-check-opening-save')
+    expect(saidUnder('balance-check-opening-day')).toBe('Enter the day the account opened.')
+    expect(saidUnder('balance-check-opening-balance-day')).toBe('')
+    // An account opened in the past: what is typed short is a day that has been.
+    const [, month, day] = addDays(localToday(), 40).split('-')
+    fill('balance-check-opening-day', `${day}/${month}`)
+    expect(valueOf(find('balance-check-opening-day')!) < localToday()).toBe(true)
     // A day on or after the check is too late, and that is said under it.
     fill('balance-check-opening-day', '2026-03-10')
     expect(saidUnder('balance-check-opening-day')).toBe(
