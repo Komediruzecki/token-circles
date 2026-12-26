@@ -19,6 +19,20 @@ financial data is added. Changing it later is rejected because existing
 `amount_local` values cannot be safely re-denominated without a dedicated FX
 migration.
 
+An account's own `currency` is that same currency, and never a second one:
+
+- Settings, the account routes and an import refuse another currency than the profile's. In a
+  profile that never chose one, the first one named there becomes the profile's, and every account
+  takes it. An import that names none, as `create_transactions` does, settles it on euros.
+- `create_account` of the MCP endpoint gives the account the profile's currency and refuses
+  another (`currencyForToolAccount`, `worker/src/base-currency.ts`). It stores none for a profile that
+  never chose: that one counts in euros there until the app or an import stores one.
+- A restore takes every account a backup has. One that says another currency than its profile
+  chose comes back in the profile's, with its balance as it was, and the answer names it in
+  `accounts_relabelled` (`shared/accountCurrency.ts`). Settings says so after the restore. In a
+  profile that never chose, the accounts say what they said. In a browser an account keeps the
+  currency of the profile it came from, so that it can go back.
+
 For legacy installations that have no persisted base-currency setting, the first
 explicit Settings choice adopts the existing numeric balances as that currency and
 normalizes account currency labels. It does not invent an exchange rate. Users whose
