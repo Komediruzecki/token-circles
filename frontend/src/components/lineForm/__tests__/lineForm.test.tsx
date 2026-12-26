@@ -830,36 +830,44 @@ describe('a sheet lower than its questions', () => {
     expect(went).toEqual([{ top: 500, behavior: 'auto' }])
   })
 
-  it('stands at its end, not past it, before what a shut list leaves slides up', () => {
+  it('stands at its end, not past it, as a list shuts, and all that stands in it slides there', () => {
     vi.stubGlobal('requestAnimationFrame', () => 0)
     mount({ initial: { due: '2026-12-20' } })
     asked(host, 'Category').click()
-    lowSheet(host, (el) =>
-      el.dataset.line === 'autopay' ? (open() === 'category' ? 640 : 340) : 0
-    )
-    const sheet = host.parentElement!
+    const sheet = host.querySelector('form')!
+    const [kinds, path, more] = [...sheet.children] as HTMLElement[]
+    const under = (el: HTMLElement) => el === more || el.dataset.line === 'autopay'
+    lowSheet(path, (el) => (under(el) ? (open() === 'category' ? 640 : 340) : 0))
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() =>
       open() === 'category' ? 900 : 600
     )
     sheet.scrollTop = 650
-    const slides: [string | undefined, string][] = []
+    const slides = new Map<Element, number>()
     HTMLElement.prototype.animate = function (this: HTMLElement, steps: unknown) {
-      const first = (steps as Keyframe[])[0]!
-      if (this.dataset.line && first.transform)
-        slides.push([this.dataset.line, String(first.transform)])
+      const from = /translateY\((-?\d+)px\)/.exec(String((steps as Keyframe[])[0]!.transform))
+      if (from) slides.set(this, Number(from[1]))
       return {} as Animation
     }
     asked(host, 'Autopay').click()
     delete (HTMLElement.prototype as Partial<HTMLElement>).animate
     expect(open()).toBeUndefined()
     expect(sheet.scrollTop).toBe(400)
+    /** How far it is seen to come, with whatever it stands in, px. */
+    const seen = (el: Element) => {
+      let from = 0
+      for (let at = el; at !== sheet; at = at.parentElement!) from += slides.get(at) ?? 0
+      return from
+    }
+    const line = (name: string) => path.querySelector(`[data-line="${name}"]`)!
     // 250 px less to scroll, and 300 px less over it: it slides the 50 px it is seen to move.
-    expect(slides).toContainEqual(['autopay', 'translateY(50px)'])
-    expect(slides).toContainEqual(['name', 'translateY(-250px)'])
+    expect(seen(line('autopay'))).toBe(50)
+    expect(seen(more)).toBe(50)
+    expect(seen(line('name'))).toBe(-250)
+    expect(seen(kinds), 'the switch over the questions').toBe(-250)
     sheet.scrollTop = 0
   })
 
-  it('is looked at again once all stands still, unless the person has scrolled on', async () => {
+  it('is looked at again once all stands still, unless the person has gone on', async () => {
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
       frame(0)
       return 0
@@ -892,6 +900,8 @@ describe('a sheet lower than its questions', () => {
     expect(await goes()).toBe(2)
     expect(await goes(new Event('wheel'))).toBe(1)
     expect(await goes(new Event('pointerdown'))).toBe(1)
+    // The arrows go through a list that is still opening.
+    expect(await goes(new KeyboardEvent('keydown', { key: 'ArrowDown' }))).toBe(1)
     delete (HTMLElement.prototype as Partial<HTMLElement>).animate
   })
 

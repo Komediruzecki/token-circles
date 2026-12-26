@@ -84,8 +84,8 @@ export interface Lines {
   hold: () => void
   /** It was let go, and its click has been dealt with. */
   release: () => void
-  /** The person scrolls: nothing brings the question back under their hands. */
-  scrolled: () => void
+  /** The person scrolls or uses a key: nothing brings the question back under their hands. */
+  acted: () => void
   /** The sheet has become lower: the field the person is in stays in sight, with its question. */
   keep: () => void
   /** Changes what is on the page, and lets what changed place slide there: what slides. */
@@ -159,7 +159,7 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
   let land: (() => void) | undefined
   /** The question that has the focus already meanwhile. */
   let ahead: string | undefined
-  /** How often the person has pressed or scrolled. */
+  /** How often the person has pressed, scrolled or used a key. */
   let hands = 0
   const stay = () => {
     clearTimeout(wait)
@@ -208,17 +208,27 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
     const back = Math.max(0, down - end)
     const slides: Animation[] = []
     if (reducedMotion()) return slides
-    for (const el of movers()) {
+    /** How far down from its place each still stands, px. */
+    const off = new Map<HTMLElement, number>()
+    const moved = movers()
+    for (const el of moved) off.set(el, (before.get(el)?.[0] ?? el.offsetTop) - el.offsetTop)
+    // It went up to its end with all that stands in it, the switch over the questions too. The questions go
+    // along with the path they stand in.
+    if (box && back > 0)
+      for (const el of box.children)
+        if (el instanceof HTMLElement) off.set(el, (off.get(el) ?? 0) - back)
+    for (const [el, by] of off) {
+      if (by === 0 || typeof el.animate !== 'function') continue
+      slides.push(
+        el.animate(
+          [{ transform: `translateY(${String(by)}px)` }, { transform: 'none' }],
+          MOVE.slide
+        )
+      )
+    }
+    for (const el of moved) {
       const was = before.get(el)
       if (!was || typeof el.animate !== 'function') continue
-      const up = was[0] - el.offsetTop - back
-      if (up !== 0)
-        slides.push(
-          el.animate(
-            [{ transform: `translateY(${String(up)}px)` }, { transform: 'none' }],
-            MOVE.slide
-          )
-        )
       // Its piece of the line ends where the next question is on its way.
       const wire = el.querySelector<HTMLElement>(':scope > [data-wire]')
       if (wire && was[1] !== el.offsetHeight && el.offsetHeight > MARK) {
@@ -386,7 +396,7 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
       clearTimeout(wait)
       wait = setTimeout(land, LANDS_MS)
     },
-    scrolled: () => {
+    acted: () => {
       hands += 1
     },
     keep: () => {
