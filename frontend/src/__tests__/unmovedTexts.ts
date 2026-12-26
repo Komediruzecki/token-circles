@@ -7,7 +7,7 @@
  * What a person wrote, like the name of an account, is theirs and stays as it is: hand those in
  * `theirs`.
  */
-const SPOKEN = ['aria-label', 'title', 'placeholder', 'alt'] as const
+const SPOKEN = ['aria-label', 'aria-valuetext', 'title', 'placeholder', 'alt'] as const
 
 /** The words of an element itself: a sentence with a bold word in it is one text, and the word another. */
 const ownWords = (element: Element): string =>

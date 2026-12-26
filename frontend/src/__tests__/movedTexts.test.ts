@@ -132,6 +132,7 @@ const MOVED = [
   'features/BalanceCheck.tsx',
   'features/baseCurrencyForm.ts',
   'features/billsRedesign/MarkPaidSheet.tsx',
+  'features/calculatorsRedesign',
   'features/dashboardRedesign/ActivityPanel.tsx',
   'features/dashboardRedesign/activityStore.ts',
   'features/dashboardRedesign/DashboardTagFilter.tsx',
@@ -245,6 +246,8 @@ const STAYS: Record<string, readonly string[]> = {
     'Log:',
     '0.625rem 1rem',
   ],
+  // Where the screen counts as left, under the page's header.
+  'features/calculatorsRedesign/MobileVerdictBar.tsx': ['-54px 0px 0px 0px'],
   // Part of the id of what a person dismissed, which has to stay the same in every language.
   'core/achievements/advice.ts': ['a savings goal'],
   // A color, and a selector.

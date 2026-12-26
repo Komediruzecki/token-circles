@@ -40,7 +40,7 @@ export interface CompoundProjectionResult {
 }
 
 export interface CompoundScenarioRow {
-  name: string
+  id: 'conservative' | 'moderate' | 'optimistic' | 'plan'
   rate: number
   points: CompoundPoint[]
   end: CompoundPoint
@@ -139,21 +139,21 @@ export function compoundScenarios(input: CompoundInterestInput): CompoundScenari
 
   const rows: CompoundScenarioRow[] = [
     {
-      name: 'Conservative',
+      id: 'conservative',
       rate: 4,
       points: s4.points,
       end: s4.points[s4.points.length - 1]!,
       isCurrent: Math.abs(rate - 4) < 0.001,
     },
     {
-      name: 'Moderate',
+      id: 'moderate',
       rate: 6,
       points: s6.points,
       end: s6.points[s6.points.length - 1]!,
       isCurrent: Math.abs(rate - 6) < 0.001,
     },
     {
-      name: 'Optimistic',
+      id: 'optimistic',
       rate: 8,
       points: s8.points,
       end: s8.points[s8.points.length - 1]!,
@@ -163,7 +163,7 @@ export function compoundScenarios(input: CompoundInterestInput): CompoundScenari
 
   if (!rows.some((r) => r.isCurrent)) {
     rows.push({
-      name: 'Your plan',
+      id: 'plan',
       rate,
       points: active.points,
       end: active.points[active.points.length - 1]!,

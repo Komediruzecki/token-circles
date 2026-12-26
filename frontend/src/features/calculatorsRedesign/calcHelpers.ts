@@ -3,11 +3,12 @@
  * for the Wave-3c redesigned Calculators (Compound Interest, Rent vs. Buy, Emergency Fund).
  */
 import { createEffect, createSignal, onCleanup, onMount } from 'solid-js'
-import { currencySymbol } from '../../../../shared/i18n/format'
+import { currencySymbol, formatFixed, formatPercent } from '../../../../shared/i18n/format'
 import { formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { usePageActive } from '../../core/pageVisibility'
 import { readNumber, writeAmount, writeQuantity } from '../../core/typedNumber'
+import { CALCULATORS } from './calculators.messages'
 import type { Accessor } from 'solid-js'
 import type { NumberKind } from '../../core/typedNumber'
 import type * as Models from '../../types/models'
@@ -38,23 +39,35 @@ export function signedMoney(amount: number, currency: string): string {
   return whole < 0 ? wholeMoney(whole, currency) : `+${wholeMoney(whole, currency)}`
 }
 
+/** "7.0%": always with its decimals. */
+export const percentFixed = (value: number, decimals: number): string =>
+  formatPercent(Number(value.toFixed(decimals)), {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+    useGrouping: false,
+  })
+
+/** "2.5%", "7%": with the decimals it has. */
+export const percentOf = (value: number): string =>
+  // A share that rounds to nothing from below is -0, and is read as 0.
+  formatPercent(value || 0, { maximumFractionDigits: 20, useGrouping: false })
+
+/** Money in short, without its sign: "€950", "€12k", "€1.25M". */
+function shortMoney(abs: number, symbol: string, decimals: number): string {
+  if (abs >= 1_000_000)
+    return CALCULATORS.millions({ symbol, n: formatFixed(abs / 1_000_000, decimals) })
+  if (abs >= 1000) return CALCULATORS.thousands({ symbol, n: Math.round(abs / 1000) })
+  return CALCULATORS.ones({ symbol, n: Math.round(abs) })
+}
+
 export function compactMoney(amount: number, currency: string): string {
-  const sym = currencyPrefix(currency)
-  const sign = amount < 0 ? '-' : ''
-  const abs = Math.abs(amount)
-  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(2)}M`
-  if (abs >= 1000) return `${sign}${sym}${Math.round(abs / 1000)}k`
-  return `${sign}${sym}${Math.round(abs)}`
+  return `${amount < 0 ? '-' : ''}${shortMoney(Math.abs(amount), currencyPrefix(currency), 2)}`
 }
 
 export function tickMoney(amount: number, currency: string): string {
   const sym = currencyPrefix(currency)
-  if (amount === 0) return `${sym}0`
-  const sign = amount < 0 ? '-' : ''
-  const abs = Math.abs(amount)
-  if (abs >= 1_000_000) return `${sign}${sym}${(abs / 1_000_000).toFixed(1)}M`
-  if (abs >= 1000) return `${sign}${sym}${Math.round(abs / 1000)}k`
-  return `${sign}${sym}${Math.round(abs)}`
+  if (amount === 0) return CALCULATORS.ones({ symbol: sym, n: 0 })
+  return `${amount < 0 ? '-' : ''}${shortMoney(Math.abs(amount), sym, 1)}`
 }
 
 /**
@@ -368,7 +381,7 @@ export interface EmergencyTrajectoryPoint {
 }
 
 export interface EmergencyTierRow {
-  label: string
+  id: 'starter' | 'standard' | 'conservative'
   months: number
   required: number
   current: number
@@ -416,18 +429,19 @@ export function computeEmergencyPlan(input: EmergencyPlanInput): EmergencyPlanRe
     })
   }
 
-  const tiers: EmergencyTierRow[] = [
-    { label: 'Starter', months: 3 },
-    { label: 'Standard', months: 6 },
-    { label: 'Conservative', months: 12 },
-  ].map((tier) => {
+  const levels = [
+    { id: 'starter', months: 3 },
+    { id: 'standard', months: 6 },
+    { id: 'conservative', months: 12 },
+  ] as const
+  const tiers: EmergencyTierRow[] = levels.map((tier) => {
     const required = spend * tier.months
     // A fill width: an overdrawn balance fills none of the bar; `current` keeps the real figure.
     const coveragePct =
       required > 0 ? Math.max(0, Math.min(100, Math.round((cash / required) * 100))) : 0
     const complete = required > 0 && cash >= required
     return {
-      label: tier.label,
+      id: tier.id,
       months: tier.months,
       required,
       current: Math.min(cash, required),
