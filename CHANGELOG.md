@@ -94,7 +94,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Editing one account no longer leaves a profile with two currencies.** While none was chosen, the account you edited took the one on your screen and the others stayed in euros. All of them take it now.
 - **A profile shows the currency its first account gave it.** After a look at a profile in another currency, its amounts said that one until you reloaded the page, and a statement was refused in the account just made for it.
 - **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
-- **Analytics counts one as one.** "Top 1 category accounts for" your spending, where it said "Top 1 categories account for".
+- **Analytics and Counterparties count one as one.** "Top 1 category accounts for" your spending, where Analytics said "Top 1 categories account for", and "1 one-off hidden" for the shops, where it said "1 one-offs hidden".
 - **The wait after too many attempts counts one second as one.** Its last second said "1 seconds".
 - **Undo on a remembered word is read aloud.** While you sort an import, a screen reader heard that the word was remembered, and nothing when you took it back.
 

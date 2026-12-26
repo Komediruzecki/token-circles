@@ -27,6 +27,7 @@ import { plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
@@ -35,6 +36,7 @@ import { createViewChoice } from '../../core/viewChoice'
 import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import { COUNTERPARTIES } from './counterparties.messages'
 import styles from './CounterpartiesRedesign.module.css'
 import {
   aggregateCounterparties,
@@ -43,9 +45,8 @@ import {
   fmtWhole,
   isSmallOneOffShop,
   parseCounterpartyOverrides,
-  PERIOD_OPTIONS,
   periodDateRange,
-  periodLabel,
+  PERIODS,
   SMALL_SHOP_THRESHOLD,
   sortCounterparties,
 } from './counterpartyData'
@@ -62,11 +63,11 @@ import type {
   CounterpartyView,
 } from './counterpartyData'
 
-const VIEW_TABS: readonly { id: CounterpartyView; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'key', label: 'People & orgs' },
-  { id: 'shops', label: 'Shops' },
-]
+const VIEWS: readonly CounterpartyView[] = ['overview', 'key', 'shops']
+const SORTS: readonly CounterpartySort[] = ['net', 'recent', 'count', 'name']
+
+/** What a text that counts takes: which of its words, and the number in it. */
+const counted = (n: number) => [n, { n: String(n) }] as const
 
 function EntityTileIcon(props: { group: CounterpartyOverride }) {
   if (props.group === 'people') {
@@ -136,7 +137,7 @@ export default function CounterpartiesRedesign() {
   const [peopleByNameKey, setPeopleByNameKey] = createSignal<Map<string, number>>(new Map())
   const [overrides, setOverrides] = createSignal<CounterpartyOverridesMap>({})
   const [loading, setLoading] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [loadError, setLoadError] = createSignal<{ error: unknown } | null>(null)
   /** Whether the entries were read: only then can a period be without counterparties. */
   const [entriesRead, setEntriesRead] = createSignal(false)
   const [savingGroup, setSavingGroup] = createSignal(false)
@@ -211,7 +212,7 @@ export default function CounterpartiesRedesign() {
       setEntriesRead(true)
     } catch (err) {
       if (seq !== loadSeq) return
-      setLoadError(plainMessage(err, "Couldn't load counterparties. Try again."))
+      setLoadError({ error: err })
     } finally {
       if (seq === loadSeq) {
         setLoading(false)
@@ -352,7 +353,7 @@ export default function CounterpartiesRedesign() {
       show(next)
     } catch {
       show(prev)
-      showToast("Couldn't save counterparty group.", 'error')
+      showToast(COUNTERPARTIES.notSaved, 'error')
     } finally {
       setSavingGroup(false)
     }
@@ -382,12 +383,12 @@ export default function CounterpartiesRedesign() {
     e.preventDefault()
     e.stopPropagation()
     let nextIndex = index
-    if (e.key === 'ArrowRight') nextIndex = (index + 1) % VIEW_TABS.length
-    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + VIEW_TABS.length) % VIEW_TABS.length
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % VIEWS.length
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + VIEWS.length) % VIEWS.length
     else if (e.key === 'Home') nextIndex = 0
-    else if (e.key === 'End') nextIndex = VIEW_TABS.length - 1
+    else if (e.key === 'End') nextIndex = VIEWS.length - 1
 
-    const next = VIEW_TABS[nextIndex]!.id
+    const next = VIEWS[nextIndex]!
     setView(next)
     tabRefs[next]?.focus()
   }
@@ -404,16 +405,10 @@ export default function CounterpartiesRedesign() {
     }
   }
 
-  const directoryTitle = () => {
-    if (view() === 'shops') return 'Shops & merchants'
-    if (view() === 'key') return 'People & organizations'
-    return 'Key counterparties'
-  }
-
   const renderGroupSection = (
-    title: string,
+    title: () => string,
     items: readonly CounterpartyEntity[],
-    extraNote?: string,
+    extraNote?: () => string | undefined,
     sectionTestId?: string
   ) => {
     const sumNet = items.reduce((s, e) => s + e.net, 0)
@@ -421,9 +416,9 @@ export default function CounterpartiesRedesign() {
       <div class={styles.groupSection} data-test-id={sectionTestId ?? 'cp-group-section'}>
         <div class={styles.groupHead}>
           <span class={styles.groupHeadLeft}>
-            <span>{title}</span>
+            <span>{title()}</span>
             <span class={styles.groupHeadCount}>{items.length}</span>
-            <Show when={extraNote}>
+            <Show when={extraNote?.()}>
               {(note) => <span class={styles.groupHeadExtra}>· {note()}</span>}
             </Show>
           </span>
@@ -450,10 +445,14 @@ export default function CounterpartiesRedesign() {
                     : styles.cpTile
               const flowSub = () =>
                 twoWay()
-                  ? `In ${fmtWhole(row.incoming)} · Out ${fmtWhole(row.outgoing)}`
-                  : row.incoming > 0
-                    ? `Received · ${row.count} ${row.count === 1 ? 'entry' : 'entries'}`
-                    : `Paid · ${row.count} ${row.count === 1 ? 'entry' : 'entries'}`
+                  ? COUNTERPARTIES.inAndOut({
+                      received: fmtWhole(row.incoming),
+                      paid: fmtWhole(row.outgoing),
+                    })
+                  : (row.incoming > 0 ? COUNTERPARTIES.receivedIn : COUNTERPARTIES.paidIn)(
+                      row.count,
+                      { n: String(row.count) }
+                    )
 
               return (
                 <div
@@ -481,7 +480,9 @@ export default function CounterpartiesRedesign() {
                         {row.name}
                       </button>
                       <Show when={twoWay()}>
-                        <span class={`${styles.cpBadge} ${styles.cpBadgeTwoWay}`}>Two-way</span>
+                        <span class={`${styles.cpBadge} ${styles.cpBadgeTwoWay}`}>
+                          {COUNTERPARTIES.twoWay}
+                        </span>
                       </Show>
                       <Show when={peopleByNameKey().get(personNameKey(row.name))}>
                         {(personId) => (
@@ -494,17 +495,22 @@ export default function CounterpartiesRedesign() {
                               e.stopPropagation()
                             }}
                           >
-                            Who owes whom
+                            {COUNTERPARTIES.whoOwesWhom}
                           </a>
                         )}
                       </Show>
                       <Show when={row.overridden}>
-                        <span class={`${styles.cpBadge} ${styles.cpBadgePinned}`}>Moved</span>
+                        <span class={`${styles.cpBadge} ${styles.cpBadgePinned}`}>
+                          {COUNTERPARTIES.moved}
+                        </span>
                       </Show>
                     </span>
                     <span class={styles.cpMeta}>
-                      {row.primaryCategory} · {row.count} {row.count === 1 ? 'entry' : 'entries'} ·
-                      Last {formatDate(row.lastDate, 'dayMonth')}
+                      {COUNTERPARTIES.rowLine(row.count, {
+                        category: row.primaryCategory,
+                        n: String(row.count),
+                        date: formatDate(row.lastDate, 'dayMonth'),
+                      })}
                     </span>
                   </span>
                   <span class={styles.cpRight}>
@@ -562,20 +568,20 @@ export default function CounterpartiesRedesign() {
         data-test-id="counterparties-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="counterparties-header">Counterparties</PageTitle>
+          <PageTitle data-tour="counterparties-header">{PAGES.counterparties}</PageTitle>
         </div>
 
         <div class={`${shell.tabPillsWrap} ${styles.cpTabWrap}`}>
-          <div class={shell.tabPills} role="tablist" aria-label="Counterparty views">
-            <For each={VIEW_TABS}>
-              {(tab, index) => {
-                const active = () => view() === tab.id
+          <div class={shell.tabPills} role="tablist" aria-label={COUNTERPARTIES.views}>
+            <For each={VIEWS}>
+              {(id, index) => {
+                const active = () => view() === id
                 return (
                   <button
                     ref={(el) => {
-                      tabRefs[tab.id] = el
+                      tabRefs[id] = el
                     }}
-                    id={`cp-tab-${tab.id}`}
+                    id={`cp-tab-${id}`}
                     type="button"
                     role="tab"
                     class={shell.tabPill}
@@ -583,14 +589,14 @@ export default function CounterpartiesRedesign() {
                     aria-selected={active()}
                     aria-controls="cp-directory-panel"
                     tabIndex={active() ? 0 : -1}
-                    data-test-id={`cp-tab-${tab.id}`}
+                    data-test-id={`cp-tab-${id}`}
                     data-read-only-ok=""
-                    onClick={() => setView(tab.id)}
+                    onClick={() => setView(id)}
                     on:keydown={(e) => {
                       handleTabKeyDown(e, index())
                     }}
                   >
-                    {tab.label}
+                    {COUNTERPARTIES.view(id)}
                   </button>
                 )
               }}
@@ -601,7 +607,7 @@ export default function CounterpartiesRedesign() {
         <div class={`${shell.headerRight} ${styles.cpHeaderRight}`}>
           <select
             class={styles.periodSelect}
-            aria-label="Time period"
+            aria-label={COUNTERPARTIES.periodPick}
             data-test-id="cp-period-select"
             data-read-only-ok=""
             value={period()}
@@ -609,7 +615,9 @@ export default function CounterpartiesRedesign() {
               handlePeriodChange(e.currentTarget.value as CounterpartyPeriod)
             }}
           >
-            <For each={PERIOD_OPTIONS}>{(opt) => <option value={opt.id}>{opt.label}</option>}</For>
+            <For each={PERIODS}>
+              {(id) => <option value={id}>{COUNTERPARTIES.period(id)}</option>}
+            </For>
           </select>
 
           <div class={styles.desktopSearchWrap}>
@@ -629,8 +637,8 @@ export default function CounterpartiesRedesign() {
               <input
                 type="text"
                 class={styles.searchInput}
-                placeholder="Search counterparties..."
-                aria-label="Search counterparties"
+                placeholder={COUNTERPARTIES.searchHint}
+                aria-label={COUNTERPARTIES.search}
                 data-test-id="cp-search-input"
                 data-read-only-ok=""
                 value={searchQuery()}
@@ -640,7 +648,7 @@ export default function CounterpartiesRedesign() {
                 <button
                   type="button"
                   class={styles.searchClearBtn}
-                  aria-label="Clear search"
+                  aria-label={COUNTERPARTIES.clearSearch}
                   data-test-id="cp-search-clear"
                   data-read-only-ok=""
                   onClick={() => setSearchQuery('')}
@@ -667,7 +675,7 @@ export default function CounterpartiesRedesign() {
             classList={{
               [styles.mobileSearchToggleActive]: mobileSearchOpen() || searchQuery().length > 0,
             }}
-            aria-label={mobileSearchOpen() ? 'Close counterparty search' : 'Search counterparties'}
+            aria-label={mobileSearchOpen() ? COUNTERPARTIES.closeSearch : COUNTERPARTIES.search}
             aria-expanded={mobileSearchOpen()}
             data-test-id="cp-mobile-search-toggle"
             data-read-only-ok=""
@@ -708,8 +716,8 @@ export default function CounterpartiesRedesign() {
                 ref={mobileSearchInputRef}
                 type="text"
                 class={styles.searchInput}
-                placeholder="Search counterparties..."
-                aria-label="Search counterparties"
+                placeholder={COUNTERPARTIES.searchHint}
+                aria-label={COUNTERPARTIES.search}
                 data-test-id="cp-mobile-search-input"
                 data-read-only-ok=""
                 value={searchQuery()}
@@ -719,7 +727,7 @@ export default function CounterpartiesRedesign() {
                 <button
                   type="button"
                   class={styles.searchClearBtn}
-                  aria-label="Clear search"
+                  aria-label={COUNTERPARTIES.clearSearch}
                   data-read-only-ok=""
                   onClick={() => setSearchQuery('')}
                 >
@@ -742,9 +750,9 @@ export default function CounterpartiesRedesign() {
       </header>
 
       <Show when={loadError()}>
-        {(message) => (
+        {(failed) => (
           <div class={styles.errorBanner} role="alert" data-test-id="cp-load-error">
-            <span>{message()}</span>
+            <span>{plainMessage(failed().error, COUNTERPARTIES.notLoaded)}</span>
             <button
               type="button"
               class={shell.btnSecondary}
@@ -752,7 +760,7 @@ export default function CounterpartiesRedesign() {
               data-read-only-ok=""
               onClick={() => void loadData(period(), false)}
             >
-              Retry
+              {COUNTERPARTIES.retry}
             </button>
           </div>
         )}
@@ -780,11 +788,8 @@ export default function CounterpartiesRedesign() {
             fallback={
               <Show when={entriesRead()}>
                 <section class={`${shell.card} ${shell.emptyCard}`} data-test-id="cp-empty-state">
-                  <h2 class={shell.emptyTitle}>No counterparty activity in this period</h2>
-                  <p class={shell.emptyCopy}>
-                    Transactions with a beneficiary or payor field appear here, grouped into people,
-                    organizations, and shops.
-                  </p>
+                  <h2 class={shell.emptyTitle}>{COUNTERPARTIES.nothing}</h2>
+                  <p class={shell.emptyCopy}>{COUNTERPARTIES.nothingYet}</p>
                   <div class={styles.emptyActions}>
                     <Show when={period() !== 'all'}>
                       <button
@@ -796,11 +801,11 @@ export default function CounterpartiesRedesign() {
                           handlePeriodChange('all')
                         }}
                       >
-                        Show all time
+                        {COUNTERPARTIES.showAllTime}
                       </button>
                     </Show>
                     <a href="#transactions" class={shell.btnSecondary}>
-                      Open transactions
+                      {COUNTERPARTIES.openTransactions}
                     </a>
                   </div>
                 </section>
@@ -809,25 +814,25 @@ export default function CounterpartiesRedesign() {
           >
             <div class={shell.pageGrid}>
               <p class={`${styles.peopleLine} ${shell.c12}`} data-test-id="cp-people-note">
-                Money lent or borrowed
+                {COUNTERPARTIES.lentOrBorrowed}
                 <a
                   href="#people"
                   class={styles.peopleLink}
                   data-test-id="cp-open-people-link"
                   data-read-only-ok=""
                 >
-                  Who owes whom
+                  {COUNTERPARTIES.whoOwesWhom}
                 </a>
               </p>
 
               {/* Unified 4-cell hairline KPI strip */}
               <section
                 class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.cpKpiStrip}`}
-                aria-label="Counterparty summary"
+                aria-label={COUNTERPARTIES.summary}
                 data-test-id="cp-kpi-strip"
               >
                 <div class={`${shell.kpiCell} ${styles.cpKpiCell}`} data-test-id="cp-kpi-twoway">
-                  <span class={shell.kpiLabel}>Two-way net</span>
+                  <span class={shell.kpiLabel}>{COUNTERPARTIES.twoWayNet}</span>
                   <span
                     class={shell.kpiValue}
                     classList={{
@@ -839,38 +844,38 @@ export default function CounterpartiesRedesign() {
                   </span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
                     {peopleEntities().length > 0
-                      ? `${peopleEntities().length} active ${peopleEntities().length === 1 ? 'person' : 'people'}`
-                      : 'No two-way entries'}
+                      ? COUNTERPARTIES.activePeople(...counted(peopleEntities().length))
+                      : COUNTERPARTIES.noTwoWay}
                   </span>
                 </div>
 
                 <div class={`${shell.kpiCell} ${styles.cpKpiCell}`} data-test-id="cp-kpi-received">
-                  <span class={shell.kpiLabel}>Received</span>
+                  <span class={shell.kpiLabel}>{COUNTERPARTIES.received}</span>
                   <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
                     {fmtWhole(totalReceived())}
                   </span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                    From {payorCount()} {payorCount() === 1 ? 'payor' : 'payors'}
+                    {COUNTERPARTIES.fromPayors(...counted(payorCount()))}
                   </span>
                 </div>
 
                 <div class={`${shell.kpiCell} ${styles.cpKpiCell}`} data-test-id="cp-kpi-paid">
-                  <span class={shell.kpiLabel}>Paid out</span>
+                  <span class={shell.kpiLabel}>{COUNTERPARTIES.paidOut}</span>
                   <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
                     {fmtWhole(totalPaidOut())}
                   </span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                    Across {visibleEntities().length}{' '}
-                    {visibleEntities().length === 1 ? 'entity' : 'entities'}
+                    {COUNTERPARTIES.acrossEntities(...counted(visibleEntities().length))}
                   </span>
                 </div>
 
                 <div class={`${shell.kpiCell} ${styles.cpKpiCell}`} data-test-id="cp-kpi-tracked">
-                  <span class={shell.kpiLabel}>Tracked entities</span>
-                  <span class={shell.kpiValue}>{keyEntities().length} key</span>
+                  <span class={shell.kpiLabel}>{COUNTERPARTIES.tracked}</span>
+                  <span class={shell.kpiValue}>
+                    {COUNTERPARTIES.key({ n: String(keyEntities().length) })}
+                  </span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                    {shopEntities().length} {shopEntities().length === 1 ? 'shop' : 'shops'} grouped
-                    separately
+                    {COUNTERPARTIES.shopsApart(...counted(shopEntities().length))}
                   </span>
                 </div>
               </section>
@@ -878,16 +883,17 @@ export default function CounterpartiesRedesign() {
               {/* Left Column (c5): Compact Flow Meridian + balanced Group Mix footer */}
               <section
                 class={`${shell.card} ${shell.c5} ${styles.meridianCard}`}
-                aria-label="Flow meridian"
+                aria-label={COUNTERPARTIES.meridian}
                 data-test-id="cp-meridian-card"
               >
                 <div class={`${shell.cardHead} ${styles.dirHead}`}>
                   <h2 class={shell.cardTitle}>
-                    {view() === 'shops' ? 'Top merchant flow' : 'Flow meridian'}
+                    {view() === 'shops' ? COUNTERPARTIES.topMerchants : COUNTERPARTIES.meridian}
                   </h2>
                   <span class={styles.cardNote}>
-                    {view() === 'shops' ? 'Top shops' : 'Top key entities'} ·{' '}
-                    {periodLabel(period())}
+                    {(view() === 'shops' ? COUNTERPARTIES.topShopsIn : COUNTERPARTIES.topKeyIn)({
+                      period: COUNTERPARTIES.period(period()),
+                    })}
                   </span>
                 </div>
 
@@ -900,10 +906,9 @@ export default function CounterpartiesRedesign() {
 
                 <div class={styles.groupMixFooter} data-test-id="cp-group-mix">
                   <div class={styles.groupMixHead}>
-                    <span class={styles.groupMixTitle}>Group mix</span>
+                    <span class={styles.groupMixTitle}>{COUNTERPARTIES.mix}</span>
                     <span class={styles.cardNote}>
-                      {visibleEntities().length}{' '}
-                      {visibleEntities().length === 1 ? 'entity' : 'entities'}
+                      {COUNTERPARTIES.entities(...counted(visibleEntities().length))}
                     </span>
                   </div>
                   <div class={styles.groupMixBar} aria-hidden="true">
@@ -939,7 +944,7 @@ export default function CounterpartiesRedesign() {
                           style={{ background: 'var(--transfer)' }}
                           aria-hidden="true"
                         />
-                        <span>People &amp; two-way</span>
+                        <span>{COUNTERPARTIES.group('people')}</span>
                         <span class={styles.groupMixCount}>{peopleEntities().length}</span>
                       </button>
                       <span
@@ -966,7 +971,7 @@ export default function CounterpartiesRedesign() {
                           style={{ background: 'var(--income)' }}
                           aria-hidden="true"
                         />
-                        <span>Income &amp; organizations</span>
+                        <span>{COUNTERPARTIES.group('orgs')}</span>
                         <span class={styles.groupMixCount}>{orgEntities().length}</span>
                       </button>
                       <span
@@ -993,7 +998,7 @@ export default function CounterpartiesRedesign() {
                           style={{ background: 'var(--spent)' }}
                           aria-hidden="true"
                         />
-                        <span>Shops &amp; merchants</span>
+                        <span>{COUNTERPARTIES.group('shops')}</span>
                         <span class={styles.groupMixCount}>{shopEntities().length}</span>
                       </button>
                       <span
@@ -1009,12 +1014,12 @@ export default function CounterpartiesRedesign() {
               {/* Right Column (c7): Grouped Counterparty Directory */}
               <section
                 class={`${shell.card} ${shell.c7} ${styles.dirCard}`}
-                aria-label="Counterparty directory"
+                aria-label={COUNTERPARTIES.list}
                 data-test-id="cp-directory-card"
               >
                 <div class={`${shell.cardHead} ${styles.dirHead}`}>
                   <h2 class={shell.cardTitle} data-test-id="cp-dir-title">
-                    {directoryTitle()}
+                    {COUNTERPARTIES.listTitle(view())}
                   </h2>
                   <div class={styles.dirControls}>
                     <Show when={view() === 'shops'}>
@@ -1042,24 +1047,26 @@ export default function CounterpartiesRedesign() {
                         </Show>
                         <span>
                           {hiddenSmallShopCount() > 0
-                            ? `Hide small (< ${smallThresholdText()}) · ${hiddenSmallShopCount()} hidden`
-                            : `Hide small (< ${smallThresholdText()})`}
+                            ? COUNTERPARTIES.hideSmallHidden({
+                                amount: smallThresholdText(),
+                                n: String(hiddenSmallShopCount()),
+                              })
+                            : COUNTERPARTIES.hideSmall({ amount: smallThresholdText() })}
                         </span>
                       </button>
                     </Show>
 
                     <select
                       class={styles.sortSelect}
-                      aria-label="Sort counterparties"
+                      aria-label={COUNTERPARTIES.sort}
                       data-test-id="cp-sort-select"
                       data-read-only-ok=""
                       value={sort()}
                       onChange={(e) => setSort(e.currentTarget.value as CounterpartySort)}
                     >
-                      <option value="net">Largest net</option>
-                      <option value="recent">Most recent</option>
-                      <option value="count">Most active</option>
-                      <option value="name">Name A-Z</option>
+                      <For each={SORTS}>
+                        {(id) => <option value={id}>{COUNTERPARTIES.sortBy(id)}</option>}
+                      </For>
                     </select>
                   </div>
                 </div>
@@ -1069,9 +1076,7 @@ export default function CounterpartiesRedesign() {
                   fallback={
                     <div class={styles.emptyFilterState} data-test-id="cp-filter-empty">
                       <p class={styles.emptyFilterCopy}>
-                        {view() === 'shops'
-                          ? 'No shops match the current filter.'
-                          : 'No counterparties match your search.'}
+                        {view() === 'shops' ? COUNTERPARTIES.noShops : COUNTERPARTIES.noMatch}
                       </p>
                       <Show
                         when={
@@ -1088,7 +1093,7 @@ export default function CounterpartiesRedesign() {
                             if (view() === 'shops') setHideSmallShops(false)
                           }}
                         >
-                          Show all in view
+                          {COUNTERPARTIES.showAll}
                         </button>
                       </Show>
                     </div>
@@ -1096,11 +1101,12 @@ export default function CounterpartiesRedesign() {
                 >
                   <Show when={view() === 'shops'}>
                     {renderGroupSection(
-                      'Shops & merchants',
+                      () => COUNTERPARTIES.group('shops'),
                       sortedDisplayedShops(),
-                      hiddenSmallShopCount() > 0
-                        ? `${hiddenSmallShopCount()} one-offs hidden`
-                        : undefined,
+                      () =>
+                        hiddenSmallShopCount() > 0
+                          ? COUNTERPARTIES.oneOffsHidden(...counted(hiddenSmallShopCount()))
+                          : undefined,
                       'cp-group-shops'
                     )}
                   </Show>
@@ -1108,7 +1114,7 @@ export default function CounterpartiesRedesign() {
                   <Show when={view() !== 'shops'}>
                     <Show when={filteredPeople().length > 0}>
                       {renderGroupSection(
-                        'People & two-way',
+                        () => COUNTERPARTIES.group('people'),
                         filteredPeople(),
                         undefined,
                         'cp-group-people'
@@ -1116,7 +1122,7 @@ export default function CounterpartiesRedesign() {
                     </Show>
                     <Show when={filteredOrgs().length > 0}>
                       {renderGroupSection(
-                        'Income & organizations',
+                        () => COUNTERPARTIES.group('orgs'),
                         filteredOrgs(),
                         undefined,
                         'cp-group-orgs'
@@ -1124,7 +1130,7 @@ export default function CounterpartiesRedesign() {
                     </Show>
                     <Show when={normalizedQuery().length > 0 && sortedSearchShops().length > 0}>
                       {renderGroupSection(
-                        'Shops & merchants (matching search)',
+                        () => COUNTERPARTIES.shopsFound,
                         sortedSearchShops(),
                         undefined,
                         'cp-group-shops-search'
@@ -1143,11 +1149,15 @@ export default function CounterpartiesRedesign() {
                             <EntityTileIcon group={'shops' as CounterpartyGroup} />
                           </span>
                           <div class={styles.shopsSummaryCopy}>
-                            <div class={styles.shopsSummaryTitle}>Shops &amp; merchants</div>
+                            <div class={styles.shopsSummaryTitle}>
+                              {COUNTERPARTIES.group('shops')}
+                            </div>
                             <div class={styles.shopsSummarySub}>
-                              {shopEntities().length}{' '}
-                              {shopEntities().length === 1 ? 'merchant' : 'merchants'} · -
-                              {fmtWhole(shopsTotalOut())} in {periodLabel(period()).toLowerCase()}
+                              {COUNTERPARTIES.shopsSpent(shopEntities().length, {
+                                n: String(shopEntities().length),
+                                amount: fmtWhole(shopsTotalOut()),
+                                within: COUNTERPARTIES.within(period()),
+                              })}
                             </div>
                           </div>
                         </div>
@@ -1158,7 +1168,7 @@ export default function CounterpartiesRedesign() {
                           data-read-only-ok=""
                           onClick={() => setView('shops')}
                         >
-                          <span>View shops</span>
+                          <span>{COUNTERPARTIES.viewShops}</span>
                           <svg
                             viewBox="0 0 24 24"
                             width="13"
@@ -1180,10 +1190,7 @@ export default function CounterpartiesRedesign() {
 
                 <Show when={hiddenEntities().length > 0}>
                   <div class={styles.hiddenFooter} data-test-id="cp-hidden-footer">
-                    <span>
-                      {hiddenEntities().length} hidden{' '}
-                      {hiddenEntities().length === 1 ? 'entity' : 'entities'}
-                    </span>
+                    <span>{COUNTERPARTIES.hidden(...counted(hiddenEntities().length))}</span>
                     <button
                       type="button"
                       class={shell.inlineLink}
@@ -1191,12 +1198,12 @@ export default function CounterpartiesRedesign() {
                       data-read-only-ok=""
                       onClick={() => setShowHiddenRows(!showHiddenRows())}
                     >
-                      {showHiddenRows() ? 'Hide list' : 'Show hidden'}
+                      {showHiddenRows() ? COUNTERPARTIES.hideList : COUNTERPARTIES.showHidden}
                     </button>
                   </div>
                   <Show when={showHiddenRows() && sortedHiddenEntities().length > 0}>
                     {renderGroupSection(
-                      'Hidden counterparties',
+                      () => COUNTERPARTIES.hiddenOnes,
                       sortedHiddenEntities(),
                       undefined,
                       'cp-group-hidden'
@@ -1213,7 +1220,7 @@ export default function CounterpartiesRedesign() {
         {(entity) => (
           <CounterpartyDetailDrawer
             entity={entity()}
-            periodLabel={periodLabel(period())}
+            period={period()}
             dateRange={activeRange()}
             accountNameById={accountNameById()}
             matchedPersonId={peopleByNameKey().get(personNameKey(entity().name)) ?? null}

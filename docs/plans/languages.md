@@ -151,7 +151,8 @@ In the way:
    the Budgets page says after it fills a month, a tag rule in words, and the free alternatives. What the
    index says of each program (`shared/freeAlternatives.json`) is still English.
    And Analytics: its three views, a day of its heatmap and what a figure of it opens to, with what the cash
-   flow calls the rows no entry made (`shared/cashFlow.messages.ts`).
+   flow calls the rows no entry made (`shared/cashFlow.messages.ts`). And Counterparties, with the figure of who paid what and the
+   panel of one of them.
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).

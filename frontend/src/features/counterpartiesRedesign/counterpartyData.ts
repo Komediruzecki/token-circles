@@ -13,6 +13,7 @@ import { compareText, formatMoney } from '../../../../shared/i18n/format'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { txBaseValue } from '../../core/currency'
 import { isoDate } from '../../utils/period'
+import { COUNTERPARTIES } from './counterparties.messages'
 import type { Kind } from '../../../../shared/guidance/kinds'
 import type { Category, Transaction } from '../../types/models'
 
@@ -25,25 +26,18 @@ export type CounterpartySort = 'net' | 'recent' | 'count' | 'name'
 
 export const SMALL_SHOP_THRESHOLD = 25
 
-export const PERIOD_OPTIONS: readonly {
-  id: CounterpartyPeriod
-  label: string
-}[] = [
-  { id: '30d', label: '30 days' },
-  { id: '90d', label: '90 days' },
-  { id: 'ytd', label: 'YTD' },
-  { id: 'all', label: 'All time' },
+export const PERIODS: readonly CounterpartyPeriod[] = ['30d', '90d', 'ytd', 'all']
+
+/** What a person can put a counterparty in, in the order the panel offers it. */
+export const GROUP_OVERRIDES: readonly CounterpartyOverride[] = [
+  'people',
+  'orgs',
+  'shops',
+  'hidden',
 ]
 
-export const GROUP_OVERRIDE_OPTIONS: readonly {
-  id: CounterpartyOverride
-  label: string
-}[] = [
-  { id: 'people', label: 'People' },
-  { id: 'orgs', label: 'Org' },
-  { id: 'shops', label: 'Shop' },
-  { id: 'hidden', label: 'Hide' },
-]
+/** Why it is in the group it is in, before a person moves it. */
+export type AutoReason = 'twoWay' | 'borrowed' | 'personal' | 'payor' | 'institution' | 'retail'
 
 const VALID_OVERRIDES = new Set<string>(['people', 'orgs', 'shops', 'hidden'])
 
@@ -82,7 +76,7 @@ export interface CounterpartyEntity {
   primaryKind: Kind | null
   hasDebtTransfer: boolean
   autoGroup: CounterpartyGroup
-  autoReason: string
+  autoReason: AutoReason
   group: CounterpartyOverride
   overridden: boolean
   transactions: CounterpartyTx[]
@@ -110,10 +104,6 @@ export function periodDateRange(
   const days = period === '30d' ? 30 : 90
   const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - days)
   return { startDate: toIsoDay(start), endDate }
-}
-
-export function periodLabel(period: CounterpartyPeriod): string {
-  return PERIOD_OPTIONS.find((opt) => opt.id === period)?.label ?? '90 days'
 }
 
 /** Trim and collapse internal whitespace on a beneficiary or payor value. */
@@ -154,23 +144,23 @@ export function classifyCounterpartyAuto(input: {
   outgoing: number
   hasDebtTransfer: boolean
   primaryKind: Kind | null
-}): { group: CounterpartyGroup; reason: string } {
+}): { group: CounterpartyGroup; reason: AutoReason } {
   if (input.incoming > 0 && input.outgoing > 0) {
-    return { group: 'people', reason: 'Auto: two-way cash flow' }
+    return { group: 'people', reason: 'twoWay' }
   }
   if (input.hasDebtTransfer) {
-    return { group: 'people', reason: 'Auto: borrowed or reimbursement entry' }
+    return { group: 'people', reason: 'borrowed' }
   }
   if (input.primaryKind === 'gifts' || input.primaryKind === 'debt') {
-    return { group: 'people', reason: 'Auto: personal or debt category' }
+    return { group: 'people', reason: 'personal' }
   }
   if (input.incoming > 0 && input.outgoing === 0) {
-    return { group: 'orgs', reason: 'Auto: income payor' }
+    return { group: 'orgs', reason: 'payor' }
   }
   if (input.primaryKind !== null && STRUCTURAL_ORG_KINDS.has(input.primaryKind)) {
-    return { group: 'orgs', reason: 'Auto: recurring institution or bill' }
+    return { group: 'orgs', reason: 'institution' }
   }
-  return { group: 'shops', reason: 'Auto: one-way retail spending' }
+  return { group: 'shops', reason: 'retail' }
 }
 
 function roundCents(n: number): number {
@@ -233,7 +223,7 @@ export function aggregateCounterparties(
 
     const amount = Math.abs(txBaseValue(tx))
     const key = cleanName.toLowerCase()
-    const categoryName = cat?.name ?? tx.category_name?.trim() ?? 'Uncategorized'
+    const categoryName = cat?.name ?? tx.category_name?.trim() ?? COUNTERPARTIES.noCategory
     const kind = cat ? effectiveKind(cat, lookup) : null
     const debtTransfer = tx.transfer_role === 'borrowed' || tx.transfer_role === 'reimbursement'
 
@@ -289,7 +279,7 @@ export function aggregateCounterparties(
 
   const entities: CounterpartyEntity[] = []
   for (const [key, acc] of byKey.entries()) {
-    let primaryCategory = 'Uncategorized'
+    let primaryCategory = COUNTERPARTIES.noCategory as string
     let primaryKind: Kind | null = null
     let topVolume = -1
     for (const entry of acc.catVolume.values()) {

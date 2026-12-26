@@ -174,6 +174,7 @@ const MOVED = [
   'features/colorChoices.ts',
   'features/copyLastMonth.ts',
   'features/dashboardMonth.ts',
+  'features/counterpartiesRedesign',
   'features/dashboardRedesign/ActivityPanel.tsx',
   'features/dashboardRedesign/activityStore.ts',
   'features/dashboardRedesign/BudgetOrbit.tsx',

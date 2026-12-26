@@ -11,6 +11,8 @@
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { compareText } from '../../../../shared/i18n/format'
+import { slots, withSlots } from '../../core/richText'
+import { COUNTERPARTIES } from './counterparties.messages'
 import styles from './CounterpartiesRedesign.module.css'
 import { fmtCompactSigned, fmtExact } from './counterpartyData'
 import type { CounterpartyEntity } from './counterpartyData'
@@ -71,20 +73,22 @@ export default function FlowMeridian(props: FlowMeridianProps) {
   return (
     <div class={styles.meridianGraphic} data-test-id="flow-meridian">
       <div class={styles.meridianHead} aria-hidden="true">
-        <span class={styles.meridianAxisCol}>Entity</span>
+        <span class={styles.meridianAxisCol}>{COUNTERPARTIES.entity}</span>
         <div class={styles.meridianAxisPair}>
-          <span class={styles.meridianAxisLeft}>Paid out</span>
+          <span class={styles.meridianAxisLeft}>{COUNTERPARTIES.paidOut}</span>
           <span />
-          <span class={styles.meridianAxisRight}>Received</span>
+          <span class={styles.meridianAxisRight}>{COUNTERPARTIES.received}</span>
         </div>
-        <span class={`${styles.meridianAxisCol} ${styles.meridianAxisColRight}`}>Net</span>
+        <span class={`${styles.meridianAxisCol} ${styles.meridianAxisColRight}`}>
+          {COUNTERPARTIES.net}
+        </span>
       </div>
 
       <Show
         when={plotted().length > 0}
         fallback={
           <div class={styles.emptyFilterState} data-test-id="meridian-empty">
-            <p class={styles.emptyFilterCopy}>No net cash flow in this period.</p>
+            <p class={styles.emptyFilterCopy}>{COUNTERPARTIES.noFlow}</p>
           </div>
         }
       >
@@ -185,17 +189,24 @@ export default function FlowMeridian(props: FlowMeridianProps) {
           when={hoveredRow()}
           fallback={
             <>
-              <span>Dot size: entries</span>
+              <span>{COUNTERPARTIES.dotSize}</span>
               <Show when={extraCount() > 0}>
-                <span>+{extraCount()} more in list</span>
+                <span>{COUNTERPARTIES.moreInList({ n: String(extraCount()) })}</span>
               </Show>
             </>
           }
         >
           {(row) => (
             <span class={styles.meridianHoverDetail}>
-              <strong>{row().name}</strong> · In {fmtExact(row().incoming)} · Out{' '}
-              {fmtExact(row().outgoing)} · {row().count} {row().count === 1 ? 'entry' : 'entries'}
+              {withSlots(
+                COUNTERPARTIES.hovered(row().count, {
+                  ...slots('name'),
+                  n: String(row().count),
+                  received: fmtExact(row().incoming),
+                  paid: fmtExact(row().outgoing),
+                }),
+                { name: () => <strong>{row().name}</strong> }
+              )}
             </span>
           )}
         </Show>

@@ -15,17 +15,19 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { COUNTERPARTIES } from './counterparties.messages'
 import styles from './CounterpartiesRedesign.module.css'
-import { fmtExact, fmtSignedExact, GROUP_OVERRIDE_OPTIONS } from './counterpartyData'
+import { fmtExact, fmtSignedExact, GROUP_OVERRIDES } from './counterpartyData'
 import type {
   CounterpartyDateRange,
   CounterpartyEntity,
   CounterpartyOverride,
+  CounterpartyPeriod,
 } from './counterpartyData'
 
 export interface CounterpartyDetailDrawerProps {
   entity: CounterpartyEntity
-  periodLabel: string
+  period: CounterpartyPeriod
   dateRange: CounterpartyDateRange | null
   accountNameById: ReadonlyMap<number, string>
   matchedPersonId?: number | null
@@ -37,21 +39,16 @@ export interface CounterpartyDetailDrawerProps {
 
 const MAX_RECENT_TX = 15
 
-const GROUP_DISPLAY_LABEL: Record<CounterpartyOverride, string> = {
-  people: 'People & two-way',
-  orgs: 'Income & organizations',
-  shops: 'Shops & merchants',
-  hidden: 'Hidden',
-}
-
 export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawerProps) {
   useSheetViewport(() => true)
 
   const twoWay = () => props.entity.incoming > 0 && props.entity.outgoing > 0
 
   const subtitle = createMemo(() => {
-    const lead = twoWay() ? 'Two-way' : props.entity.primaryCategory
-    return `${lead} · Last ${formatDate(props.entity.lastDate, 'dayMonth')}`
+    const date = formatDate(props.entity.lastDate, 'dayMonth')
+    return twoWay()
+      ? COUNTERPARTIES.twoWayLast({ date })
+      : COUNTERPARTIES.categoryLast({ category: props.entity.primaryCategory, date })
   })
 
   const allEntriesHref = createMemo(() =>
@@ -65,11 +62,10 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
 
   const recentTransactions = createMemo(() => props.entity.transactions.slice(0, MAX_RECENT_TX))
 
-  const groupHint = createMemo(() =>
-    props.entity.overridden
-      ? `Manually assigned. ${props.entity.autoReason}.`
-      : `${props.entity.autoReason}.`
-  )
+  const groupHint = createMemo(() => {
+    const why = COUNTERPARTIES.why(props.entity.autoReason)
+    return props.entity.overridden ? `${COUNTERPARTIES.assigned} ${why}` : why
+  })
 
   return (
     <div
@@ -105,7 +101,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
           <button
             type="button"
             class={styles.drawerClose}
-            aria-label="Close counterparty details"
+            aria-label={COUNTERPARTIES.close}
             data-test-id="cp-drawer-close"
             data-read-only-ok=""
             onClick={() => {
@@ -125,7 +121,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
         </div>
 
         <div class={styles.drawerHero}>
-          <div class={shell.kpiLabel}>Net cash flow ({props.periodLabel.toLowerCase()})</div>
+          <div class={shell.kpiLabel}>{COUNTERPARTIES.netWithin(props.period)}</div>
           <div
             class={styles.drawerHeroValue}
             classList={{
@@ -138,13 +134,13 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
           </div>
           <div class={styles.drawerMiniStats}>
             <div>
-              <div class={styles.miniStatLabel}>Received</div>
+              <div class={styles.miniStatLabel}>{COUNTERPARTIES.received}</div>
               <div class={`${styles.miniStatVal} ${styles.toneIncome}`} data-test-id="cp-drawer-in">
                 {fmtExact(props.entity.incoming)}
               </div>
             </div>
             <div>
-              <div class={styles.miniStatLabel}>Paid out</div>
+              <div class={styles.miniStatLabel}>{COUNTERPARTIES.paidOut}</div>
               <div
                 class={`${styles.miniStatVal} ${styles.toneExpense}`}
                 data-test-id="cp-drawer-out"
@@ -153,7 +149,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
               </div>
             </div>
             <div>
-              <div class={styles.miniStatLabel}>Entries</div>
+              <div class={styles.miniStatLabel}>{COUNTERPARTIES.entries}</div>
               <div class={styles.miniStatVal} data-test-id="cp-drawer-count">
                 {props.entity.count}
               </div>
@@ -163,7 +159,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
 
         <div class={styles.drawerGroupBox} data-test-id="cp-drawer-group-section">
           <div class={styles.drawerSectionHead}>
-            <span class={styles.drawerSectionLabel}>Counterparty group</span>
+            <span class={styles.drawerSectionLabel}>{COUNTERPARTIES.groupTitle}</span>
             <Show when={props.entity.overridden && !activeIsReadOnly()}>
               <button
                 type="button"
@@ -174,7 +170,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
                   props.onResetGroup()
                 }}
               >
-                Reset to auto
+                {COUNTERPARTIES.resetToAuto}
               </button>
             </Show>
           </div>
@@ -183,19 +179,19 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
             when={!activeIsReadOnly()}
             fallback={
               <span class={styles.readOnlyGroupBadge} data-test-id="cp-drawer-group-readonly">
-                {GROUP_DISPLAY_LABEL[props.entity.group]}
+                {COUNTERPARTIES.group(props.entity.group)}
               </span>
             }
           >
             <div
               class={styles.groupPicker}
               role="radiogroup"
-              aria-label="Assign counterparty group"
+              aria-label={COUNTERPARTIES.assign}
               data-test-id="cp-drawer-group-picker"
             >
-              <For each={GROUP_OVERRIDE_OPTIONS}>
-                {(opt) => {
-                  const selected = () => props.entity.group === opt.id
+              <For each={GROUP_OVERRIDES}>
+                {(group) => {
+                  const selected = () => props.entity.group === group
                   return (
                     <button
                       type="button"
@@ -203,13 +199,13 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
                       aria-checked={selected()}
                       class={styles.groupPickBtn}
                       classList={{ [styles.groupPickBtnActive]: selected() }}
-                      data-test-id={`cp-group-opt-${opt.id}`}
+                      data-test-id={`cp-group-opt-${group}`}
                       disabled={props.savingGroup}
                       onClick={() => {
-                        props.onAssignGroup(opt.id)
+                        props.onAssignGroup(group)
                       }}
                     >
-                      {opt.label}
+                      {COUNTERPARTIES.assignTo(group)}
                     </button>
                   )
                 }}
@@ -224,7 +220,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
 
         <div class={styles.drawerTxSection}>
           <div class={styles.drawerSectionHead}>
-            <span class={styles.drawerSectionLabel}>Recent transactions</span>
+            <span class={styles.drawerSectionLabel}>{COUNTERPARTIES.recent}</span>
             <Show when={props.matchedPersonId}>
               {(personId) => (
                 <a
@@ -235,7 +231,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
                     props.onClose()
                   }}
                 >
-                  Open in Who owes whom
+                  {COUNTERPARTIES.openWhoOwesWhom}
                 </a>
               )}
             </Show>
@@ -247,7 +243,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
                 props.onClose()
               }}
             >
-              <span>All entries</span>
+              <span>{COUNTERPARTIES.allEntries}</span>
               <svg
                 viewBox="0 0 24 24"
                 width="13"
