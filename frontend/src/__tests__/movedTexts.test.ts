@@ -164,6 +164,7 @@ const MOVED = [
   'features/billDue.ts',
   'features/billPayment.ts',
   'features/billsRedesign/BillEditorDialog.tsx',
+  'features/billsRedesign/clusterRecurringItems.ts',
   'features/billsRedesign/MarkPaidSheet.tsx',
   'features/billsRedesign/MissedPayment.tsx',
   'features/billsRedesign/PayeeWordsOff.tsx',
@@ -172,6 +173,7 @@ const MOVED = [
   'features/billsRedesign/RecurringDetailDrawer.tsx',
   'features/billsRedesign/RecurringOrbit.tsx',
   'features/budgetForm.ts',
+  'features/budgetsRedesign/budgetsMath.ts',
   'features/budgetToasts.ts',
   'features/budgetsRedesign/BudgetDialog.tsx',
   'features/calculatorsRedesign',
@@ -210,6 +212,7 @@ const MOVED = [
   'features/goalForm.ts',
   'features/goalsRedesign/AddFundsDialog.tsx',
   'features/goalsRedesign/GoalDialog.tsx',
+  'features/goalsRedesign/goalsMath.ts',
   'features/grossNet',
   'features/holdingForm.ts',
   'features/housingForm.ts',
@@ -253,6 +256,7 @@ const MOVED = [
   'features/people',
   'features/portfolioRedesign/HoldingDetailDrawer.tsx',
   'features/portfolioRedesign/HoldingDialog.tsx',
+  'features/portfolioRedesign/portfolioModel.ts',
   'features/profileForm.ts',
   'features/ProfileTransferDialog.tsx',
   'features/profileTransferForm.ts',
@@ -282,6 +286,7 @@ const MOVED = [
   'utils/reportSpan.ts',
   // What both runtimes say.
   '../../shared/accountSchema.ts',
+  '../../shared/accountState.ts',
   '../../shared/articles.ts',
   '../../shared/balanceAnchors.ts',
   '../../shared/bankImport/parse.ts',
@@ -300,12 +305,14 @@ const MOVED = [
   '../../shared/checkedPeriod.ts',
   '../../shared/clientKey.ts',
   '../../shared/clientKeyDeleted.ts',
+  '../../shared/confirmLinkSignIn.ts',
   '../../shared/crossProfileTransfer.ts',
   '../../shared/goalSchema.ts',
   '../../shared/guidance/answers.ts',
   '../../shared/guidance/cards.ts',
   '../../shared/guidance/circles.ts',
   '../../shared/guidance/circleView.ts',
+  '../../shared/guidance/kinds.ts',
   '../../shared/guidance/ledger.ts',
   '../../shared/guidance/nextStep.ts',
   '../../shared/guidance/path.ts',
@@ -347,6 +354,7 @@ const MOVED = [
   '../../shared/tagSchema.ts',
   '../../shared/transactionInvariant.ts',
   '../../shared/transactionSchema.ts',
+  '../../shared/transactionSources.ts',
   '../../shared/waitingQuestion.ts',
 ]
 
@@ -411,6 +419,8 @@ const STAYS: Record<string, readonly string[]> = {
   'core/accountTypes.ts': ['Other account'],
   // Whose sign an entry without a category has.
   'features/transactionsRedesign/QueuedRows.tsx': ['Uncategorized'],
+  // What the page tells the classes of a holding apart by.
+  'features/portfolioRedesign/portfolioModel.ts': ['Equities', 'Bonds & gold', 'Crypto'],
   // For the sheet of an entry, which has not moved yet.
   'features/transactionsRedesign/transactionGrouping.ts': ['Forgiven loan'],
   // And where it counts as under the page's foot.

@@ -54,23 +54,8 @@ import {
   type ToursRecord,
   type UserStateKey,
 } from './accountStateKeys';
+import { USER_STATE_MESSAGES } from './accountState.messages';
 import type { Checked } from './refusal';
-
-/** The words for each refusal. The app never sends a refused value; these are for an API client. */
-export const USER_STATE_MESSAGES = {
-  body: 'Send the fields as an object, like {"step": "import"}.',
-  onboarding: 'Send a step, an outcome, or both.',
-  step: `Use one of the setup steps: ${ONBOARDING_STEPS.join(', ')}.`,
-  outcome: `Use ${ONBOARDING_DECISIONS.join(' or ')}.`,
-  seen: 'Send the tours seen as a list of tour ids, like ["dashboard", "import"].',
-  reset: 'Send reset as true to replace the list, or leave it out to add to it.',
-  hidden: 'Send hidden as true or false.',
-  theme: `Use one of the themes: ${THEME_CHOICES.join(', ')}.`,
-  view: `Use one of the badge views: ${BADGE_VIEWS.join(', ')}.`,
-  value: `Keep the value under ${USER_STATE_MAX_BYTES} bytes.`,
-  unreadable:
-    'What is stored here was written by another version of the app and cannot be read by this one, so it is left as it is.',
-} as const;
 
 /** The value stored under each key. */
 export interface UserStateValues {
@@ -269,8 +254,10 @@ function mergeOnboarding(
   if (!hasStep && !hasOutcome)
     return { ok: false, fields: { onboarding: USER_STATE_MESSAGES.onboarding } };
   const fields: Record<string, string> = {};
-  if (hasStep && !isStep(body.step)) fields.step = USER_STATE_MESSAGES.step;
-  if (hasOutcome && !isDecision(body.outcome)) fields.outcome = USER_STATE_MESSAGES.outcome;
+  if (hasStep && !isStep(body.step))
+    fields.step = USER_STATE_MESSAGES.step({ steps: ONBOARDING_STEPS.join(', ') });
+  if (hasOutcome && !isDecision(body.outcome))
+    fields.outcome = USER_STATE_MESSAGES.outcome({ completed: 'completed', skipped: 'skipped' });
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   // Finished stays finished: the first finish is the one the measurement counts.
   if (current !== null && onboardingFinished(current)) return { ok: true, value: current };
@@ -333,19 +320,28 @@ export function checkUserStateWrite<K extends UserStateKey>(
     case 'look':
       checked = isThemeChoice(body.theme)
         ? { ok: true, value: { theme: body.theme } }
-        : { ok: false, fields: { theme: USER_STATE_MESSAGES.theme } };
+        : {
+            ok: false,
+            fields: { theme: USER_STATE_MESSAGES.theme({ themes: THEME_CHOICES.join(', ') }) },
+          };
       break;
     case 'badges':
       checked = isBadgeView(body.view)
         ? { ok: true, value: { view: body.view } }
-        : { ok: false, fields: { view: USER_STATE_MESSAGES.view } };
+        : {
+            ok: false,
+            fields: { view: USER_STATE_MESSAGES.view({ views: BADGE_VIEWS.join(', ') }) },
+          };
       break;
     default:
       return { ok: false, fields: { body: USER_STATE_MESSAGES.body } };
   }
   if (!checked.ok) return checked;
   if (byteLength(JSON.stringify(checked.value)) > USER_STATE_MAX_BYTES) {
-    return { ok: false, fields: { value: USER_STATE_MESSAGES.value } };
+    return {
+      ok: false,
+      fields: { value: USER_STATE_MESSAGES.value({ size: String(USER_STATE_MAX_BYTES) }) },
+    };
   }
   return checked as Checked<UserStateValues[K]>;
 }

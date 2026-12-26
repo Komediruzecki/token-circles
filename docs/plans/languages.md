@@ -137,6 +137,9 @@ In the way:
    sheet of an entry and the rules that repeat come after them.
    And of Accounts: the circles, the sheet of one account and what each kind is called. The page and its form
    come after them.
+   So has what Budgets, Goals, Portfolio and Bills say of their figures (the sentence over the bars, the ring,
+   the chart of what comes, when an item is due), and what each kind of spending is called
+   (`shared/guidance/kinds.messages.ts`). The pages themselves come after the forms on a line.
    When a bill falls due (`features/billDue.messages.ts`) has moved too, with what a bill's form says of a
    date far away.
    And of Bills: what it asks about a payment that hasn't shown up (`shared/billMissed.messages.ts`), about

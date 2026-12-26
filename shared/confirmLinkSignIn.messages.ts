@@ -15,6 +15,10 @@ const EN = {
   openTheLink:
     "Open the link we emailed you within {time} in the browser you signed up in and you're signed in. Later, or anywhere else, it asks you to sign in first.",
   openTheLinkAnywhere: 'Open the link we emailed you, then sign in where it opens.',
+
+  // To someone who never signed up: the link signs its browser in, or it does nothing by itself.
+  notYours: "Didn't sign up for {brand}? Don't open the link.",
+  notYoursIgnore: "Didn't sign up for {brand}? Ignore this mail.",
 } as const;
 
 export type ConfirmLinkMessages = typeof EN;

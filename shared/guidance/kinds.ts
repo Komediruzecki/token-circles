@@ -24,6 +24,8 @@
  * import creates, and the app reads them.
  */
 
+import { KIND_WORDS } from './kinds.messages';
+
 export const KINDS = [
   'housing',
   'utilities',
@@ -46,21 +48,51 @@ export type Kind = (typeof KINDS)[number];
 
 /** The words a form shows for each kind, in the order of `KINDS`. */
 export const KIND_LABELS: Readonly<Record<Kind, string>> = {
-  housing: 'Housing',
-  utilities: 'Utilities',
-  groceries: 'Groceries',
-  eating_out: 'Eating out',
-  transport: 'Transport',
-  health: 'Health',
-  insurance: 'Insurance',
-  childcare: 'Childcare and education',
-  debt: 'Debt payments',
-  subscriptions: 'Subscriptions',
-  shopping: 'Shopping',
-  leisure: 'Leisure',
-  gifts: 'Gifts and money to people',
-  taxes: 'Taxes and fees',
-  other: 'Other',
+  get housing() {
+    return KIND_WORDS.kind('housing');
+  },
+  get utilities() {
+    return KIND_WORDS.kind('utilities');
+  },
+  get groceries() {
+    return KIND_WORDS.kind('groceries');
+  },
+  get eating_out() {
+    return KIND_WORDS.kind('eating_out');
+  },
+  get transport() {
+    return KIND_WORDS.kind('transport');
+  },
+  get health() {
+    return KIND_WORDS.kind('health');
+  },
+  get insurance() {
+    return KIND_WORDS.kind('insurance');
+  },
+  get childcare() {
+    return KIND_WORDS.kind('childcare');
+  },
+  get debt() {
+    return KIND_WORDS.kind('debt');
+  },
+  get subscriptions() {
+    return KIND_WORDS.kind('subscriptions');
+  },
+  get shopping() {
+    return KIND_WORDS.kind('shopping');
+  },
+  get leisure() {
+    return KIND_WORDS.kind('leisure');
+  },
+  get gifts() {
+    return KIND_WORDS.kind('gifts');
+  },
+  get taxes() {
+    return KIND_WORDS.kind('taxes');
+  },
+  get other() {
+    return KIND_WORDS.kind('other');
+  },
 };
 
 /** The kinds a month costs whatever happens. */

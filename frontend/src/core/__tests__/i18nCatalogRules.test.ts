@@ -42,6 +42,7 @@ describe('an English text', () => {
     expect(englishProblems({ body: 'Send names and values, like {"currency": "EUR"}.' })).toEqual(
       []
     )
+    expect(englishProblems({ body: 'Send { "ids": [...] }, or { "all": true }.' })).toEqual([])
   })
 
   it.each([

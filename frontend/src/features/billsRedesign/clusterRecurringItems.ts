@@ -10,7 +10,9 @@ import { compareText } from '../../../../shared/i18n/format'
 import { monthlyEquivalent } from '../../core/subscriptionMath'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
+import { SUBSCRIPTIONS } from '../dashboardRedesign/subscriptions.messages'
 import { matchBrand } from '../subscriptionBrands'
+import { BILLS } from './bills.messages'
 import type { MissedPayment } from '../../../../shared/billMissed'
 
 export interface RecurringRecord {
@@ -75,13 +77,25 @@ export function recurringKind(item: Pick<RecurringRecord, 'type'>): 'bill' | 'su
   return (item.type || 'bill') === 'subscription' ? 'subscription' : 'bill'
 }
 
+/** What an item is filed under: its category, else what its name or its kind says it is. */
 export function recurringCategoryLabel(item: RecurringRecord): string {
   const explicit = item.category_name?.trim()
   if (explicit) return explicit
   const brand = matchBrand(item.name)
-  if (brand.displayName) return brand.defaultCategory
-  return recurringKind(item) === 'bill' ? 'Regular bills' : 'Other'
+  if (brand.displayName) return SUBSCRIPTIONS.filedUnder(brand.defaultCategory)
+  return recurringKind(item) === 'bill' ? BILLS.regularBills : BILLS.other
 }
+
+/** The same in no language, for the id a circle keeps when the app's language changes. */
+function recurringCategoryKey(item: RecurringRecord): string {
+  const explicit = item.category_name?.trim()
+  if (explicit) return explicit
+  const brand = matchBrand(item.name)
+  if (brand.displayName) return brand.defaultCategory
+  return recurringKind(item) === 'bill' ? 'regular-bills' : OTHER
+}
+
+const OTHER = 'other'
 
 export function shortenClusterName(name: string): string {
   const trimmed = name.trim()
@@ -96,7 +110,7 @@ function slugifyCluster(label: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-  return slug || 'other'
+  return slug || OTHER
 }
 
 export function itemMonthlyEquiv(item: Pick<RecurringRecord, 'amount' | 'frequency'>): number {
@@ -134,6 +148,16 @@ function sortClusterItems(items: RecurringRecord[], today: string): RecurringRec
   })
 }
 
+/** The items filed under one name, or several small ones together. */
+interface Group {
+  name: string
+  /** Where its id comes from (recurringCategoryKey). */
+  key: string
+  items: RecurringRecord[]
+  monthlyTotal: number
+  folded?: boolean
+}
+
 export function clusterRecurringItems(
   items: readonly RecurringRecord[],
   today: string = localToday()
@@ -162,9 +186,10 @@ export function clusterRecurringItems(
     grouped.set(label, bucket)
   }
 
-  const rawGroups = [...grouped.entries()]
+  const rawGroups: Group[] = [...grouped.entries()]
     .map(([name, groupItems]) => ({
       name,
+      key: recurringCategoryKey(groupItems[0]!),
       items: groupItems,
       monthlyTotal: groupItems.reduce((sum, item) => sum + itemMonthlyEquiv(item), 0),
     }))
@@ -176,12 +201,7 @@ export function clusterRecurringItems(
 
   // Cap at 5 clusters: keep top 4 by monthly spend and fold 5..N into "Other".
   // Several categories folded into one group have no colour in common.
-  let capped: Array<{
-    name: string
-    items: RecurringRecord[]
-    monthlyTotal: number
-    folded?: boolean
-  }>
+  let capped: Group[]
   if (rawGroups.length <= 5) {
     capped = rawGroups
   } else {
@@ -189,7 +209,8 @@ export function clusterRecurringItems(
     const tail = rawGroups.slice(4)
     const tailItems = tail.flatMap((g) => g.items)
     const tailMonthly = tail.reduce((sum, g) => sum + g.monthlyTotal, 0)
-    const existingOther = top4.find((g) => g.name.toLowerCase() === 'other')
+    const other = BILLS.other
+    const existingOther = top4.find((g) => g.name.toLowerCase() === other.toLowerCase())
     if (existingOther) {
       existingOther.items = [...existingOther.items, ...tailItems]
       existingOther.monthlyTotal += tailMonthly
@@ -197,7 +218,7 @@ export function clusterRecurringItems(
     } else {
       capped = [
         ...top4,
-        { name: 'Other', items: tailItems, monthlyTotal: tailMonthly, folded: true },
+        { name: other, key: OTHER, items: tailItems, monthlyTotal: tailMonthly, folded: true },
       ]
     }
   }
@@ -208,7 +229,7 @@ export function clusterRecurringItems(
 
   let soonestClusterId: string | null = null
   const clusters: RecurringCluster[] = capped.map((group) => {
-    const baseId = slugifyCluster(group.name)
+    const baseId = slugifyCluster(group.key)
     let id = baseId
     let suffix = 2
     while (seenIds.has(id)) {
@@ -257,13 +278,15 @@ export const PAID_UNTIL_DAYS = 31
 
 /** Compact due countdown label for orbit satellites and mobile rows. */
 export function compactDueWords(item: RecurringRecord, today: string = localToday()): string {
-  if (!isRecurringActive(item)) return 'Paused'
+  if (!isRecurringActive(item)) return BILLS.paused
   const diff = daysToDue(item, today)
   if (item.paid) {
-    return diff > PAID_UNTIL_DAYS ? `Paid until ${dueDateLabel(nextDue(item))}` : 'Paid'
+    return diff > PAID_UNTIL_DAYS
+      ? BILLS.paidUntil({ day: dueDateLabel(nextDue(item)) })
+      : BILLS.paid
   }
-  if (diff < 0) return `${-diff}d overdue`
-  if (diff === 0) return 'Due today'
-  if (diff === 1) return 'Due tomorrow'
-  return `Due in ${diff}d`
+  if (diff < 0) return BILLS.overdue(-diff)
+  if (diff === 0) return BILLS.dueToday
+  if (diff === 1) return BILLS.dueTomorrow
+  return BILLS.dueIn(diff)
 }

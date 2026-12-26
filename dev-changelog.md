@@ -784,6 +784,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **The sheet of an account and the circles have moved** (`features/accountsRedesign/accounts.messages.ts`), and
   what each kind of account is called (`core/accountTypes.messages.ts`). What a circle shows under the pointer
   follows the language.
+- **What Budgets, Goals, Portfolio and Bills say of their figures has moved**, with the kinds of spending
+  (`shared/guidance/kinds.messages.ts`), the mail to someone who never signed up, and why a write of the account's
+  state or a restore of deleted rows is refused (`shared/accountState.messages.ts`,
+  `shared/transactionSources.messages.ts`). A circle of Bills keeps its id when the language changes.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

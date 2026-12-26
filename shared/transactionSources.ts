@@ -22,6 +22,7 @@
  * row alike, so the two can never disagree. No key is stored.
  */
 import { readImportDate } from './importDate';
+import { DELETED_ROWS } from './transactionSources.messages';
 
 /** Where a source came from. `backfill`: made by migration 0045 from a stored imported row. */
 export const SOURCE_KINDS = ['sheet', 'csv', 'v1', 'email', 'mcp', 'bank_api', 'backfill'] as const;
@@ -453,29 +454,25 @@ export function readRestoreRequest(body: unknown): RestoreRequest | { error: str
   if (sent.all === true && sent.ids === undefined) return { all: true };
   if (Array.isArray(sent.ids) && sent.all === undefined) {
     if (sent.ids.length === 0 || sent.ids.length > RESTORE_MAX_IDS) {
-      return { error: `Name between 1 and ${RESTORE_MAX_IDS} sources to restore.` };
+      return { error: DELETED_ROWS.howMany(RESTORE_MAX_IDS) };
     }
     const ids: number[] = [];
     for (const id of sent.ids) {
       if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
-        return { error: 'A source id is a positive whole number.' };
+        return { error: DELETED_ROWS.id };
       }
       if (!ids.includes(id)) ids.push(id);
     }
     return { ids };
   }
-  return {
-    error:
-      'Send { "ids": [...] } to restore some deleted sources, or { "all": true } to restore every one.',
-  };
+  return { error: DELETED_ROWS.body };
 }
 
 /** Why a restore naming a source the profile does not have is refused. */
-export const restoreNotFound = (id: number): string => `This profile has no source ${id}.`;
+export const restoreNotFound = (id: number): string => DELETED_ROWS.notFound({ id: String(id) });
 
 /** Why a restore naming a source whose transaction is still there is refused. */
-export const restoreActive = (id: number): string =>
-  `Source ${id} still has its transaction, so there is nothing to restore.`;
+export const restoreActive = (id: number): string => DELETED_ROWS.notDeleted({ id: String(id) });
 
 /**
  * Which of `ids` a restore refuses, given the sources the profile has among them, or null when it

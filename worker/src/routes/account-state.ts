@@ -5,12 +5,8 @@ import { accept, HttpError } from '../http';
 import * as db from '../db';
 import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 import { isUserStateKey } from '../../../shared/accountStateKeys';
-import {
-  answerUserState,
-  applyUserStateWrite,
-  sqliteDateTime,
-  USER_STATE_MESSAGES,
-} from '../../../shared/accountState';
+import { answerUserState, applyUserStateWrite, sqliteDateTime } from '../../../shared/accountState';
+import { USER_STATE_MESSAGES } from '../../../shared/accountState.messages';
 import { NOT_FOUND } from '../../../shared/notFound.messages';
 
 /**

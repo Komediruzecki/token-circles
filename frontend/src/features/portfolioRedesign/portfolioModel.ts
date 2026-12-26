@@ -5,6 +5,7 @@
 import { formatNumber, formatPercent } from '../../../../shared/i18n/format'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { convertToBase } from '../../core/currency'
+import { HOLDING } from './holding.messages'
 import type { PortfolioHolding } from '../../types/models'
 
 export type HoldingAssetClass = 'ETFs' | 'Equities' | 'Bonds & gold' | 'Crypto'
@@ -228,10 +229,10 @@ export function dynamicClassFilters(
   }
   const present = CLASS_ORDER.filter((cls) => (counts.get(cls) ?? 0) > 0).map((cls) => ({
     id: cls as 'all' | HoldingAssetClass,
-    label: cls,
+    label: HOLDING.kind(cls),
     count: counts.get(cls)!,
   }))
-  return [{ id: 'all', label: 'All', count: enriched.length }, ...present]
+  return [{ id: 'all', label: HOLDING.allKinds, count: enriched.length }, ...present]
 }
 
 export function formatShares(shares: number): string {

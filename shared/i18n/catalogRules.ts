@@ -50,7 +50,7 @@ function wordProblems(text: string): string[] {
   if (text !== text.trim()) found.push('a space at an edge');
   if (text !== text.normalize('NFC')) found.push('letters in two parts (not NFC)');
   if (text.includes('—')) found.push('an em dash');
-  if (/[{}]/.test(text.replace(/\{\w+\}|\{"[^{}]*\}/gu, ''))) {
+  if (/[{}]/.test(text.replace(/\{\w+\}|\{ ?"[^{}]*\}/gu, ''))) {
     found.push('a brace that is no {place}');
   }
   return found;

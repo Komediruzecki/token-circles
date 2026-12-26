@@ -11,7 +11,9 @@
  */
 import { forecastSpending } from '../../../../shared/budgetForecast'
 import { formatDate, monthName } from '../../../../shared/dateFormat'
+import { formatPercent } from '../../../../shared/i18n/format'
 import { readAmount } from '../../core/typedNumber'
+import { BUDGETS } from './budgets.messages'
 import type { CategoryBills } from '../../../../shared/billsDue'
 import type { BudgetImprovement, ZeroBasedAllocation } from '../../types/models'
 
@@ -280,25 +282,22 @@ export function paceLead(
   }
 ): string {
   if (!opts.hasAnyBudget) {
-    return `No monthly limits set for ${opts.monthLabel} yet; showing top spending categories.`
+    return BUDGETS.noLimitsYet({ month: opts.monthLabel })
   }
-  const allWithin =
-    opts.bills === null
-      ? 'No budgeted category is over its monthly limit.'
-      : 'Every budgeted category is comfortably within its monthly limit.'
+  const allWithin = opts.bills === null ? BUDGETS.noneOver : BUDGETS.allWithin
   const wid = warmCategoryId(rows, allocOf, opts.bills)
   if (wid === null) return allWithin
   const row = rows.find((r) => r.category_id === wid)
   if (!row) return allWithin
   const alloc = allocOf(row)
   if (row.spent > alloc) {
-    return `${row.category_name} is ${opts.money(row.spent - alloc)} over its monthly limit.`
+    return BUDGETS.isOver({ category: row.category_name, amount: opts.money(row.spent - alloc) })
   }
   const budgetedCount = rows.filter((r) => allocOf(r) > 0).length
   const others = Math.max(0, budgetedCount - 1)
   return others > 0
-    ? `${row.category_name} is near its monthly limit; ${others} other ${others === 1 ? 'category is' : 'categories are'} on pace.`
-    : `${row.category_name} is near its monthly limit.`
+    ? BUDGETS.isNearOthers(others, { category: row.category_name })
+    : BUDGETS.isNear({ category: row.category_name })
 }
 
 export interface OrbitStats {
@@ -336,6 +335,8 @@ export function orbitStats(
   const isRefund = spent < 0
   const pct = isRefund ? 0 : Math.round(ratio * 100)
   const isOver = hasLimits && rem < 0
+  const limit = money(alloc)
+  const share = formatPercent(pct, { useGrouping: false })
   return {
     alloc,
     spent,
@@ -344,17 +345,21 @@ export function orbitStats(
     pct,
     isOver,
     isRefund,
-    usedLabel: isRefund ? 'Net refund' : `${pct}%`,
-    spentPhrase: isRefund ? 'a net refund' : `${pct}% spent`,
+    usedLabel: isRefund ? BUDGETS.refund : share,
+    spentPhrase: isRefund ? BUDGETS.aRefund : BUDGETS.spentShare({ percent: share }),
     dashLen: circumference * clamped,
-    topText: !hasLimits ? money(spent) : isOver ? `${money(Math.abs(rem))} over` : money(rem),
-    subText: !hasLimits
-      ? 'spent · no limits set'
+    topText: !hasLimits
+      ? money(spent)
       : isOver
-        ? `${money(spent)} of ${money(alloc)}`
+        ? BUDGETS.over({ amount: money(Math.abs(rem)) })
+        : money(rem),
+    subText: !hasLimits
+      ? BUDGETS.noLimits
+      : isOver
+        ? BUDGETS.spentOf({ spent: money(spent), limit })
         : isRefund
-          ? `remaining of ${money(alloc)}, after ${money(-spent)} refunded`
-          : `remaining of ${money(alloc)}`,
+          ? BUDGETS.remainingAfter({ limit, refund: money(-spent) })
+          : BUDGETS.remaining({ limit }),
   }
 }
 

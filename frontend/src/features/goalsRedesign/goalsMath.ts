@@ -9,6 +9,8 @@
  * Goals carry no currency of their own: every amount is a plain number in the profile's local
  * currency, and the page formats them all with getLocalCurrency(). Nothing here converts.
  */
+import { formatList } from '../../../../shared/i18n/format'
+import { GOALS } from './goals.messages'
 
 /** The fields of a goal the figures read. */
 export interface GoalNumbers {
@@ -196,14 +198,18 @@ export function projectionLead(
   money: (amount: number) => string,
   monthLabel: (monthsAhead: number) => string
 ): string {
-  if (activeGoals.length === 0) return 'Every goal in this profile has reached its target amount.'
+  if (activeGoals.length === 0) return GOALS.allReached
   if (totalMonthly <= 0) {
-    return 'No monthly pace set yet. Showing an illustrative 24-month path.'
+    return GOALS.noPace
   }
-  const parts = activeGoals
-    .slice(0, 2)
-    .map((g) => `${g.name} reaches ${money(g.target_amount)} in ${monthLabel(leadMonths(g))}`)
-  return `At ${money(totalMonthly)} a month, ${parts.join(' and ')}.`
+  const parts = activeGoals.slice(0, 2).map((g) =>
+    GOALS.reaches({
+      goal: g.name,
+      amount: money(g.target_amount),
+      month: monthLabel(leadMonths(g)),
+    })
+  )
+  return GOALS.pace({ amount: money(totalMonthly), goals: formatList(parts) })
 }
 
 /**

@@ -1,4 +1,4 @@
-/** One holding's sheet (HoldingDetailDrawer.tsx). */
+/** One holding's sheet (HoldingDetailDrawer.tsx), and the four classes by which the page filters (portfolioModel.ts). */
 import { defineCopy, select } from '../../../../shared/i18n/copy'
 
 const EN = {
@@ -16,6 +16,8 @@ const EN = {
     'Bonds & gold': 'Bonds & gold',
     Crypto: 'Crypto',
   }),
+  /** The filter that leaves none of them out. */
+  allKinds: 'All',
 
   // Its figures.
   marketValue: 'Market value',

@@ -45,6 +45,6 @@ export function whereTheLinkSignsIn(named = true, rule = CONFIRM_LINK_SIGN_IN): 
 /** What the confirm mails say first to someone who never signed up. */
 export function notYourSignUp(brand: string, rule = CONFIRM_LINK_SIGN_IN): string {
   return rule.sameBrowser
-    ? `Didn't sign up for ${brand}? Don't open the link.`
-    : `Didn't sign up for ${brand}? Ignore this mail.`;
+    ? CONFIRM_LINK.notYours({ brand })
+    : CONFIRM_LINK.notYoursIgnore({ brand });
 }

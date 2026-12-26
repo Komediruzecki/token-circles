@@ -718,7 +718,7 @@ const lasts = (hours: number) => (hours === 1 ? '1 hour' : `${hours} hours`);
  * as the rule is (shared/confirmLinkSignIn.ts).
  */
 const notYou = () =>
-  `${notYourSignUp(BRAND)} Nobody can use the account until this address is confirmed.`;
+  `${inMailLanguage(() => notYourSignUp(BRAND))} Nobody can use the account until this address is confirmed.`;
 
 /** What both confirm mails say to do once the link has expired (review M18). */
 const LINK_EXPIRED = 'Expired? Open it anyway and choose Send the link again.';

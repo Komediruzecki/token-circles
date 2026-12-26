@@ -1,5 +1,5 @@
-/** Bills: its section lines, and the words on its wheel. */
-import { defineCopy } from '../../../../shared/i18n/copy'
+/** Bills: its section lines, the words on its wheel, and when an item is due (clusterRecurringItems.ts). */
+import { defineCopy, plural } from '../../../../shared/i18n/copy'
 
 const EN = {
   thisMonth: 'This month',
@@ -16,6 +16,16 @@ const EN = {
   scan: 'Scan',
   /** The button that opens the list of known services to pick from. */
   catalog: 'Catalog',
+
+  // When an item is due, in the short: on a circle, in a list.
+  paid: 'Paid',
+  paidUntil: 'Paid until {day}',
+  overdue: plural({ other: '{n}d overdue' }),
+  dueToday: 'Due today',
+  dueTomorrow: 'Due tomorrow',
+  dueIn: plural({ other: 'Due in {n}d' }),
+  /** Several small categories in one circle, and an item without one. */
+  other: 'Other',
 
   // One item's sheet (RecurringDetailDrawer.tsx).
   /** The three dots, for a screen reader. */
