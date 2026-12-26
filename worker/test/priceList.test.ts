@@ -6,6 +6,7 @@ import {
   priceListFile,
   priceListLinks,
   priceListLines,
+  seesDatedPrice,
   type PriceList,
 } from '../src/priceList';
 
@@ -95,6 +96,21 @@ describe('over the API, signed out', () => {
     expect(plans.plans.map((plan) => plan.reference)).toEqual(
       Object.values(PLANS).map((plan) => plan.reference)
     );
+  });
+
+  it('sends the dated prices to Croatia and where no country is known, and to nobody else', async () => {
+    const dated = async (country?: string) => {
+      const res = await SELF.fetch('https://example.com/api/plans', {
+        cf: { country } as IncomingRequestCfProperties,
+      });
+      const { plans } = (await res.json()) as { plans: PlanDef[] };
+      return plans.filter((plan) => plan.reference !== null).length;
+    };
+    for (const country of ['HR', undefined, 'XX', 'T1']) {
+      expect(await dated(country), String(country)).toBe(3);
+    }
+    for (const country of ['DE', 'SI', 'US']) expect(await dated(country), country).toBe(0);
+    expect(seesDatedPrice('DE', 'everybody')).toBe(true);
   });
 
   it('answers 404 for a list there never was', async () => {

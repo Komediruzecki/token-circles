@@ -10,8 +10,8 @@ const EN = {
   recommended: 'Recommended',
   aMonth: '/mo',
   aYear: '/yr',
-  // Croatian in every language: the wording the Croatian Ministry of the Economy recommends.
-  priceOn: 'Cijena na {date}: {price}',
+  // In Croatian: "Cijena na {date}: {price}", the wording the Ministry of the Economy recommends.
+  priceOn: 'Price on {date}: {price}',
   priceList: 'Price list (CSV)',
   priceListOf: 'Price list of {date} (CSV)',
   everythingIn: 'Everything in {plan}, plus',

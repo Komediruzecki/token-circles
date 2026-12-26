@@ -9,6 +9,25 @@
  */
 import { PLANS, type PlanDef } from './plans';
 
+/**
+ * Who sees the dated price beside a price: visitors in Croatia, or everybody. The file is open to
+ * all either way.
+ */
+const DATED_PRICE_FOR: 'croatia' | 'everybody' = 'croatia';
+
+/**
+ * Whether a visitor sees the dated price, by the country Cloudflare names for the request
+ * (request.cf.country), which is read and not kept. Where it names none (local development, "XX",
+ * Tor's "T1") the price is shown.
+ */
+export function seesDatedPrice(
+  country: unknown,
+  shownTo: 'croatia' | 'everybody' = DATED_PRICE_FOR
+): boolean {
+  if (shownTo === 'everybody' || typeof country !== 'string') return true;
+  return country === 'HR' || country === 'XX' || !/^[A-Z]{2}$/.test(country);
+}
+
 /** Days an earlier list stays linked after the next one replaced it. */
 export const PRICE_LIST_DAYS = 30;
 
