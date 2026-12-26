@@ -13,6 +13,7 @@ import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { checkDayLabel } from '../../../../shared/balanceAnchors'
 import { formatDate } from '../../../../shared/dateFormat'
+import { formatPercent } from '../../../../shared/i18n/format'
 import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,
@@ -186,23 +187,28 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
 
   const lastCheckLabel = createMemo(() => {
     if (props.account.anchor_date && props.account.anchor_source !== 'migrated') {
-      return `Checked ${checkDayLabel(props.account.anchor_date)}`
+      return ACCOUNTS.checked({ day: checkDayLabel(props.account.anchor_date) })
     }
     if (props.account.starting_date) {
-      return `Started ${formatDate(props.account.starting_date)}`
+      return ACCOUNTS.started({ day: formatDate(props.account.starting_date) })
     }
-    return 'No balance check yet'
+    return ACCOUNTS.noCheck
   })
 
   const creditMeta = createMemo(() => {
     if (!takesCreditLine(props.account.type)) return null
     const parts: string[] = []
     if (typeof props.account.credit_limit === 'number' && props.account.credit_limit > 0) {
-      const label = props.account.type === 'credit' ? 'Limit' : 'Overdraft'
-      parts.push(`${label} ${wholeMoney(props.account.credit_limit)}`)
+      const amount = wholeMoney(props.account.credit_limit)
+      parts.push(
+        props.account.type === 'credit'
+          ? ACCOUNTS.limit({ amount })
+          : ACCOUNTS.overdraft({ amount })
+      )
     }
     if (typeof props.account.credit_rate === 'number' && props.account.credit_rate > 0) {
-      parts.push(`${props.account.credit_rate}% APR`)
+      const rate = formatPercent(props.account.credit_rate, { maximumFractionDigits: 10 })
+      parts.push(ACCOUNTS.rate({ rate }))
     }
     return parts.length > 0 ? parts.join(' · ') : null
   })
@@ -271,7 +277,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           <button
             type="button"
             class={styles.drawerClose}
-            aria-label="Close account details"
+            aria-label={ACCOUNTS.close}
             data-test-id="account-drawer-close"
             onClick={() => {
               props.onClose()
@@ -292,7 +298,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
         <div class={styles.drawerBalanceBox}>
           <div>
             <div class={shell.kpiLabel}>
-              {isPropertyAccount(props.account.type) ? 'Worth' : 'Current balance'}
+              {isPropertyAccount(props.account.type) ? ACCOUNTS.worth : ACCOUNTS.balance}
             </div>
             <div
               class={styles.drawerBalanceValue}
@@ -312,8 +318,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           {(firstDay) => (
             <div class={styles.drawerWorksBack} data-test-id="drawer-works-back">
               <p class={styles.drawerWorksBackText}>
-                Until {checkDayLabel(firstDay)}, the app works this balance back from your first
-                check: its balance less the rows in between.
+                {ACCOUNTS.worksBack({ day: checkDayLabel(firstDay) })}
               </p>
               <Writable>
                 <button
@@ -324,7 +329,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                     props.onOpenBalanceCheck(props.account, { opening: true })
                   }}
                 >
-                  Add opening balance
+                  {ACCOUNTS.addOpening}
                 </button>
               </Writable>
             </div>
@@ -335,9 +340,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           <div class={styles.drawerFlagBanner} data-test-id="drawer-flagged-check">
             <span class={shell.warmFlag}>
               <span class={shell.warmDot} aria-hidden="true" />
-              {flaggedCount() === 1
-                ? '1 balance check to review'
-                : `${flaggedCount()} balance checks to review`}
+              {ACCOUNTS.toReview(flaggedCount())}
             </span>
             <button
               type="button"
@@ -347,7 +350,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                 props.onOpenBalanceCheck(props.account)
               }}
             >
-              Review
+              {ACCOUNTS.review}
             </button>
           </div>
         </Show>
@@ -395,7 +398,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                 >
                   <path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
                 </svg>
-                Edit account
+                {ACCOUNTS.edit}
               </button>
             </Writable>
             <Show when={isActiveProfileAccount()}>
@@ -422,7 +425,9 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                   <path d="M9 12.5l2 2 4-4.5" />
                 </svg>
                 {/* A home's or a car's new value is a balance check on its day. */}
-                {isPropertyAccount(props.account.type) ? 'Update value' : 'Balance check'}
+                {isPropertyAccount(props.account.type)
+                  ? ACCOUNTS.updateValue
+                  : ACCOUNTS.balanceCheck}
               </button>
             </Show>
           </div>
@@ -432,7 +437,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
         <Show when={!isPropertyAccount(props.account.type) || recentTransactions().length > 0}>
           <div class={styles.drawerSection}>
             <div class={styles.drawerSectionHead}>
-              <span class={styles.drawerSectionLabel}>Recent transactions</span>
+              <span class={styles.drawerSectionLabel}>{ACCOUNTS.recent}</span>
               <a
                 ref={allEntries}
                 href={buildTransactionFilterHash({ accountId: props.account.id })}
@@ -442,7 +447,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                   props.onClose()
                 }}
               >
-                <span>All entries</span>
+                <span>{ACCOUNTS.allEntries}</span>
                 <svg
                   viewBox="0 0 24 24"
                   width="13"
@@ -465,13 +470,13 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                 <Switch
                   fallback={
                     <p class={styles.drawerEmptyCopy} data-test-id="drawer-no-transactions">
-                      No transactions recorded on this account yet.
+                      {ACCOUNTS.noEntries}
                     </p>
                   }
                 >
                   <Match when={listRead() === 'waiting'}>
                     <p class={styles.drawerEmptyCopy} data-test-id="drawer-transactions-loading">
-                      Loading transactions...
+                      {ACCOUNTS.loadingEntries}
                     </p>
                   </Match>
                   <Match when={listRead() === 'failed'}>
@@ -480,7 +485,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                       onRetry={() => void readAgain()}
                       focusTarget={() => allEntries}
                     >
-                      This account's transactions didn't load.
+                      {ACCOUNTS.entriesNotLoaded}
                     </DidNotLoad>
                   </Match>
                 </Switch>
@@ -495,7 +500,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                       <div class={styles.drawerTxRow} data-test-id="activity-item">
                         <div class={styles.drawerTxCopy}>
                           <div class={styles.drawerTxDesc} data-test-id="activity-desc">
-                            {tx.description || 'Untitled entry'}
+                            {tx.description || ACCOUNTS.untitled}
                           </div>
                           <div class={styles.drawerTxMeta}>
                             <Show when={tx.category_name}>

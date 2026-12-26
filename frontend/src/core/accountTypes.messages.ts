@@ -1,7 +1,17 @@
-/** The kinds of account in a short list: setup, and a new account in the import (components/AccountSelect.tsx). */
+/** The kinds of account: by their names, and in the short list of setup and of a new account in the import (components/AccountSelect.tsx). */
 import { defineCopy, select } from '../../../shared/i18n/copy'
 
 const EN = {
+  name: select({
+    giro: 'Giro / checking',
+    savings: 'Savings',
+    ib: 'Investment / brokerage',
+    cash: 'Cash',
+    credit: 'Credit card',
+    property: 'Property',
+  }),
+  /** One of a kind this version of the app doesn't know. */
+  other: 'Other account',
   short: select({
     giro: 'Giro / checking',
     savings: 'Savings',

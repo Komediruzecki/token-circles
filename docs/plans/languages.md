@@ -135,6 +135,8 @@ In the way:
    And around the list of Transactions: the bar of a selection with its dialogs, the sheet of filters, the
    entries that wait, the days and where an entry's money went (`transactionList.messages.ts`). The page, the
    sheet of an entry and the rules that repeat come after them.
+   And of Accounts: the circles, the sheet of one account and what each kind is called. The page and its form
+   come after them.
    When a bill falls due (`features/billDue.messages.ts`) has moved too, with what a bill's form says of a
    date far away.
    And of Bills: what it asks about a payment that hasn't shown up (`shared/billMissed.messages.ts`), about

@@ -7,9 +7,8 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { ChartFrame, ChartTooltip } from '../../components/charts'
 import { accountTypeIcon, knownAccountType } from '../../core/accountTypes'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
+import { ACCOUNTS } from './accounts.messages'
 import styles from './AccountsRedesign.module.css'
-import type { AccountType } from '../../../../shared/accountSchema'
-import type { TooltipEntry } from '../../components/charts'
 
 export interface AccountCircleItem {
   id: number
@@ -45,19 +44,7 @@ export function coreFontSizeFor(label: string): number {
   return 20
 }
 
-const TYPE_LABELS: Record<AccountType, string> = {
-  giro: 'Checking',
-  savings: 'Savings',
-  ib: 'Investment',
-  cash: 'Cash',
-  credit: 'Credit card',
-  property: 'Property',
-}
-
-function typeLabel(type: string): string {
-  const known = knownAccountType(type)
-  return known ? TYPE_LABELS[known] : 'Other account'
-}
+const typeLabel = (type: string): string => ACCOUNTS.kind(knownAccountType(type) ?? 'other')
 
 /** An account's kind as its icon, in the ink of what it stands in. */
 function TypeIcon(props: { type: string; size: number }) {
@@ -81,9 +68,9 @@ export const CIRCLES_DUAL_ORBIT_R = [116, 148] as const
 
 export default function AccountCircles(props: AccountCirclesProps) {
   const [localHover, setLocalHover] = createSignal<number | null>(null)
-  const [tooltip, setTooltip] = createSignal<{
-    title: string
-    entries: TooltipEntry[]
+  /** The circle whose name, kind and balance are shown beside it, and where that is. */
+  const [shown, setShown] = createSignal<{
+    node: AccountCircleItem
     xPercent: number
     yPercent: number
   } | null>(null)
@@ -118,7 +105,6 @@ export default function AccountCircles(props: AccountCirclesProps) {
 
       return {
         ...account,
-        kind: typeLabel(account.type),
         x: CIRCLES_CENTER + Math.cos(angle) * orbitR,
         y: CIRCLES_CENTER + Math.sin(angle) * orbitR,
         rad,
@@ -130,28 +116,21 @@ export default function AccountCircles(props: AccountCirclesProps) {
 
     const totalLabel = wholeMoney(total)
     const coreFontSize = coreFontSizeFor(totalLabel)
-    const countLabel = `${valid.length} ${valid.length === 1 ? 'account' : 'accounts'}`
 
     // The drawing is as tall as what stands in it, so that it is in the middle of its card.
     const orbit = ringRadii[ringRadii.length - 1]!
     const top = Math.min(CIRCLES_CENTER - orbit, ...nodes.map((n) => n.y - n.rad)) - 2
     const bottom = Math.max(CIRCLES_CENTER + orbit, ...nodes.map((n) => n.y + n.rad)) + 2
 
-    return { totalLabel, coreFontSize, countLabel, ringRadii, nodes, top, height: bottom - top }
+    return { totalLabel, coreFontSize, ringRadii, nodes, top, height: bottom - top }
   })
+  const countLabel = () => ACCOUNTS.count(model().nodes.length)
+  const sum = () => (props.centerLabel === 'money' ? 'money' : 'worth')
 
   const showNodeTooltip = (node: ReturnType<typeof model>['nodes'][number]) => {
     setHover(node.id)
-    setTooltip({
-      title: node.name,
-      entries: [
-        { label: 'Type', value: node.kind },
-        {
-          label: 'Balance',
-          value: formatCurrency(node.balance, getLocalCurrency()),
-          tone: node.balance < 0 ? 'negative' : 'default',
-        },
-      ],
+    setShown({
+      node,
       xPercent: (node.x / CIRCLES_VIEWBOX) * 100,
       yPercent: ((node.y - model().top) / model().height) * 100,
     })
@@ -159,24 +138,27 @@ export default function AccountCircles(props: AccountCirclesProps) {
 
   const clearNodeHover = () => {
     setHover(null)
-    setTooltip(null)
+    setShown(null)
   }
 
   return (
     <Show
       when={model().nodes.length > 0}
-      fallback={<p class={styles.emptyFilterCopy}>No accounts to plot yet.</p>}
+      fallback={<p class={styles.emptyFilterCopy}>{ACCOUNTS.noCircles}</p>}
     >
       <div class={styles.constellationWrap}>
         <ChartFrame
-          sentence={`Account circles showing ${props.centerLabel ?? 'net worth'} ${model().totalLabel} across ${model().countLabel}`}
+          sentence={ACCOUNTS.circlesOf(sum(), {
+            total: model().totalLabel,
+            accounts: countLabel(),
+          })}
           testId="account-circles-chart"
         >
           <svg
             class={styles.constellationSvg}
             viewBox={`0 ${model().top.toFixed(1)} ${CIRCLES_VIEWBOX} ${model().height.toFixed(1)}`}
             role="img"
-            aria-label={`Account circles showing ${props.centerLabel ?? 'net worth'} ${model().totalLabel}`}
+            aria-label={ACCOUNTS.circles(sum(), { total: model().totalLabel })}
           >
             <For each={model().ringRadii}>
               {(r) => (
@@ -200,7 +182,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
               text-anchor="middle"
               class={styles.coreLabel}
             >
-              {props.centerLabel === 'money' ? 'Money' : 'Net worth'}
+              {ACCOUNTS.sum(sum())}
             </text>
             <text
               x={CIRCLES_CENTER}
@@ -208,7 +190,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
               text-anchor="middle"
               class={styles.coreLabel}
             >
-              {model().countLabel}
+              {countLabel()}
             </text>
 
             <For each={model().nodes}>
@@ -218,7 +200,10 @@ export default function AccountCircles(props: AccountCirclesProps) {
                   classList={{ [styles.circleNodeOn]: activeHover() === node.id }}
                   tabIndex={0}
                   role="button"
-                  aria-label={`${node.name}: ${wholeMoney(node.balance)}. Open account details.`}
+                  aria-label={ACCOUNTS.openCircle({
+                    name: node.name,
+                    amount: wholeMoney(node.balance),
+                  })}
                   data-test-id={`account-circle-node-${node.id}`}
                   onClick={() => {
                     props.onSelect(node.id)
@@ -266,14 +251,21 @@ export default function AccountCircles(props: AccountCirclesProps) {
             </For>
           </svg>
 
-          <Show when={tooltip()}>
+          <Show when={shown()}>
             {(tip) => (
               <ChartTooltip
                 visible={true}
                 xPercent={tip().xPercent}
                 yPercent={tip().yPercent}
-                title={tip().title}
-                entries={tip().entries}
+                title={tip().node.name}
+                entries={[
+                  { label: ACCOUNTS.kindLabel, value: typeLabel(tip().node.type) },
+                  {
+                    label: ACCOUNTS.balanceLabel,
+                    value: formatCurrency(tip().node.balance, getLocalCurrency()),
+                    tone: tip().node.balance < 0 ? 'negative' : 'default',
+                  },
+                ]}
               />
             )}
           </Show>
@@ -301,7 +293,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
                   <TypeIcon type={node.type} size={16} />
                   <span class={styles.legendName}>{node.name}</span>
                   <span class={styles.srOnly} data-test-id="constellation-type">
-                    {node.kind}
+                    {typeLabel(node.type)}
                   </span>
                 </span>
                 <span

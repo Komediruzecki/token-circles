@@ -7,6 +7,7 @@
  * or colour. An edit sends the stored type back unchanged, so opening one here changes nothing.
  */
 import { isAccountType, storedAccountType } from '../../../shared/accountKinds'
+import { ACCOUNT_TYPE_NAMES as NAMES } from './accountTypes.messages'
 import type { AccountType } from '../../../shared/accountKinds'
 
 /**
@@ -14,15 +15,30 @@ import type { AccountType } from '../../../shared/accountKinds'
  * the stored id ("giro", "credit") before (first-week test run, B7).
  */
 export const ACCOUNT_TYPE_NAMES: Readonly<Record<AccountType, string>> = {
-  giro: 'Giro / checking',
-  savings: 'Savings',
-  ib: 'Investment / brokerage',
-  cash: 'Cash',
-  credit: 'Credit card',
-  property: 'Property',
+  get giro() {
+    return NAMES.name('giro')
+  },
+  get savings() {
+    return NAMES.name('savings')
+  },
+  get ib() {
+    return NAMES.name('ib')
+  },
+  get cash() {
+    return NAMES.name('cash')
+  },
+  get credit() {
+    return NAMES.name('credit')
+  },
+  get property() {
+    return NAMES.name('property')
+  },
 }
 
-/** What the type badge and the form say for an account of a type this build does not have. */
+/**
+ * What the form says for an account of a type this build does not have, until the form reads its own
+ * text for it. The badge has it from accountTypes.messages.ts.
+ */
 export const PLAIN_ACCOUNT = 'Other account'
 
 /**
@@ -38,7 +54,7 @@ export function knownAccountType(type: unknown): AccountType | null {
 /** The words a type badge shows: the type's name, or "Other account". */
 export function accountTypeBadge(type: unknown): string {
   const known = knownAccountType(type)
-  return known ? ACCOUNT_TYPE_NAMES[known] : PLAIN_ACCOUNT
+  return known ? NAMES.name(known) : NAMES.other
 }
 
 /** The badge colour each type has on the Accounts page; a plain account has the plain one. */

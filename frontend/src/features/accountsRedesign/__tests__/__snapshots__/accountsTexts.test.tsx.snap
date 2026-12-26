@@ -1,0 +1,175 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > the circles, at first and then 1`] = `
+[
+  "Account circles showing net worth €5,360 across 7 accounts",
+  "Account circles showing net worth €5,360",
+  "€5,360",
+  "Net worth",
+  "7 accounts",
+  "ACCOUNT-1: €900. Open account details.",
+  "ACCOUNT-2: €900. Open account details.",
+  "ACCOUNT-3: €900. Open account details.",
+  "ACCOUNT-4: €900. Open account details.",
+  "ACCOUNT-6: €900. Open account details.",
+  "ACCOUNT-7: €900. Open account details.",
+  "ACCOUNT-5: -€40. Open account details.",
+  "ACCOUNT-1",
+  "Checking",
+  "€900",
+  "ACCOUNT-2",
+  "Savings",
+  "€900",
+  "ACCOUNT-3",
+  "Investment",
+  "€900",
+  "ACCOUNT-4",
+  "Cash",
+  "€900",
+  "ACCOUNT-6",
+  "Property",
+  "€900",
+  "ACCOUNT-7",
+  "Other account",
+  "€900",
+  "ACCOUNT-5",
+  "Credit card",
+  "-€40",
+]
+`;
+
+exports[`in English > the circles, what else it says 1`] = `
+{
+  "no account": [
+    "No accounts to plot yet.",
+  ],
+  "one account": [
+    "Account circles showing net worth €900 across 1 account",
+    "Account circles showing net worth €900",
+    "1 account",
+  ],
+  "one, of what is not all": [
+    "Account circles showing money €900 across 1 account",
+    "Account circles showing money €900",
+    "Money",
+    "1 account",
+  ],
+  "over a card": [
+    "Type",
+    "Balance",
+    "-€40.00",
+  ],
+  "over one of a kind this version does not know": [
+    "Type",
+    "Balance",
+    "€900.00",
+  ],
+  "three, one without a balance": [
+    "Account circles showing net worth €1,800 across 2 accounts",
+    "Account circles showing net worth €1,800",
+    "€1,800",
+    "2 accounts",
+  ],
+  "two, of what is not all": [
+    "Account circles showing money €1,800 across 2 accounts",
+    "Account circles showing money €1,800",
+    "€1,800",
+    "Money",
+    "2 accounts",
+  ],
+}
+`;
+
+exports[`in English > the kinds of account 1`] = `
+[
+  "Giro / checking",
+  "Savings",
+  "Investment / brokerage",
+  "Cash",
+  "Credit card",
+  "Property",
+  "Other account",
+  "Giro / checking",
+  "Savings",
+  "Investment / brokerage",
+  "Cash",
+  "Credit card",
+  "Property",
+]
+`;
+
+exports[`in English > the sheet of an account, at first and then 1`] = `
+[
+  "ACCOUNT-A",
+  "Giro / checking",
+  "More actions for ACCOUNT-A",
+  "Close account details",
+  "Current balance",
+  "€800.00",
+  "No balance check yet",
+  "Edit account",
+  "Balance check",
+  "Recent transactions",
+  "All entries",
+  "Untitled entry",
+  "2 Dec 2026",
+  "+€10.00",
+  "WHAT-A",
+  "CAT-A ·",
+  "2 Dec 2026",
+  "-€10.00",
+]
+`;
+
+exports[`in English > the sheet of an account, what else it says 1`] = `
+{
+  "a card, since a day": [
+    "Credit card",
+    "Started 5 Jan 2026",
+    "Limit €900",
+  ],
+  "a check to review": [
+    "1 balance check to review",
+    "Review",
+  ],
+  "a home": [
+    "HOME-A",
+    "Property",
+    "More actions for HOME-A",
+    "Worth",
+    "Update value",
+  ],
+  "asked before it goes": [
+    "Delete this account?",
+    "Only an account with no transactions can be deleted, so move or delete its transactions first. Imported rows you deleted from it stay skipped on the next import; Import again on the Import page lets them back in.",
+    "Cancel",
+    "Delete",
+  ],
+  "checked, with an overdraft": [
+    "BANK-A · Giro / checking",
+    "Checked 1 Dec 2026",
+    "Overdraft €500 · 12.9% APR",
+  ],
+  "its entries not read": [
+    "This account's transactions didn't load.",
+    "Try again",
+  ],
+  "its entries on their way": [
+    "Loading transactions...",
+  ],
+  "no entries yet": [
+    "No transactions recorded on this account yet.",
+  ],
+  "of a kind this version does not know": [
+    "Other account",
+  ],
+  "two checks to review": [
+    "2 balance checks to review",
+    "Review",
+  ],
+  "worked back from its first check": [
+    "Until 3 Nov 2026, the app works this balance back from your first check: its balance less the rows in between.",
+    "Add opening balance",
+  ],
+}
+`;

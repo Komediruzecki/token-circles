@@ -117,6 +117,7 @@ const MOVED = [
   'components/WriteGate.tsx',
   'core/accessCleared.ts',
   'core/accessClearedNotice.ts',
+  'core/accountTypes.ts',
   'core/achievements/advice.ts',
   'core/achievements/badgeNews.ts',
   'core/achievements/definitions.ts',
@@ -153,6 +154,8 @@ const MOVED = [
   'core/webauthn.ts',
   'features/accountForm.ts',
   'features/AccountSheet.tsx',
+  'features/accountsRedesign/AccountCircles.tsx',
+  'features/accountsRedesign/AccountDetailDrawer.tsx',
   'features/accountsRedesign/AccountDialog.tsx',
   'features/analyticsRedesign',
   'features/ApiAccess.tsx',
@@ -404,6 +407,8 @@ const STAYS: Record<string, readonly string[]> = {
   'features/dashboardRedesign/SummaryCard.tsx': [
     '[data-info-tip], [data-summary-trace], [data-summary-parts]',
   ],
+  // For the form of an account, which has not moved yet.
+  'core/accountTypes.ts': ['Other account'],
   // Whose sign an entry without a category has.
   'features/transactionsRedesign/QueuedRows.tsx': ['Uncategorized'],
   // For the sheet of an entry, which has not moved yet.

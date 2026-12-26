@@ -781,6 +781,9 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   left open are kept by their id, and those kept under an English name before are read as well.
 - **The parts around the list of Transactions have moved** (`bulkBar.messages.ts`,
   `transactionFilters.messages.ts`, `transactionList.messages.ts`).
+- **The sheet of an account and the circles have moved** (`features/accountsRedesign/accounts.messages.ts`), and
+  what each kind of account is called (`core/accountTypes.messages.ts`). What a circle shows under the pointer
+  follows the language.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
