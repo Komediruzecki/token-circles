@@ -44,8 +44,14 @@ export default function MobileVerdictBar(props: MobileVerdictBarProps) {
         return
       }
       const rect = el.getBoundingClientRect()
-      const below = props.away === true && rect.top > window.innerHeight
-      setVisible((rect.bottom < 54 || below) && rect.height > 0)
+      const stripBottom =
+        document.querySelector<HTMLElement>('[data-rail-strip]')?.getBoundingClientRect().bottom ??
+        44
+      const title = el.closest('[data-page-container], main')?.querySelector<HTMLElement>('h1')
+      // Keep the page's h1 uncovered before the user scrolls past it under the phone top strip.
+      const titleGone = !title || title.getBoundingClientRect().bottom <= stripBottom
+      const below = props.away === true && titleGone && rect.top > window.innerHeight
+      setVisible((rect.bottom < Math.max(54, stripBottom + 10) || below) && rect.height > 0)
     }
 
     syncFromRect()

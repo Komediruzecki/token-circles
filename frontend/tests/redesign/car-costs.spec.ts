@@ -441,8 +441,14 @@ test('the figures stay in sight while the answers change', async ({ page }) => {
   await openGate(page)
   await page.setViewportSize({ width: 390, height: 560 })
   await open(page, [])
-  // On a phone the questions come first: the bar has both figures until the big one is on screen.
+  // On a phone the questions come first. The bar has both figures until the big one is on screen,
+  // from the moment the page's title has scrolled away: before that it lay over the title.
   const bar = page.getByTestId('car-verdict')
+  await expect(page.getByTestId('car-figure')).not.toBeInViewport()
+  await expect(bar).toBeHidden()
+  await page.evaluate(() => {
+    window.scrollTo(0, 60)
+  })
   await expect(bar).toBeVisible()
   await expect(bar).toContainText(/€\d+/)
   // A strip under the header, from edge to edge on the page's ground: nothing shows around it.
