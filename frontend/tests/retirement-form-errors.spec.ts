@@ -15,6 +15,7 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
+import { amountSays } from './line-form'
 import {
   E2E_BASE,
   gotoServerless,
@@ -60,7 +61,7 @@ const MODES: Mode[] = [
 
 const dialog = (page: Page): Locator => page.getByTestId('retirement-modal')
 const field = (page: Page, label: string): Locator =>
-  dialog(page).getByLabel(label, { exact: true })
+  dialog(page).getByRole('textbox', { name: label, exact: true })
 const submitGoal = (page: Page) => page.getByTestId('retirement-modal-submit').click()
 const saveButton = (page: Page): Locator => page.getByTestId('retirement-save-settings')
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
@@ -285,15 +286,20 @@ for (const mode of MODES) {
       const writes = watchWrites(page)
       await openPageAdd(page, 'add-retirement-goal-btn')
       await expect(dialog(page)).toBeVisible()
+      // Filled in where the plan knows it.
+      await field(page, 'Current age').fill('')
 
       await submitGoal(page)
 
       for (const [label, said] of [
         ['Goal name', 'Give the goal a name.'],
-        ['Target amount', 'Enter the amount you want to retire with.'],
+        ['Target amount', amountSays('Enter the amount you want to retire with.')],
         ['Current age', 'Enter your age as a whole number from 18 to 100.'],
         ['Retirement age', 'Enter the age you want to retire at, a whole number from 18 to 100.'],
-        ['Expected return (%)', 'Enter the return you expect each year, like 7, or 0 for none.'],
+        [
+          'Expected return',
+          amountSays('Enter the return you expect each year, like 7, or 0 for none.'),
+        ],
       ] as const) {
         await expect(field(page, label)).toHaveAttribute('aria-invalid', 'true')
         await expect(field(page, label)).toHaveAccessibleDescription(said)
@@ -304,15 +310,15 @@ for (const mode of MODES) {
       await field(page, 'Target amount').fill('0')
       await field(page, 'Current age').fill('38')
       await field(page, 'Retirement age').fill('60')
-      await field(page, 'Expected return (%)').fill('25')
+      await field(page, 'Expected return').fill('25')
       await submitGoal(page)
 
       await expect(field(page, 'Goal name')).not.toHaveAttribute('aria-invalid', 'true')
       await expect(field(page, 'Target amount')).toHaveAccessibleDescription(
-        'Enter a target more than zero.'
+        amountSays('Enter a target more than zero.')
       )
-      await expect(field(page, 'Expected return (%)')).toHaveAccessibleDescription(
-        'Enter a return from 0 to 20.'
+      await expect(field(page, 'Expected return')).toHaveAccessibleDescription(
+        amountSays('Enter a return from 0 to 20.')
       )
       await expect(field(page, 'Target amount')).toBeFocused()
       expect(writes).toEqual([])
@@ -331,7 +337,7 @@ for (const mode of MODES) {
       await field(page, 'Saved so far').fill('42000,50')
       await field(page, 'Current age').fill('38')
       await field(page, 'Retirement age').fill('60')
-      await field(page, 'Expected return (%)').fill('0')
+      await field(page, 'Expected return').fill('0')
       await submitGoal(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -343,7 +349,7 @@ for (const mode of MODES) {
       // Opened for editing at 0 %, where it used to open at 7 %.
       await card(page, name).getByTestId('retirement-goal-edit-btn').click()
       await expect(field(page, 'Goal name')).toHaveValue(name)
-      await expect(field(page, 'Expected return (%)')).toHaveValue('0')
+      await expect(field(page, 'Expected return')).toHaveValue('0')
       await field(page, 'Goal name').fill(`${name}-renamed`)
       await submitGoal(page)
 
@@ -370,7 +376,7 @@ for (const mode of MODES) {
       await field(page, 'Target amount').fill('500000')
       await field(page, 'Current age').fill('40')
       await field(page, 'Retirement age').fill('67')
-      await field(page, 'Expected return (%)').fill('5')
+      await field(page, 'Expected return').fill('5')
       await submitGoal(page)
       await expect(card(page, name)).toBeVisible()
       const goals = (

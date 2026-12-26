@@ -204,8 +204,8 @@ describe('every form field wears the field outline', () => {
   it('finds the fields: most controls in the app wear the token', () => {
     const outlined = all.filter(({ drawn }) => drawn.some(([, value]) => FIELD.test(value)))
     // Fewer with every form that moves to a line (components/lineForm), whose fields have no box.
-    expect(all.length).toBeGreaterThan(200)
-    expect(outlined.length).toBeGreaterThan(180)
+    expect(all.length).toBeGreaterThan(100)
+    expect(outlined.length).toBeGreaterThan(all.length * 0.8)
   })
 
   it('names only boxes that are still there', () => {

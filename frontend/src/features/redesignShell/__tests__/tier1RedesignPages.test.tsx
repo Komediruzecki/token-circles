@@ -26,6 +26,7 @@ vi.mock('../../../core/api', async (importOriginal) => {
   }
 })
 
+import { answerTo } from '../../../components/lineForm/testing'
 import { api } from '../../../core/api'
 import { __forgetSharedReadForTest } from '../../../core/dataVersions'
 import { BILLS_PATH } from '../../dashboardRedesign/dashboardBills'
@@ -316,16 +317,13 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
 
     // Worker deadline column is preserved when editing a goal, and no duplicate view-only-banner.
     expect(host.querySelectorAll('[data-test-id="view-only-banner"]').length).toBe(0)
-    const editBtn = host.querySelector(
-      'button[aria-label*="Edit Early retirement pot"]'
-    ) as HTMLButtonElement | null
-    if (editBtn) {
-      editBtn.click()
-      const dateInput = host.querySelector('input[type="date"]') as HTMLInputElement | null
-      expect(dateInput?.value).toBe('2040-06-30')
-      const closeBtn = host.querySelector('button[aria-label="Close"]') as HTMLButtonElement | null
-      closeBtn?.click()
-    }
+    host
+      .querySelector<HTMLButtonElement>('button[aria-label*="Edit Early retirement pot"]')!
+      .click()
+    const dialog = document.querySelector('[data-test-id="retirement-modal"]')!
+    expect(answerTo(dialog, 'Target date')).toBe('2040-06-30')
+    ;[...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click()
+    expect(document.querySelector('[data-test-id="retirement-modal"]')).toBeNull()
 
     // Toggle Advanced mode reveals net worth & inflation fields
     ;(host.querySelector('[data-test-id="retirement-mode-advanced"]') as HTMLButtonElement).click()

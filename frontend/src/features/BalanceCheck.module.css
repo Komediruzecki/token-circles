@@ -210,10 +210,6 @@
   outline-offset: -1px;
 }
 
-.input[type='date'] {
-  appearance: none;
-}
-
 /* An amount, with the sign of its currency in the box before it. --sign is how many letters that has. */
 .money {
   display: grid;

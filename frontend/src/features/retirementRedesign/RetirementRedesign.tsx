@@ -9,14 +9,14 @@
  *   checkmarks, straight-segment SVG projection computed via shared/retirement.ts, neutral dashed
  *   ±3% return range, opaque >= 12px milestone tags, 4-column readout strip).
  * - Full-width 3-column Retirement goals card row (fixes legacy 50%-width desktop bug) with
- *   real CRUD modal via createRetirementGoalForm + usePageAdds('retirement', { 'retirement-goal' }).
+ *   Edit/Delete actions. A goal is added and changed in RetirementGoalDialog.tsx.
  * - Full WriteGate protection (WriteForm, Writable).
  */
 import { createMemo, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { formatPercent, shortSymbol } from '../../../../shared/i18n/format'
 import { fieldErrorsOf } from '../../../../shared/refusal'
-import { isMonth } from '../../../../shared/retirement'
+import { ageAt, isMonth } from '../../../../shared/retirement'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
 import { DEFAULT_SETTINGS, normalizeSettings, round } from '../../../../shared/retirementSettings'
 import {
@@ -49,9 +49,6 @@ import { activeIsReadOnly } from '../../core/profileAccess'
 import { slots, withSlots } from '../../core/richText'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { createViewChoice } from '../../core/viewChoice'
-import { useSheetViewport } from '../../core/visualViewport'
-import { WORDS } from '../../core/words.messages'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localMonth } from '../../utils/period'
 import { MONTHLY_SAVING_SCALE } from '../../utils/sliderScale'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -59,6 +56,7 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
 import { layoutProjection, LIFESTYLE_COLOURS } from './projectionLayout'
 import { RETIREMENT } from './retirement.messages'
+import RetirementGoalDialog from './RetirementGoalDialog'
 import {
   buildChartPoints,
   buildProjectionBundle,
@@ -166,8 +164,6 @@ export default function RetirementRedesign() {
 
   const [goals, setGoals] = createSignal<RetirementGoal[]>([])
   const [showAddModal, setShowAddModal] = createSignal(false)
-  const [editingGoal, setEditingGoal] = createSignal<RetirementGoal | null>(null)
-  useSheetViewport(() => showAddModal() || editingGoal() !== null)
 
   // The plan is written elsewhere too: Gross to Net puts its net in as the monthly income.
   const planVersion = () => untrack(() => entityVersion('retirement'))
@@ -196,21 +192,14 @@ export default function RetirementRedesign() {
     failure: () => RETIREMENT.planNotSaved,
   })
 
-  const goalForm = createRetirementGoalForm({
-    onSaved: () => {
-      closeGoalModal()
-    },
-  })
+  const closeGoalModal = () => {
+    setShowAddModal(false)
+  }
+  const goalForm = createRetirementGoalForm({ onSaved: closeGoalModal })
 
   const openGoalModal = (goal: RetirementGoal | null) => {
-    setEditingGoal(goal)
-    goalForm.open(goal)
+    goalForm.open(goal, ageAt(bornIn(), startMonth()))
     setShowAddModal(true)
-  }
-
-  function closeGoalModal() {
-    setShowAddModal(false)
-    setEditingGoal(null)
   }
 
   usePageAdds('retirement', {
@@ -1680,202 +1669,8 @@ export default function RetirementRedesign() {
         </div>
       </Show>
 
-      {/* Add / Edit Retirement Goal modal */}
       <Show when={showAddModal()}>
-        <div
-          class={shell.modalOverlay}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="retirement-modal-title"
-          data-test-id="retirement-modal-overlay"
-          ref={(el) => {
-            dialogFocus(el, { onEscape: closeGoalModal })
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeGoalModal()
-          }}
-        >
-          <div class={shell.modal} data-test-id="retirement-modal">
-            <div class={shell.modalHeader}>
-              <h2
-                id="retirement-modal-title"
-                class={shell.modalTitle}
-                data-test-id="retirement-modal-title"
-              >
-                {editingGoal() ? RETIREMENT.editRetirementGoal : RETIREMENT.addRetirementGoal}
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label={RETIREMENT.closeGoal}
-                data-test-id="retirement-modal-close"
-                onClick={closeGoalModal}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <form class={shell.formGrid} {...goalForm.attrs}>
-              <FormNotice form={goalForm} testId="retirement-form-notice" />
-
-              <Field form={goalForm} name="name" label={RETIREMENT.goalName}>
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    data-test-id="retirement-form-name"
-                    value={goalForm.values.name}
-                    placeholder={RETIREMENT.goalNameExample}
-                    onInput={(e) => {
-                      goalForm.set('name', e.currentTarget.value)
-                    }}
-                  />
-                )}
-              </Field>
-
-              <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="target_amount" label={RETIREMENT.target}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="retirement-form-target-amount"
-                      value={goalForm.values.target_amount}
-                      onInput={(e) => {
-                        goalForm.set('target_amount', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field form={goalForm} name="current_amount" label={RETIREMENT.savedSoFar}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="retirement-form-current-amount"
-                      value={goalForm.values.current_amount}
-                      onInput={(e) => {
-                        goalForm.set('current_amount', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-              </div>
-
-              <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="current_age" label={RETIREMENT.currentAge}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="numeric"
-                      class={shell.textInput}
-                      data-test-id="retirement-form-current-age"
-                      value={goalForm.values.current_age}
-                      onInput={(e) => {
-                        goalForm.set('current_age', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field form={goalForm} name="retirement_age" label={RETIREMENT.retirementAge}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="numeric"
-                      class={shell.textInput}
-                      data-test-id="retirement-form-retirement-age"
-                      value={goalForm.values.retirement_age}
-                      onInput={(e) => {
-                        goalForm.set('retirement_age', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-              </div>
-
-              <div class={shell.formTwoCol}>
-                <Field form={goalForm} name="monthly_contribution" label={RETIREMENT.contribution}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="retirement-form-monthly-contribution"
-                      value={goalForm.values.monthly_contribution}
-                      onInput={(e) => {
-                        goalForm.set('monthly_contribution', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field form={goalForm} name="expected_return_rate" label={RETIREMENT.returnRate}>
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="retirement-form-expected-return"
-                      value={goalForm.values.expected_return_rate}
-                      onInput={(e) => {
-                        goalForm.set('expected_return_rate', e.currentTarget.value)
-                      }}
-                    />
-                  )}
-                </Field>
-              </div>
-
-              <Field form={goalForm} name="deadline" label={RETIREMENT.targetDate}>
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    class={shell.textInput}
-                    data-test-id="retirement-form-target-date"
-                    value={goalForm.values.deadline}
-                    onInput={(e) => {
-                      goalForm.set('deadline', e.currentTarget.value)
-                    }}
-                  />
-                )}
-              </Field>
-
-              <div class={shell.modalFooter} data-test-id="retirement-modal-footer">
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  data-test-id="retirement-modal-cancel"
-                  onClick={closeGoalModal}
-                >
-                  {WORDS.cancel}
-                </button>
-                <SubmitButton
-                  busy={goalForm.submitting()}
-                  class={shell.btnPrimary}
-                  data-test-id="retirement-modal-submit"
-                >
-                  {editingGoal() ? RETIREMENT.saveGoal : RETIREMENT.createGoal}
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
+        <RetirementGoalDialog form={goalForm} onClose={closeGoalModal} />
       </Show>
     </div>
   )

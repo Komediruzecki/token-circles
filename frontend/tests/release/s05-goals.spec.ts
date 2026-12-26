@@ -6,7 +6,7 @@
  * read "Due today". Before #581 local-first stored retirement goals in the savings-goal store, so
  * each page listed the other's goals.
  */
-import { setAmount, setDay } from '../line-form'
+import { ensureLine, setAmount, setDay } from '../line-form'
 import { openPageAdd } from '../test-helpers'
 import { hasBadgeRecord } from './badge-helpers'
 import { switchTo } from './profile-helpers'
@@ -235,7 +235,9 @@ localTest.describe('5.16.0 s5 goals [local]', () => {
       await page.getByTestId('retirement-form-current-amount').fill('10000')
       await page.getByTestId('retirement-form-current-age').fill('40')
       await page.getByTestId('retirement-form-retirement-age').fill('67')
-      await page.getByTestId('retirement-form-target-date').fill(isoDaysAgo(-365 * 27))
+      const by = page.getByTestId('retirement-form-target-date')
+      await ensureLine(modal, 'deadline', by)
+      await setDay(by, isoDaysAgo(-365 * 27))
       await page.getByTestId('retirement-form-monthly-contribution').fill('400')
       await page.getByTestId('retirement-form-expected-return').fill('5')
       await page.getByTestId('retirement-modal-submit').click()

@@ -64,6 +64,12 @@
   background-repeat: no-repeat;
 }
 
+/* An iPhone draws a date box left to itself as a menu button, with a padding and a content-box of its own:
+   as wide as its row it ran 18 px past it. */
+:root input:is([type='date'], [type='month'], [type='time'], [type='datetime-local']) {
+  appearance: none;
+}
+
 :root input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.75;
   cursor: pointer;

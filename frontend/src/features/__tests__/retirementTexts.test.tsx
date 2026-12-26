@@ -202,7 +202,10 @@ const STEADY: readonly Scene[] = [
   }),
   scene('a new goal', { act: newGoal }),
   scene('a goal opened to edit', { goals: { goals: [BRIDGE] }, act: editGoal }),
-  scene('a goal with nothing in it', { act: inOrder(newGoal, saveGoal) }),
+  scene('a goal with nothing in it', {
+    says: plan({ birthMonth: null }),
+    act: inOrder(newGoal, saveGoal),
+  }),
   added('a goal is added', { id: 3 }),
   added('a goal is not added', 'offline'),
   added('a goal is refused without a reason', 'breaks'),
@@ -473,14 +476,11 @@ describe('the projection, word for word', () => {
 
 const DIALOG = [
   'Goal name',
-  'Early retirement pot',
-  'Target amount',
-  'Saved so far',
+  ...['€', 'Target amount', '€', 'Saved so far'],
   'Current age',
   'Retirement age',
-  'Monthly contribution',
-  'Expected return (%)',
-  'Target date (optional)',
+  ...['€', 'Monthly contribution', 'Expected return', '%'],
+  'Target date',
   'Cancel',
 ]
 const NEW = ['Add retirement goal', 'Close retirement goal dialog']
@@ -530,25 +530,24 @@ describe('the goals, word for word', () => {
   })
 
   it.each([
-    ['a new goal', [...NEW, ...DIALOG, 'Create goal']],
+    ['a new goal', [...NEW, ...DIALOG, 'Add']],
     [
       'a goal opened to edit',
-      ['Edit retirement goal', 'Close retirement goal dialog', ...DIALOG, 'Save changes'],
+      ['Edit retirement goal', 'Close retirement goal dialog', ...DIALOG, 'Save'],
     ],
     [
       'a goal with nothing in it',
       [
         ...NEW,
-        ...['Goal name', 'Early retirement pot', 'Give the goal a name.'],
-        ...['Target amount', 'Enter the amount you want to retire with.'],
-        'Saved so far',
+        ...['Goal name', 'Give the goal a name.'],
+        ...['€', 'Target amount', 'Enter the amount you want to retire with.'],
+        ...['€', 'Saved so far'],
         ...['Current age', 'Enter your age as a whole number from 18 to 100.'],
         'Retirement age',
         'Enter the age you want to retire at, a whole number from 18 to 100.',
-        'Monthly contribution',
-        'Expected return (%)',
+        ...['€', 'Monthly contribution', 'Expected return', '%'],
         'Enter the return you expect each year, like 7, or 0 for none.',
-        ...['Target date (optional)', 'Cancel', 'Create goal'],
+        ...['Target date', 'Cancel', 'Add'],
       ],
     ],
   ])('%s', async (scene, says) => {
