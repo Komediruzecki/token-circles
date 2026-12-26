@@ -396,9 +396,8 @@ describe('Balance check', () => {
     expect(document.activeElement).toBe(field('balance-check-today-input'))
   })
 
-  // Every account is kept in the profile's one currency (worker/src/base-currency.ts), whatever the bank
-  // keeps it in: the field says which.
-  it('says in the field which currency the balance counts in', async () => {
+  // The app counts a profile in its main currency, whatever an account's bank keeps it in.
+  it('says in the field, and with it, which currency the balance counts in', async () => {
     show()
     await shown('balance-check-enter-today')
     press('balance-check-enter-today')
@@ -406,8 +405,10 @@ describe('Balance check', () => {
     const sign = () =>
       field('balance-check-today-input').parentElement!.querySelector('[data-sign]')?.textContent
     expect(sign()).toBe('€')
+    expect(describedBy('balance-check-today-input')).toBe('€')
     showCurrency('USD')
     expect(sign()).toBe('$')
+    expect(describedBy('balance-check-today-input')).toBe('$')
     showCurrency('EUR')
   })
 

@@ -158,6 +158,9 @@ describe('Update value', () => {
     fill('property-value-day', '')
     press(find('property-value-save')!)
     expect(saidUnder('property-value-worth')).toBe("Enter what it's worth, like 230000.")
+    // What it is worth in comes first, for a reader who can't see the sign.
+    const [first] = field('property-value-worth').getAttribute('aria-describedby')!.split(' ')
+    expect(document.getElementById(first!)?.textContent).toBe('€')
     expect(saidUnder('property-value-day')).toBe('Enter the day of this value.')
     fill('property-value-worth', '-5')
     expect(saidUnder('property-value-worth')).toBe("Enter what it's worth, like 230000.")

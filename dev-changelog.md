@@ -368,9 +368,9 @@ none` as a declaration without a value, so in the build every date row kept its 
   `scripts/walk-tours.mjs` presses both.
 - **The catalog of subscriptions**: its groups have ids, and its words are in `SubscriptionCatalogModal.messages.ts`.
 - **One capital** in a title, a label and a button, the pages' names included. `oneCapital.test.ts` reads every shown text
-  and fails on a second one. `NOT_READ` and `FORMS` name what still has two (the bill, category and account forms, and the
-  Import page): take an entry out with the branch that rewrites it. The rule is in [docs/languages.md](docs/languages.md)
-  and [DESIGN.md](DESIGN.md).
+  and fails on a second one. `NOT_READ` and `FORMS` name what still has two (the forms of a bill, a category, an account, a
+  holding and a housing cost, and the Import page): take an entry out with the branch that rewrites it. The rule is in
+  [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
 
 ### Sheets, figures and messages, the second look
 
