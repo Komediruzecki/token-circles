@@ -9,11 +9,15 @@ import type { Page } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-/** What has faded so far, once nothing on the messages' box moves any more. */
+/**
+ * What has faded so far, once nothing on the messages' box moves any more. A frame later, so that each
+ * fade has been reported, also where the page was too busy to draw any of it.
+ */
 const faded = async (page: Page) => {
-  await page
-    .locator('[data-toast-container]')
-    .evaluate((box) => Promise.allSettled(box.getAnimations().map((fade) => fade.finished)))
+  await page.locator('[data-toast-container]').evaluate(async (box) => {
+    await Promise.allSettled(box.getAnimations().map((fade) => fade.finished))
+    await new Promise(requestAnimationFrame)
+  })
   return page.evaluate(() => (window as unknown as { faded: string[] }).faded.join(' '))
 }
 
@@ -56,7 +60,8 @@ test('a message fades in at the top with a dialog, and at the foot when it shuts
   page,
 }) => {
   await withMessage(page)
-  // The box itself fades in as the page opens, which the record began too late for, or just in time.
+  // The box fades in with its first message: this one, or the example's badges if they came before the
+  // record began.
   const before = await faded(page)
   expect(before).toMatch(/^(Foot)?$/)
   await thereAndBack(page)
