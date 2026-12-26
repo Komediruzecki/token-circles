@@ -45,7 +45,7 @@ const HEADER =
 /** Every list there has been, the oldest first. */
 export const PRICE_LISTS: readonly PriceList[] = [
   {
-    publishedAt: '2026-12-26T11:00:00.000Z',
+    publishedAt: '2026-12-26T20:30:00.000Z',
     lines: [
       HEADER,
       'Basic (monthly),3.00,EUR,,3.00,10.09.2026.',

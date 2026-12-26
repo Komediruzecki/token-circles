@@ -27,7 +27,7 @@ describe('the price list', () => {
   it('is never rewritten: every published list, copied here when it is added', () => {
     expect(PRICE_LISTS).toEqual([
       {
-        publishedAt: '2026-12-26T11:00:00.000Z',
+        publishedAt: '2026-12-26T20:30:00.000Z',
         lines: [
           'Naziv usluge,Maloprodajna cijena,Valuta,Poseban oblik prodaje,Dodatna cijena,Datum dodatne cijene',
           'Basic (monthly),3.00,EUR,,3.00,10.09.2026.',
@@ -99,7 +99,7 @@ describe('over the API, signed out', () => {
       newest.headers.get('Content-Disposition')?.split("filename*=UTF-8''")[1] ?? ''
     );
     expect(name).toBe(
-      `webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_P-01_1_26.12.2026_12:00.csv`
+      `webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_P-01_1_26.12.2026_21:30.csv`
     );
     const byName = (asked: string) =>
       plansRoutes.request(`/api/price-lists/${encodeURIComponent(asked)}`, {}, seller);

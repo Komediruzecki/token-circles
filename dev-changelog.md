@@ -9,6 +9,31 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.2.0] — 2026-12-26
+
+### What the user changelog says in fewer lines (6.2.0)
+
+- `CHANGELOG.md` had 91 lines for this release, too many for one window. It has 54: lines about one thing are one
+  line, the themes and the forms stand first, and what is polish only is here: the capitals of titles, labels, buttons
+  and Import's tabs, the light over a page's figures, the text sizes, the sheets of Contact support, Free alternatives
+  and a budget's rollover, the example in Paste CSV, the heading of a day over its entries, and the log in Settings.
+
+### The price list as a file, and a dated price beside each plan (#1061)
+
+- **`GET /api/price-list.csv`** (`worker/src/priceList.ts`) needs no account and any site may read it. `PRICE_LISTS` only
+  grows: a price change adds a list at its end, and `priceList.test.ts` fails while the newest one isn't what `plans.ts`
+  says. A list replaced in the last 30 days stays linked under the plans, at `/api/price-lists/<name>`, and is found by
+  the part of its name from `_P-01_` on, so also after the seller's address changed.
+- **`publishedAt` is part of the file's name.** The first list's is this release's moment. It never changes after the tag.
+- **The dated price** ("Price on 10 September 2026") goes to visitors in Croatia by `request.cf.country`, and to
+  everybody where Cloudflare names no country. `DATED_PRICE_FOR` switches it to everybody.
+
+### An update brings the files without a hash in their name (pwa-kit)
+
+- The new version's cache was filled from the old one for every file both list. `theme-init.js`, the manifest and the icons
+  keep their name when they change, so a changed one never arrived. Only hashed names are copied now
+  (`packages/pwa-kit/src/sw-runtime.ts`).
+
 ### An explanation stays at its (i) while the page loads
 
 - **An open `InfoTip` follows the page's height,** not only its scroll and the window's size: figures that arrive above it
