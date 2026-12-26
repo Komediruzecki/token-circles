@@ -7,6 +7,7 @@
  * this browser's store.
  */
 import { expect, test } from '@playwright/test'
+import { small } from './fingertips'
 import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -177,7 +178,19 @@ test.describe('balance checks, at 360 px', () => {
     await expect(dialog.getByTestId('balance-check-today-save')).toBeInViewport()
     await expect(dialog.getByTestId('balance-check-enter-today')).toHaveCount(0)
     await expectFits(dialog)
-    await expectFingertips(dialog, 5)
+    // "Overdrawn" is drawn 36 px high, and a finger gets it 4 px around as well.
+    expect(await small(page, { within: '[data-test-id="balance-check"]' })).toEqual([])
+
+    // What is asked has room for its last word on the narrowest phone too.
+    await page.setViewportSize({ width: 320, height: 640 })
+    const beyond = dialog
+      .getByText("Your bank's balance now", { exact: true })
+      .evaluate((words) => {
+        const row = words.closest('[data-line]')!.getBoundingClientRect()
+        return words.getBoundingClientRect().left + words.scrollWidth - row.right
+      })
+    expect(await beyond).toBeLessThanOrEqual(0)
+    await page.setViewportSize({ width: 360, height: 740 })
 
     await reset.getByTestId('balance-check-accept').click()
     await expect(dialog.getByTestId('balance-check-reset')).toHaveCount(0)

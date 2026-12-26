@@ -10,6 +10,7 @@
 import { Suspense } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { give, saidOf, valueOf } from '../../components/lineForm/testing'
 import { apiGet, apiPost } from '../../core/api'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { showCurrency } from '../../core/shownCurrency'
@@ -103,27 +104,19 @@ const cancel = (saveTestId: string) => {
   button.click()
 }
 const fill = (testId: string, value: string) => {
-  const input = field(testId)
-  input.value = value
-  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  give(find(testId)!, value)
 }
+/** What a question holds: the amount as it was typed, a day as YYYY-MM-DD. */
+const held = (testId: string) => valueOf(find(testId)!)
 /** All that is said with a field. */
 const describedBy = (testId: string) =>
   (find(testId)!.getAttribute('aria-describedby') ?? '')
     .split(' ')
     .map((id) => document.getElementById(id)?.textContent ?? '')
     .join(' ')
-/** What a marked field says under itself, or '' while it isn't marked. Its currency's sign is said first. */
-const saidUnder = (testId: string) => {
-  const input = find(testId)!
-  if (input.getAttribute('aria-invalid') !== 'true') return ''
-  return (input.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .map((id) => document.getElementById(id))
-    .filter((part) => part !== null && !part.hasAttribute('data-sign'))
-    .map((part) => part!.textContent)
-    .join(' ')
-}
+/** What a marked field says under itself, or '' while it isn't marked. */
+const saidUnder = (testId: string) =>
+  find(testId)!.getAttribute('aria-invalid') === 'true' ? saidOf(find(testId)!) : ''
 const shown = (testId: string) =>
   vi.waitFor(() => {
     expect(find(testId)).not.toBeNull()
@@ -331,16 +324,16 @@ describe('Balance check', () => {
 
     // Pressed first: its digits come after the minus.
     press('balance-check-today-input-below')
-    expect(field('balance-check-today-input').value).toBe('-')
+    expect(held('balance-check-today-input')).toBe('-')
     expect(owed().getAttribute('aria-pressed')).toBe('true')
     expect(document.activeElement).toBe(field('balance-check-today-input'))
     press('balance-check-today-input-below')
-    expect(field('balance-check-today-input').value).toBe('')
+    expect(held('balance-check-today-input')).toBe('')
 
     // Zero has no other side: the digits are what is missing, so the field has focus.
     fill('balance-check-today-input', '0')
     press('balance-check-today-input-below')
-    expect(field('balance-check-today-input').value).toBe('0')
+    expect(held('balance-check-today-input')).toBe('0')
     expect(document.activeElement).toBe(field('balance-check-today-input'))
 
     // Typed first: above zero on a card it says what that means, and which button turns it.
@@ -348,7 +341,7 @@ describe('Balance check', () => {
     const described = () => describedBy('balance-check-today-input')
     expect(described()).toContain('That is money the bank owes you. If you owe it, press "Owed".')
     press('balance-check-today-input-below')
-    expect(field('balance-check-today-input').value).toBe('-535.90')
+    expect(held('balance-check-today-input')).toBe('-535.90')
     expect(described()).not.toContain('press "Owed"')
     press('balance-check-today-save')
 
@@ -392,7 +385,7 @@ describe('Balance check', () => {
     // The button goes with the minus, and leaves focus in the field.
     press('balance-check-today-input-below')
     expect(find('balance-check-today-input-below')).toBeNull()
-    expect(field('balance-check-today-input').value).toBe('5')
+    expect(held('balance-check-today-input')).toBe('5')
     expect(document.activeElement).toBe(field('balance-check-today-input'))
   })
 
@@ -403,7 +396,7 @@ describe('Balance check', () => {
     press('balance-check-enter-today')
     await shown('balance-check-today-input')
     const sign = () =>
-      field('balance-check-today-input').parentElement!.querySelector('[data-sign]')?.textContent
+      find('balance-check-today-input')!.closest('label')!.querySelector('[data-sign]')?.textContent
     expect(sign()).toBe('€')
     expect(describedBy('balance-check-today-input')).toBe('€')
     showCurrency('USD')
@@ -440,7 +433,7 @@ describe('Balance check', () => {
     }
     // What was cancelled is not there the next time.
     press('balance-check-enter-today')
-    expect(field('balance-check-today-input').value).toBe('')
+    expect(held('balance-check-today-input')).toBe('')
   })
 
   it('lists the flagged checks, and opens one', () => {
@@ -736,7 +729,6 @@ describe('an account that works back from its first check', () => {
     expect(note).not.toMatch(/—/)
 
     press('balance-check-add-opening')
-    expect(field('balance-check-opening-day').max).toBe('2026-03-09')
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(find('balance-check-opening-day'))
     })
@@ -748,10 +740,12 @@ describe('an account that works back from its first check', () => {
     expect(saidUnder('balance-check-opening-balance')).toBe(
       'Enter the balance as a number, like 1250.00.'
     )
+    // The balance's own day is asked for only when it isn't the opening day.
+    expect(find('balance-check-opening-balance-day')).toBeNull()
+    press('line-add-balance_date')
     expect(saidUnder('balance-check-opening-balance-day')).toBe('')
-    // A day on or after the check is out of the date field's range, and is said under it.
+    // A day on or after the check is too late, and that is said under it.
     fill('balance-check-opening-day', '2026-03-10')
-    expect((find('balance-check-opening-form') as HTMLFormElement).checkValidity()).toBe(false)
     expect(saidUnder('balance-check-opening-day')).toBe(
       'The account has to open before its first balance check.'
     )
@@ -797,16 +791,15 @@ describe('an account that works back from its first check', () => {
     })
   })
 
-  it('sends nothing while the day of the balance is half typed', async () => {
+  it('sends nothing while what is typed for the day of the balance names no day', async () => {
     const card = await addCard()
     showCard(card)
     await shown('balance-check-add-opening')
     press('balance-check-add-opening')
     fill('balance-check-opening-day', '2026-02-01')
     fill('balance-check-opening-balance', '1000')
-    // "10.03." with no year: the browser's field has no value then, as if nobody had touched it.
-    const on = field('balance-check-opening-balance-day')
-    Object.defineProperty(on, 'validity', { value: { badInput: true }, configurable: true })
+    press('line-add-balance_date')
+    fill('balance-check-opening-balance-day', '31 feb')
     press('balance-check-opening-save')
     expect(saidUnder('balance-check-opening-balance-day')).toBe(
       'Enter the day as a real date, written like 2026-10-14.'
@@ -855,7 +848,7 @@ describe('an account that works back from its first check', () => {
       'That is money the bank owes you. If you owe it, press "Owed".'
     )
     press('balance-check-opening-balance-below')
-    expect(field('balance-check-opening-balance').value).toBe('-300')
+    expect(held('balance-check-opening-balance')).toBe('-300')
     expect(describedBy('balance-check-opening-balance')).not.toContain('press "Owed"')
   })
 

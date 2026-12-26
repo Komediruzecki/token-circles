@@ -36,6 +36,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A person's history says which way the money went.** "You lent" or "Repaid to you", with what was left after it.
 - **A holding opens on its figures.** Edit opens its form, where you can correct the ticker too.
 - **Balance check and Update value come up from the bottom on a phone, with one main button.** A check that is off says by how much and which way: "€23.60 less than the app counted."
+- **What you type there stands on the line, like every form.** A home's value and its day, today's balance, and the day an account opened with its balance.
 - **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
 - **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.

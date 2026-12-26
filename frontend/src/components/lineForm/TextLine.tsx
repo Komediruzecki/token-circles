@@ -317,6 +317,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
             props.look === 'amount'
               ? atRest(props.value).length + (props.sign ?? '').length || 1
               : undefined,
+          '--letters': props.look && props.label.length,
         }}
       >
         <Show when={props.sign}>
