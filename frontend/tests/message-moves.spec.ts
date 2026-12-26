@@ -9,8 +9,13 @@ import type { Page } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-const faded = (page: Page) =>
-  page.evaluate(() => (window as unknown as { faded: string[] }).faded.join(' '))
+/** What has faded so far, once nothing on the messages' box moves any more. */
+const faded = async (page: Page) => {
+  await page
+    .locator('[data-toast-container]')
+    .evaluate((box) => Promise.allSettled(box.getAnimations().map((fade) => fade.finished)))
+  return page.evaluate(() => (window as unknown as { faded: string[] }).faded.join(' '))
+}
 
 /** The example household with one message up, and a record of what fades on the messages' box. */
 async function withMessage(page: Page) {
@@ -42,6 +47,7 @@ const top = async (page: Page) =>
 async function thereAndBack(page: Page) {
   await page.getByTestId('edit-category-btn').first().click()
   await expect.poll(() => top(page)).toBeLessThan(100)
+  await faded(page)
   await page.getByRole('button', { name: 'Close category dialog' }).click()
   await expect.poll(() => top(page)).toBeGreaterThan(400)
 }
@@ -50,10 +56,11 @@ test('a message fades in at the top with a dialog, and at the foot when it shuts
   page,
 }) => {
   await withMessage(page)
-  await expect.poll(() => faded(page)).toMatch(/^(Foot)?$/)
+  // The box itself fades in as the page opens, which the record began too late for, or just in time.
   const before = await faded(page)
+  expect(before).toMatch(/^(Foot)?$/)
   await thereAndBack(page)
-  await expect.poll(() => faded(page)).toBe(`${before} Top Foot`.trim())
+  expect(await faded(page)).toBe(`${before} Top Foot`.trim())
 })
 
 test('it stands beside an open drawer, clear of its name and its cross', async ({ page }) => {

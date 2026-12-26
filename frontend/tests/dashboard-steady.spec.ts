@@ -23,9 +23,11 @@ interface Frame {
   top: number
   /** How high the Summary is. */
   height: number
+  /** The Summary has its figures. */
+  figures: boolean
 }
 
-/** Keep every frame from the Summary's first one to the first with the card. */
+/** Keep every frame from the Summary's first one to the first with the card and its figures. */
 async function watchFrames(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const frames: Frame[] = []
@@ -40,15 +42,17 @@ async function watchFrames(page: Page): Promise<void> {
     const look = () => {
       const summary = find('dashboard-metrics') as HTMLElement | null
       const card = find('next-step-card') !== null
+      const figures = summary !== null && summary.dataset.loading === undefined
       if (summary) {
         frames.push({
           place: find('next-step-place') !== null,
           card,
           top: placeOf(summary),
           height: summary.offsetHeight,
+          figures,
         })
       }
-      if (!card) requestAnimationFrame(look)
+      if (!card || !figures) requestAnimationFrame(look)
     }
     requestAnimationFrame(look)
   })
@@ -56,6 +60,15 @@ async function watchFrames(page: Page): Promise<void> {
 
 const framesOf = (page: Page): Promise<Frame[]> =>
   page.evaluate(() => (window as unknown as { nextStepFrames: Frame[] }).nextStepFrames)
+
+/**
+ * The card and the figures are worked out apart, and either may come first. A page left before it had
+ * its figures has no height of them to remember.
+ */
+const bothStand = (page: Page) =>
+  expect
+    .poll(async () => (await framesOf(page)).at(-1), { timeout: 60_000 })
+    .toMatchObject({ card: true, figures: true })
 
 for (const viewport of [
   { width: 390, height: 844 },
@@ -65,18 +78,17 @@ for (const viewport of [
     test.setTimeout(120_000)
     await page.setViewportSize(viewport)
     await watchFrames(page)
-    const card = page.getByTestId('next-step-card')
 
     // A first visit: the place is there from the first frame of the page under it.
     await gotoServerless(page, 'dashboard', 'dashboard-header')
-    await expect(card).toBeVisible({ timeout: 60_000 })
+    await bothStand(page)
     const first = await framesOf(page)
     expect(first.some((f) => f.place && !f.card)).toBe(true)
     expect(first.filter((f) => !f.place && !f.card)).toEqual([])
 
     // The next one: the place is as high as the card was, so nothing moves when it comes.
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(card).toBeVisible({ timeout: 60_000 })
+    await bothStand(page)
     const tops = (await framesOf(page)).map((f) => f.top)
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1)
   })
@@ -93,7 +105,6 @@ for (const viewport of [
     const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true })
     const page = await context.newPage()
     await watchFrames(page)
-    const card = page.getByTestId('next-step-card')
     const changes = async () => {
       const heights = (await framesOf(page)).map((f) => f.height)
       return Math.max(...heights) - Math.min(...heights)
@@ -101,12 +112,12 @@ for (const viewport of [
 
     // A first visit knows the rows and not yet whether net worth has a line of parts: 20 px.
     await gotoServerless(page, 'dashboard', 'dashboard-header')
-    await expect(card).toBeVisible({ timeout: 60_000 })
+    await bothStand(page)
     expect(await changes()).toBeLessThanOrEqual(21)
 
     // The next one knows that too.
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(card).toBeVisible({ timeout: 60_000 })
+    await bothStand(page)
     expect(await changes()).toBeLessThanOrEqual(1)
     await context.close()
   })
