@@ -214,6 +214,7 @@ const MOVED = [
   'features/goalsRedesign/AddFundsDialog.tsx',
   'features/goalsRedesign/GoalDialog.tsx',
   'features/goalsRedesign/goalsMath.ts',
+  'features/goalsRedesign/GoalsRedesign.tsx',
   'features/grossNet',
   'features/holdingForm.ts',
   'features/housingForm.ts',

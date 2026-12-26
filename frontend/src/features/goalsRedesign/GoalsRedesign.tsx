@@ -18,6 +18,7 @@
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { formatPercent } from '../../../../shared/i18n/format'
 import { addMonths } from '../../../../shared/retirement'
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -40,9 +41,11 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { rowIsReadOnly } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { localToday } from '../../utils/period'
@@ -73,11 +76,7 @@ import type { TooltipEntry } from '../../components/charts'
 
 type GoalFilter = 'all' | 'active' | 'reached'
 
-const GOAL_FILTERS: readonly { id: GoalFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'active', label: 'Active' },
-  { id: 'reached', label: 'Reached' },
-]
+const GOAL_FILTERS = ['all', 'active', 'reached'] as const satisfies readonly GoalFilter[]
 
 interface Goal {
   id: number
@@ -123,7 +122,7 @@ export default function GoalsRedesign() {
   const [goals, setGoals] = createSignal<Goal[]>([])
   const [categories, setCategories] = createSignal<CategoryOption[]>([])
   const [loading, setLoading] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [loadError, setLoadError] = createSignal<{ error: unknown } | null>(null)
   const [filter, setFilter] = createSignal<GoalFilter>('all')
 
   // Show all goals when the guided tour highlights the list and the active filter matches none.
@@ -166,8 +165,8 @@ export default function GoalsRedesign() {
   /** The goal "Add funds" is open on. */
   const [funded, setFunded] = createSignal<Goal | null>(null)
   const [projTip, setProjTip] = createSignal<{
-    title: string
-    entries: TooltipEntry[]
+    title: () => string
+    entries: () => TooltipEntry[]
     xPercent: number
     yPercent: number
   } | null>(null)
@@ -231,7 +230,7 @@ export default function GoalsRedesign() {
       )
     } catch (err) {
       console.error('Failed to load goals:', err)
-      setLoadError(plainMessage(err, "Couldn't load your savings goals. Try again."))
+      setLoadError({ error: err })
     } finally {
       setLoading(false)
       signalPageReady('goals')
@@ -272,14 +271,14 @@ export default function GoalsRedesign() {
     if (rowIsReadOnly(g.profile_id)) return
     try {
       await apiDelete(`/api/savings-goals/${g.id}`, { profileId: g.profile_id })
-      showToast(`Deleted "${g.name}".`, 'success')
+      showToast(GOALS.deleted({ goal: g.name }), 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
-        showToast(`"${g.name}" was already deleted.`, 'info')
+        showToast(GOALS.gone({ goal: g.name }), 'info')
         void loadGoals()
         return
       }
-      showToast(plainMessage(err, "Couldn't delete that goal."), 'error')
+      showToast(plainMessage(err, GOALS.notDeleted), 'error')
     }
   }
 
@@ -386,7 +385,7 @@ export default function GoalsRedesign() {
     else if (e.key === 'Home') nextIndex = 0
     else if (e.key === 'End') nextIndex = GOAL_FILTERS.length - 1
 
-    const nextFilter = GOAL_FILTERS[nextIndex]!.id
+    const nextFilter = GOAL_FILTERS[nextIndex]!
     setFilter(nextFilter)
     filterTabRefs[nextFilter]?.focus()
   }
@@ -407,20 +406,20 @@ export default function GoalsRedesign() {
         data-tour="goals-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Savings goals</PageTitle>
+          <PageTitle>{PAGES.goals}</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div class={shell.tabPills} role="tablist" aria-label="Filter goals">
+          <div class={shell.tabPills} role="tablist" aria-label={GOALS.filter}>
             <For each={GOAL_FILTERS}>
-              {(item, index) => {
-                const active = () => filter() === item.id
+              {(id, index) => {
+                const active = () => filter() === id
                 return (
                   <button
                     ref={(el) => {
-                      filterTabRefs[item.id] = el
+                      filterTabRefs[id] = el
                     }}
-                    id={`goals-tab-${item.id}`}
+                    id={`goals-tab-${id}`}
                     type="button"
                     role="tab"
                     class={shell.tabPill}
@@ -428,15 +427,15 @@ export default function GoalsRedesign() {
                     aria-selected={active()}
                     aria-controls="goals-filter-panel"
                     tabIndex={active() ? 0 : -1}
-                    data-test-id={`goals-filter-${item.id}`}
+                    data-test-id={`goals-filter-${id}`}
                     onClick={() => {
-                      setFilter(item.id)
+                      setFilter(id)
                     }}
                     on:keydown={(e) => {
                       handleFilterKeyDown(e, index())
                     }}
                   >
-                    {item.label}
+                    {GOALS.show(id)}
                   </button>
                 )
               }}
@@ -455,7 +454,7 @@ export default function GoalsRedesign() {
                 data-tour="goals-add"
                 onClick={openNewGoal}
               >
-                Add goal
+                {GOALS.add}
               </button>
             </Show>
           </Writable>
@@ -464,9 +463,9 @@ export default function GoalsRedesign() {
       </header>
 
       <Show when={loadError()}>
-        {(message) => (
+        {(failed) => (
           <div class={styles.errorBanner} role="alert" data-test-id="goals-load-error">
-            <span>{message()}</span>
+            <span>{plainMessage(failed().error, GOALS.notLoaded)}</span>
             <button
               type="button"
               class={shell.btnSecondary}
@@ -475,7 +474,7 @@ export default function GoalsRedesign() {
                 void loadGoals()
               }}
             >
-              Retry
+              {GOALS.retry}
             </button>
           </div>
         )}
@@ -503,14 +502,11 @@ export default function GoalsRedesign() {
                     data-tour="goals-list"
                     data-tour-empty="true"
                   >
-                    <h2 class={shell.emptyTitle}>No savings goals yet</h2>
-                    <p class={shell.emptyCopy}>
-                      Create your first savings goal to track progress rings and project when each
-                      target is reached.
-                    </p>
+                    <h2 class={shell.emptyTitle}>{GOALS.none}</h2>
+                    <p class={shell.emptyCopy}>{GOALS.noneHelp}</p>
                     <Writable>
                       <button type="button" class={shell.btnPrimary} onClick={openNewGoal}>
-                        Create your first goal
+                        {GOALS.addFirst}
                       </button>
                     </Writable>
                   </section>
@@ -522,41 +518,41 @@ export default function GoalsRedesign() {
               {/* Unified 4-cell KPI strip */}
               <section
                 class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12}`}
-                aria-label="Savings goals summary"
+                aria-label={GOALS.summary}
                 data-test-id="goals-kpi-strip"
               >
                 <div class={shell.kpiCell}>
-                  <span class={shell.kpiLabel}>Total saved</span>
+                  <span class={shell.kpiLabel}>{GOALS.totalSaved}</span>
                   <span class={shell.kpiValue}>{wholeMoney(totalSaved())}</span>
                   <span class={shell.kpiSub}>
-                    {overallPct()}% of {wholeMoney(totalTarget())} target
+                    {GOALS.ofTarget({
+                      percent: formatPercent(overallPct()),
+                      amount: wholeMoney(totalTarget()),
+                    })}
                   </span>
                 </div>
                 <div class={shell.kpiCell}>
-                  <span class={shell.kpiLabel}>Remaining to save</span>
+                  <span class={shell.kpiLabel}>{GOALS.remaining}</span>
                   <span class={shell.kpiValue}>{wholeMoney(totalRemaining())}</span>
-                  <span class={shell.kpiSub}>
-                    Across {activeGoals().length} active{' '}
-                    {activeGoals().length === 1 ? 'goal' : 'goals'}
-                  </span>
+                  <span class={shell.kpiSub}>{GOALS.activeGoals(activeGoals().length)}</span>
                 </div>
                 <div class={shell.kpiCell}>
-                  <span class={shell.kpiLabel}>Monthly contributions</span>
+                  <span class={shell.kpiLabel}>{GOALS.contributions}</span>
                   <span class={shell.kpiValue}>{wholeMoney(totalMonthly())}</span>
-                  <span class={shell.kpiSub}>Planned monthly pace</span>
+                  <span class={shell.kpiSub}>{GOALS.planned}</span>
                 </div>
                 <div class={shell.kpiCell}>
-                  <span class={shell.kpiLabel}>Reached</span>
+                  <span class={shell.kpiLabel}>{GOALS.reachedLabel}</span>
                   <span class={shell.kpiValue}>
-                    {reachedGoals().length} of {goals().length}
+                    {GOALS.reachedOf({ n: reachedGoals().length, all: goals().length })}
                   </span>
                   <span
                     class={`${shell.kpiSub} ${styles.reachedName}`}
                     data-test-id="goals-reached-name"
                   >
                     {reachedGoals().length > 0
-                      ? `${reachedGoals()[0]!.name} complete`
-                      : 'None reached yet'}
+                      ? GOALS.complete({ goal: reachedGoals()[0]!.name })
+                      : GOALS.noneReached}
                   </span>
                 </div>
               </section>
@@ -571,7 +567,7 @@ export default function GoalsRedesign() {
                 when={filteredGoals().length > 0}
                 fallback={
                   <section class={`${shell.card} ${shell.c12}`} data-tour="goals-list">
-                    <p class={shell.cardDesc}>No savings goals match the selected filter.</p>
+                    <p class={shell.cardDesc}>{GOALS.noneMatch}</p>
                   </section>
                 }
               >
@@ -603,7 +599,7 @@ export default function GoalsRedesign() {
                                 viewBox="0 0 88 88"
                                 class={styles.ringSvg}
                                 role="img"
-                                aria-label={`${pct()}% saved`}
+                                aria-label={GOALS.percentSaved({ percent: formatPercent(pct()) })}
                               >
                                 <circle cx={44} cy={44} r={RING_R} class={styles.ringTrack} />
                                 <circle
@@ -622,7 +618,7 @@ export default function GoalsRedesign() {
                                   class={styles.ringPct}
                                   data-test-id="goal-progress-percent"
                                 >
-                                  {pct()}%
+                                  {formatPercent(pct())}
                                 </text>
                               </svg>
                             </div>
@@ -641,7 +637,7 @@ export default function GoalsRedesign() {
                                     <button
                                       type="button"
                                       class={styles.iconAction}
-                                      aria-label={`Edit ${goal.name}`}
+                                      aria-label={GOALS.edit({ goal: goal.name })}
                                       data-test-id="goal-edit-btn"
                                       onClick={() => {
                                         openEditGoal(goal)
@@ -665,7 +661,7 @@ export default function GoalsRedesign() {
                                     </button>
                                     <ConfirmButton
                                       class={styles.iconAction}
-                                      aria-label={`Delete ${goal.name}`}
+                                      aria-label={GOALS.delete({ goal: goal.name })}
                                       data-test-id="goal-delete-btn"
                                       label={
                                         <svg
@@ -699,13 +695,18 @@ export default function GoalsRedesign() {
                               </Show>
 
                               <div class={styles.goalAmounts}>
-                                <strong data-test-id="goal-progress-current">
-                                  {wholeMoney(goal.current_amount)}
-                                </strong>{' '}
-                                of{' '}
-                                <span data-test-id="goal-progress-target">
-                                  {wholeMoney(goal.target_amount)}
-                                </span>
+                                {withSlots(GOALS.savedOf(slots('saved', 'target')), {
+                                  saved: () => (
+                                    <strong data-test-id="goal-progress-current">
+                                      {wholeMoney(goal.current_amount)}
+                                    </strong>
+                                  ),
+                                  target: () => (
+                                    <span data-test-id="goal-progress-target">
+                                      {wholeMoney(goal.target_amount)}
+                                    </span>
+                                  ),
+                                })}
                               </div>
 
                               <div
@@ -720,15 +721,18 @@ export default function GoalsRedesign() {
                                   when={!reached()}
                                   fallback={
                                     goal.target_date
-                                      ? `Due ${formatDate(goal.target_date)}`
-                                      : 'Target reached'
+                                      ? GOALS.due({ day: formatDate(goal.target_date) })
+                                      : GOALS.targetReached
                                   }
                                 >
                                   {monthly() > 0
-                                    ? `${wholeMoney(monthly())} / mo · Projected ${monthLabelFromNow(monthsNeeded() ?? 0)}`
+                                    ? GOALS.projected({
+                                        amount: wholeMoney(monthly()),
+                                        month: monthLabelFromNow(monthsNeeded() ?? 0),
+                                      })
                                     : goal.target_date
-                                      ? `Due ${formatDate(goal.target_date)}`
-                                      : 'No monthly pace set'}
+                                      ? GOALS.due({ day: formatDate(goal.target_date) })
+                                      : GOALS.noPaceSet}
                                 </Show>
                               </div>
 
@@ -739,7 +743,7 @@ export default function GoalsRedesign() {
                                   data-test-id="goal-date"
                                 >
                                   <span class={shell.warmDot} aria-hidden="true" />
-                                  Due {formatDate(goal.target_date!)}
+                                  {GOALS.due({ day: formatDate(goal.target_date!) })}
                                 </div>
                               </Show>
 
@@ -749,10 +753,10 @@ export default function GoalsRedesign() {
                                   fallback={
                                     <span class={styles.neutralPill}>
                                       {linkedName()
-                                        ? `Linked: ${linkedName()}`
+                                        ? GOALS.linked({ category: linkedName()! })
                                         : reached()
-                                          ? 'Completed'
-                                          : 'Category linked'}
+                                          ? GOALS.completed
+                                          : GOALS.linkedToOne}
                                     </span>
                                   }
                                 >
@@ -765,7 +769,7 @@ export default function GoalsRedesign() {
                                         openContribute(goal)
                                       }}
                                     >
-                                      Add funds
+                                      {GOALS.addFunds}
                                     </button>
                                   </Writable>
                                 </Show>
@@ -787,25 +791,20 @@ export default function GoalsRedesign() {
               />
               <section class={`${shell.card} ${shell.c12}`} data-test-id="goals-projections-card">
                 <div class={shell.cardHead}>
-                  <h2 class={shell.cardTitle}>Goal projections</h2>
+                  <h2 class={shell.cardTitle}>{GOALS.projections}</h2>
                 </div>
                 <p class={`${shell.cardDesc} ${styles.leadText}`}>{projLead()}</p>
                 <div ref={bindChartBox} class={shell.cardBody}>
                   <Show
                     when={projGeom().lines.length > 0}
-                    fallback={
-                      <p class={shell.cardDesc}>All savings goals have reached their target.</p>
-                    }
+                    fallback={<p class={shell.cardDesc}>{GOALS.allDone}</p>}
                   >
-                    <ChartFrame
-                      sentence="Savings goal balance projections from zero baseline"
-                      testId="goals-projections-chart"
-                    >
+                    <ChartFrame sentence={GOALS.projectionsChart} testId="goals-projections-chart">
                       <svg
                         class={styles.projSvg}
                         viewBox={`0 0 ${projGeom().W} ${projGeom().H}`}
                         role="img"
-                        aria-label="Savings goal balance projections from zero baseline"
+                        aria-label={GOALS.projectionsChart}
                         onMouseLeave={() => {
                           setProjTip(null)
                         }}
@@ -872,13 +871,15 @@ export default function GoalsRedesign() {
                                     const isEnd = m === line.monthsNeeded
                                     const showTip = () => {
                                       setProjTip({
-                                        title: `${line.g.name} · ${monthLabelFromNow(m)}`,
-                                        entries: [
-                                          { label: 'Projected', value: wholeMoney(val) },
-                                          { label: 'Target', value: wholeMoney(line.target) },
+                                        title: () => `${line.g.name} · ${monthLabelFromNow(m)}`,
+                                        entries: () => [
+                                          { label: GOALS.projectedLabel, value: wholeMoney(val) },
+                                          { label: GOALS.target, value: wholeMoney(line.target) },
                                           {
-                                            label: line.isImplied ? 'Implied pace' : 'Monthly pace',
-                                            value: `${wholeMoney(line.rate)} / mo`,
+                                            label: line.isImplied
+                                              ? GOALS.impliedPace
+                                              : GOALS.monthlyPace,
+                                            value: GOALS.aMonth({ amount: wholeMoney(line.rate) }),
                                           },
                                         ],
                                         xPercent: (wx / projGeom().W) * 100,
@@ -896,7 +897,11 @@ export default function GoalsRedesign() {
                                             : styles.projDotSecondary
                                         }
                                         tabIndex={0}
-                                        aria-label={`${line.g.name} in ${monthLabelFromNow(m)}: ${wholeMoney(val)}`}
+                                        aria-label={GOALS.point({
+                                          goal: line.g.name,
+                                          month: monthLabelFromNow(m),
+                                          amount: wholeMoney(val),
+                                        })}
                                         onMouseEnter={showTip}
                                         onFocus={showTip}
                                         onBlur={() => {
@@ -940,8 +945,8 @@ export default function GoalsRedesign() {
                             visible={true}
                             xPercent={tip().xPercent}
                             yPercent={tip().yPercent}
-                            title={tip().title}
-                            entries={tip().entries}
+                            title={tip().title()}
+                            entries={tip().entries()}
                           />
                         )}
                       </Show>

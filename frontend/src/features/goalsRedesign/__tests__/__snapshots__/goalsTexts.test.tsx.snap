@@ -1,0 +1,292 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > each card, read as one 1`] = `
+[
+  "Total saved€13,50038% of €36,000 target",
+  "Remaining to save€22,500Across 5 active goals",
+  "Monthly contributions€350Planned monthly pace",
+  "Reached1 of 6GOAL-F complete",
+  "€1,500 of €6,000",
+  "€250 / mo · Projected Sep 2042",
+  "€1,500 of €6,000",
+  "No monthly pace set",
+  "€1,500 of €6,000",
+  "Due 1 Feb 2043",
+  "€1,500 of €6,000",
+  "€100 / mo · Projected Dec 2044",
+  "€1,500 of €6,000",
+  "No monthly pace set",
+  "€6,000 of €6,000",
+  "Due 5 Jan 2041",
+]
+`;
+
+exports[`in English > the goals 1`] = `
+[
+  "Savings goals",
+  "Filter goals",
+  "All",
+  "Active",
+  "Reached",
+  "9 Mar 2041",
+  "Tour this page",
+  "Search",
+  "Activity",
+  "Savings goals summary",
+  "Total saved",
+  "€13,500",
+  "38% of €36,000 target",
+  "Remaining to save",
+  "€22,500",
+  "Across 5 active goals",
+  "Monthly contributions",
+  "€350",
+  "Planned monthly pace",
+  "Reached",
+  "1 of 6",
+  "GOAL-F complete",
+  "Your goals",
+  "25% saved",
+  "25%",
+  "GOAL-A",
+  "Edit GOAL-A",
+  "Delete GOAL-A",
+  "of",
+  "€1,500",
+  "€6,000",
+  "€250 / mo · Projected Sep 2042",
+  "Due 3 Dec 2042",
+  "Add funds",
+  "25% saved",
+  "25%",
+  "GOAL-B",
+  "Edit GOAL-B",
+  "Delete GOAL-B",
+  "of",
+  "€1,500",
+  "€6,000",
+  "No monthly pace set",
+  "Add funds",
+  "25% saved",
+  "25%",
+  "GOAL-C",
+  "Edit GOAL-C",
+  "Delete GOAL-C",
+  "of",
+  "€1,500",
+  "€6,000",
+  "Due 1 Feb 2043",
+  "Add funds",
+  "25% saved",
+  "25%",
+  "GOAL-D",
+  "Edit GOAL-D",
+  "Delete GOAL-D",
+  "of",
+  "€1,500",
+  "€6,000",
+  "€100 / mo · Projected Dec 2044",
+  "Linked: CATEGORY-A",
+  "25% saved",
+  "25%",
+  "GOAL-E",
+  "Edit GOAL-E",
+  "Delete GOAL-E",
+  "of",
+  "€1,500",
+  "€6,000",
+  "No monthly pace set",
+  "Category linked",
+  "100% saved",
+  "100%",
+  "GOAL-F",
+  "Edit GOAL-F",
+  "Delete GOAL-F",
+  "of",
+  "€6,000",
+  "€6,000",
+  "Due 5 Jan 2041",
+  "Completed",
+  "Looking ahead",
+  "Goal projections",
+  "At €350 a month, GOAL-A reaches €6,000 in Sep 2042 and GOAL-B reaches €6,000 in Mar 2043.",
+  "Savings goal balance projections from zero baseline",
+  "Savings goal balance projections from zero baseline",
+  "€0",
+  "€4,167",
+  "€8,333",
+  "€12,500",
+  "Mar 2041",
+  "Feb 2042",
+  "Feb 2043",
+  "Jan 2044",
+  "Dec 2044",
+  "GOAL-A in Mar 2041: €1,500",
+  "GOAL-A in Dec 2041: €3,750",
+  "GOAL-A in Sep 2042: €6,000",
+  "GOAL-A · €6,000 · Sep 2042",
+  "GOAL-B in Mar 2041: €1,500",
+  "GOAL-B in Mar 2042: €3,750",
+  "GOAL-B in Mar 2043: €6,000",
+  "GOAL-B · €6,000 · Mar 2043",
+  "GOAL-C in Mar 2041: €1,500",
+  "GOAL-C in Mar 2042: €3,750",
+  "GOAL-C in Mar 2043: €6,000",
+  "GOAL-C · €6,000 · Mar 2043",
+  "GOAL-D in Mar 2041: €1,500",
+  "GOAL-D in Feb 2043: €3,800",
+  "GOAL-D in Dec 2044: €6,000",
+  "GOAL-D · €6,000 · Dec 2044",
+]
+`;
+
+exports[`in English > what is new with a goal deleted 1`] = `
+[
+  "Deleted "GOAL-A".",
+]
+`;
+
+exports[`in English > what is new with a goal not deleted 1`] = `
+[
+  "Couldn't delete that goal.",
+]
+`;
+
+exports[`in English > what is new with a goal that was deleted already 1`] = `
+[
+  ""GOAL-A" was already deleted.",
+]
+`;
+
+exports[`in English > what is new with a goal to delete 1`] = `
+[
+  "Are you sure? This can’t be undone.",
+  "Cancel",
+  "Delete",
+]
+`;
+
+exports[`in English > what is new with a point with a pace 1`] = `
+[
+  "GOAL-A · Dec 2041",
+  "Projected",
+  "€3,750",
+  "Target",
+  "Monthly pace",
+  "€250 / mo",
+]
+`;
+
+exports[`in English > what is new with a point without one 1`] = `
+[
+  "25% of €6,000 target",
+  "€4,500",
+  "Across 1 active goal",
+  "0 of 1",
+  "None reached yet",
+  "No monthly pace set yet. Showing an illustrative 24-month path.",
+  "Sep 2041",
+  "Mar 2042",
+  "Sep 2042",
+  "Mar 2043",
+  "GOAL-B · Mar 2042",
+  "Projected",
+  "€3,750",
+  "Target",
+  "Implied pace",
+  "€188 / mo",
+]
+`;
+
+exports[`in English > what is new with all reached 1`] = `
+[
+  "€12,000",
+  "100% of €12,000 target",
+  "Across 0 active goals",
+  "2 of 2",
+  "GOAL-E complete",
+  "Target reached",
+  "Every goal in this profile has reached its target amount.",
+  "All savings goals have reached their target.",
+]
+`;
+
+exports[`in English > what is new with goals of two profiles 1`] = `
+[
+  "€3,000",
+  "25% of €12,000 target",
+  "€9,000",
+  "Across 2 active goals",
+  "0 of 2",
+  "None reached yet",
+  "PR",
+  "PROFILE-A",
+  "PROFILE-B",
+  "No monthly pace set yet. Showing an illustrative 24-month path.",
+  "Sep 2041",
+  "Mar 2042",
+  "Sep 2042",
+  "Mar 2043",
+  "GOAL-A in Mar 2042: €3,750",
+  "GOAL-A in Mar 2043: €6,000",
+  "GOAL-A · €6,000 · Mar 2043",
+]
+`;
+
+exports[`in English > what is new with no goals 1`] = `
+[
+  "No savings goals yet",
+  "Create your first savings goal to track progress rings and project when each target is reached.",
+  "Create your first goal",
+]
+`;
+
+exports[`in English > what is new with none that is reached 1`] = `
+[
+  "25% of €6,000 target",
+  "€4,500",
+  "Across 1 active goal",
+  "0 of 1",
+  "None reached yet",
+  "No savings goals match the selected filter.",
+  "No monthly pace set yet. Showing an illustrative 24-month path.",
+  "Sep 2041",
+  "Mar 2042",
+  "Sep 2042",
+  "Mar 2043",
+]
+`;
+
+exports[`in English > what is new with not read 1`] = `
+[
+  "Couldn't load your savings goals. Try again.",
+  "Retry",
+]
+`;
+
+exports[`in English > what is new with on a phone 1`] = `
+[
+  "€6,250",
+  "GOAL-A · €6,000",
+  "GOAL-B · €6,000",
+  "GOAL-C · €6,000",
+  "GOAL-D · €6,000",
+]
+`;
+
+exports[`in English > what is new with one goal 1`] = `
+[
+  "25% of €6,000 target",
+  "€4,500",
+  "Across 1 active goal",
+  "0 of 1",
+  "None reached yet",
+  "No monthly pace set yet. Showing an illustrative 24-month path.",
+  "Sep 2041",
+  "Mar 2042",
+  "Sep 2042",
+  "Mar 2043",
+]
+`;
+
+exports[`in English > what is new with waiting 1`] = `[]`;
