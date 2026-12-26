@@ -3552,24 +3552,9 @@ export default function TransactionsRedesign() {
                 {metrics().count}
               </Figure>
             </span>
-            <Show
-              when={uncategorizedInPeriodCount() > 0}
-              fallback={
-                <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
-                  <FigureLine state={figures()}>{periodLabel()}</FigureLine>
-                </span>
-              }
-            >
-              <button
-                type="button"
-                class={`${styles.kpiSubLink} ${styles.kpiSubHide}`}
-                onClick={() => {
-                  selectPill('uncategorised')
-                }}
-              >
-                {uncategorizedInPeriodCount()} uncategorized
-              </button>
-            </Show>
+            <span class={`${styles.kpiSub} ${styles.kpiSubHide}`}>
+              <FigureLine state={figures()}>{periodLabel()}</FigureLine>
+            </span>
           </div>
         </div>
 
