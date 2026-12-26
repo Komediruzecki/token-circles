@@ -8,7 +8,7 @@
  */
 import { For } from 'solid-js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TOTALS_ONLY_WRITE_REFUSAL, VIEW_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../../shared/householdAccess'
 import { serverNowSays, serverSays } from '../../__tests__/fakeServer'
 import {
   agree,
@@ -569,8 +569,8 @@ const THEIRS = [
   ...['Oak House', 'elm house', 'Everyday', 'Savings', 'Rent share', 'robin', 'WHAT-IT-IS'],
   ...['me@example.com', 'kim@example.com', 'sam@example.com', 'partner@example.com'],
   // The Worker's own words.
-  VIEW_ONLY_REFUSAL,
-  TOTALS_ONLY_WRITE_REFUSAL,
+  HOUSEHOLD_ACCESS.viewOnly,
+  HOUSEHOLD_ACCESS.totalsOnly,
   // What the app wrote down, as it wrote it, and the device's own way to write an hour.
   ...['LOG-A', 'LOG-B', 'LOG-C', 'LOG', 'Net', '"status": 500', '"status":500'],
   ...['ERROR', 'AM', 'PM', NOW.toISOString()],

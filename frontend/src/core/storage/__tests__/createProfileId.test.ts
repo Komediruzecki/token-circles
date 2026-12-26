@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../../shared/householdAccess'
 import { createProfileId } from '../handlers/helpers.js'
 import { getDB } from '../idb.js'
 
@@ -50,7 +50,7 @@ describe('createProfileId', () => {
       body: JSON.stringify({ name: 'sample-trip', color: '#336699' }),
     })
     expect(reply.status).toBe(403)
-    expect(await reply.json()).toEqual({ error: PROFILE_GONE_REFUSAL })
+    expect(await reply.json()).toEqual({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE })
     expect(await db.getAll('tags')).toEqual([])
   })
 })

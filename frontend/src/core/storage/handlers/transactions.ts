@@ -7,15 +7,10 @@ import {
   confirmsCheckChangeQuery,
 } from '../../../../../shared/balanceAnchors'
 import { bodyFingerprint } from '../../../../../shared/bodyFingerprint'
-import {
-  CLIENT_KEY_MESSAGE,
-  CLIENT_KEY_REUSED,
-  CLIENT_KEY_REUSED_MESSAGE,
-  readClientKey,
-} from '../../../../../shared/clientKey'
+import { CLIENT_KEY_REUSED, readClientKey } from '../../../../../shared/clientKey'
+import { CLIENT_KEY } from '../../../../../shared/clientKey.messages'
 import {
   CLIENT_KEY_DELETED,
-  CLIENT_KEY_DELETED_MESSAGE,
   CLIENT_KEY_DELETED_STATUS,
 } from '../../../../../shared/clientKeyDeleted'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
@@ -539,21 +534,18 @@ function answerForKey(
   if (stored === null || stored === undefined || stored === fingerprint) {
     return json(normalizeTransaction(saved), 200)
   }
-  return json({ error: CLIENT_KEY_REUSED_MESSAGE, code: CLIENT_KEY_REUSED, id: saved.id }, 422)
+  return json({ error: CLIENT_KEY.reused, code: CLIENT_KEY_REUSED, id: saved.id }, 422)
 }
 
 /** The answer to a key whose row the profile deleted, as the Worker gives it: nothing stored. */
 function keyDeletedAnswer(): Response {
-  return json(
-    { error: CLIENT_KEY_DELETED_MESSAGE, code: CLIENT_KEY_DELETED },
-    CLIENT_KEY_DELETED_STATUS
-  )
+  return json({ error: CLIENT_KEY.deleted, code: CLIENT_KEY_DELETED }, CLIENT_KEY_DELETED_STATUS)
 }
 
 export async function transactionsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   // A quick entry's key (shared/clientKey.ts), which the field check below leaves out of the row.
   const keyRead = readClientKey(body)
-  if (!keyRead.ok) return refuse({ client_key: CLIENT_KEY_MESSAGE })
+  if (!keyRead.ok) return refuse({ client_key: CLIENT_KEY.notOne })
   const clientKey = keyRead.key
   // The Worker's rules and words (shared/transactionSchema.ts). The router has already run this
   // check on the way in; a direct call (tests, other handlers) gets the same answer.

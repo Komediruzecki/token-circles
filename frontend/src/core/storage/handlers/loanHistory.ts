@@ -9,6 +9,7 @@ import {
   checkLinkRun,
   checkNotThisLoan,
   checkTakeBack,
+  LOAN_GONE,
   LOAN_HISTORY_MESSAGES,
   proposeLoanHistory,
 } from '../../../../../shared/loanHistory'
@@ -26,7 +27,6 @@ import {
   currentProfileRecord,
   idParam,
   json,
-  notFound,
   profileGone,
   refuse,
   rowWriteProfileId,
@@ -52,7 +52,7 @@ async function loanOf(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   const loan = await currentProfileRecord('loans', idParam(params), pid)
-  return loan ?? notFound('Loan')
+  return loan ?? json({ error: 'Loan not found', code: LOAN_GONE }, 404)
 }
 
 /** What the matcher reads for `loan`, as the Worker's proposalInputOf reads it. */

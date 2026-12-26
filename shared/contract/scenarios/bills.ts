@@ -1,5 +1,5 @@
 import { addCalendarMonths, addDays } from '../../calendarMonths';
-import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../householdAccess';
 import { addCategory, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -717,7 +717,7 @@ export const bills = [
         await toGone.delete(`/api/bills/${theirs}`),
       ]) {
         expect(reply.status).toBe(403);
-        expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
+        expect(reply.body).toEqual({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE });
       }
       expect((await toGone.get(`/api/bills/${theirs}`)).status).toBe(404);
       expect((await toGone.get(`/api/bills/${theirs}/payments`)).status).toBe(404);

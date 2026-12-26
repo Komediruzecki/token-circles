@@ -16,6 +16,8 @@ import {
 } from '../../../../../shared/billMissed'
 import {
   BILL_PAYMENT_MESSAGES,
+  CHARGE_TAKEN,
+  CHARGE_TOO_EARLY,
   declinedCharge,
   latestPayment,
   legacyPaymentFields,
@@ -840,9 +842,9 @@ export async function billsPayOrMarkPaid(
     case 'charge-too-far':
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTooFar }, 409)
     case 'charge-too-early':
-      return json({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly }, 409)
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly, code: CHARGE_TOO_EARLY }, 409)
     case 'charge-taken':
-      return json({ error: BILL_PAYMENT_MESSAGES.chargeTaken }, 409)
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeTaken, code: CHARGE_TAKEN }, 409)
     case 'charge-taken-by-loan':
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTakenByLoan }, 409)
     case 'bad-occurrence':

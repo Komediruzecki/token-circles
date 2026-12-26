@@ -14,7 +14,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { formatAxisAmount } from '../../components/charts'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -335,10 +335,13 @@ describe('Analytics on a profile shared as totals only', () => {
     fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
       const url = urlOf(input)
       if (url.pathname === '/api/transactions') {
-        return new Response(JSON.stringify({ error: SUMMARY_ONLY_REFUSAL }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' },
-        })
+        return new Response(
+          JSON.stringify({ error: HOUSEHOLD_ACCESS.summaryOnly, code: SUMMARY_ONLY }),
+          {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          }
+        )
       }
       return new Response(JSON.stringify(analyticsAnswer(url.pathname, url.searchParams)), {
         headers: { 'content-type': 'application/json' },

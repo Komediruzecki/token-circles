@@ -1,13 +1,8 @@
 import type { Context } from 'hono';
 import type { AppEnv } from './index';
-import { HttpError } from './http';
+import { coded, HttpError } from './http';
 import { defaultCategoryInserts } from './profileData';
-import {
-  PROFILE_GONE_REFUSAL,
-  SUMMARY_ONLY_REFUSAL,
-  TOTALS_ONLY_WRITE_REFUSAL,
-  VIEW_ONLY_REFUSAL,
-} from '../../shared/householdAccess';
+import { HOUSEHOLD_ACCESS, PROFILE_GONE, SUMMARY_ONLY } from '../../shared/householdAccess';
 
 // Worker analog of backend/middleware/profile.js. Data is scoped by profile_id;
 // the active profile comes from the X-Profile-Id header and MUST be accessible to
@@ -15,10 +10,6 @@ import {
 // the user or shared with them via a multi-user household.
 
 export type ProfileAccessMode = 'summary' | 'read' | 'write';
-
-// The app recognises this refusal by its words (frontend/src/core/loadFailure.ts), so both read
-// them from shared/householdAccess.ts.
-const SUMMARY_ONLY_FORBIDDEN = SUMMARY_ONLY_REFUSAL;
 
 /** The visibilities that give a member of the profile's household each kind of access. */
 const MEMBER_VISIBILITIES: Record<ProfileAccessMode, readonly string[]> = {
@@ -151,9 +142,8 @@ export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
 /** Resolve + authorize the active profile. An ABSENT X-Profile-Id gracefully falls back to the
  *  user's first profile (created if needed) — a stale/missing id in the browser must never 403 the
  *  whole app on read. A write (POST/PUT/PATCH/DELETE) that names a profile the user cannot write to
- *  is rejected with 403: with VIEW_ONLY_REFUSAL on a profile shared with them as View only,
- *  TOTALS_ONLY_WRITE_REFUSAL on one shared as Totals only, and PROFILE_GONE_REFUSAL on one they do
- *  not reach at all (deleted, or no longer shared). A write never falls back to another profile:
+ *  is rejected with 403 (HOUSEHOLD_ACCESS): `viewOnly` on a profile shared with them as View only,
+ *  `totalsOnly` on one shared as Totals only, and `profileGone` on one they do not reach at all (deleted, or no longer shared). A write never falls back to another profile:
  *  the app names the profile that owns the row it changes, which need not be the active one, so a
  *  fallback would change the wrong profile's rows. A raw-record read
  *  (`readMode = 'read'`) targeting a `household_summary` profile is explicitly rejected with 403
@@ -178,19 +168,19 @@ export async function getProfileId(
         readMode === 'read' &&
         (await canAccessProfile(c.env.DB, userId, id, 'summary'))
       ) {
-        throw new HttpError(403, SUMMARY_ONLY_FORBIDDEN);
+        throw coded(403, SUMMARY_ONLY, HOUSEHOLD_ACCESS.summaryOnly);
       }
     }
     // Header is present but malformed or names a profile this user cannot write.
     if (isWrite) {
       // A member who sees the profile, but may not change it, is told so and what to ask for.
       if (Number.isFinite(id) && (await canAccessProfile(c.env.DB, userId, id, 'read'))) {
-        throw new HttpError(403, VIEW_ONLY_REFUSAL);
+        throw new HttpError(403, HOUSEHOLD_ACCESS.viewOnly);
       }
       if (Number.isFinite(id) && (await canAccessProfile(c.env.DB, userId, id, 'summary'))) {
-        throw new HttpError(403, TOTALS_ONLY_WRITE_REFUSAL);
+        throw new HttpError(403, HOUSEHOLD_ACCESS.totalsOnly);
       }
-      throw new HttpError(403, PROFILE_GONE_REFUSAL);
+      throw coded(403, PROFILE_GONE, HOUSEHOLD_ACCESS.profileGone);
     }
   }
   return ensureProfile(c);
@@ -234,7 +224,7 @@ export async function getProfileIds(
   if (readMode === 'read') {
     const summaryAllowed = new Set(await getAccessibleProfileIds(c.env.DB, userId, 'summary'));
     if (ids.some((id) => summaryAllowed.has(id))) {
-      throw new HttpError(403, SUMMARY_ONLY_FORBIDDEN);
+      throw coded(403, SUMMARY_ONLY, HOUSEHOLD_ACCESS.summaryOnly);
     }
   }
 

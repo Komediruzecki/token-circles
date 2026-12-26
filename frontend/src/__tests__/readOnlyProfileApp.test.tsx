@@ -13,7 +13,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TOTALS_ONLY_WRITE_REFUSAL, VIEW_ONLY_REFUSAL } from '../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../shared/householdAccess'
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import {
   setCurrentProfile,
@@ -223,13 +223,13 @@ describe('a profile shared as View only', () => {
     await mountOn(VIEW_ONLY)
     const button = quickAddButton()!
     expect(button.getAttribute('aria-disabled')).toBe('true')
-    expect(button.title).toBe(VIEW_ONLY_REFUSAL)
+    expect(button.title).toBe(HOUSEHOLD_ACCESS.viewOnly)
 
     button.click()
     await settle()
 
     expect(guidedOpen()).toBe(false)
-    expect(lastToast()?.message).toBe(VIEW_ONLY_REFUSAL)
+    expect(lastToast()?.message).toBe(HOUSEHOLD_ACCESS.viewOnly)
     expect(lastToast()?.action?.label).toBe('Switch to Sam Sample')
 
     lastToast()!.action!.onClick()
@@ -248,7 +248,7 @@ describe('a profile shared as View only', () => {
       press(init)
       await settle()
       expect(state.isQuickAddOpen).toBe(false)
-      expect(lastToast()?.message).toBe(VIEW_ONLY_REFUSAL)
+      expect(lastToast()?.message).toBe(HOUSEHOLD_ACCESS.viewOnly)
     }
   })
 
@@ -276,7 +276,7 @@ describe('a profile shared as Totals only', () => {
     await settle()
 
     expect(guidedOpen()).toBe(false)
-    expect(lastToast()?.message).toBe(TOTALS_ONLY_WRITE_REFUSAL)
+    expect(lastToast()?.message).toBe(HOUSEHOLD_ACCESS.totalsOnly)
     expect(lastToast()?.action?.label).toBe('Switch to Sam Sample')
   })
 
@@ -285,7 +285,7 @@ describe('a profile shared as Totals only', () => {
     press({ key: 'k', ctrlKey: true })
     await settle()
     expect(state.isQuickAddOpen).toBe(false)
-    expect(lastToast()?.message).toBe(TOTALS_ONLY_WRITE_REFUSAL)
+    expect(lastToast()?.message).toBe(HOUSEHOLD_ACCESS.totalsOnly)
   })
 })
 
@@ -327,7 +327,7 @@ describe('add fan and single-key shortcuts on a View only profile', () => {
       press({ key })
       await settle()
       expect(guidedOpen()).toBe(false)
-      expect(lastToast()?.message).toBe(VIEW_ONLY_REFUSAL)
+      expect(lastToast()?.message).toBe(HOUSEHOLD_ACCESS.viewOnly)
     }
   })
 })

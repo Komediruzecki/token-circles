@@ -6,7 +6,7 @@
  */
 import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
 import { addCalendarMonths, addDays } from '../../calendarMonths';
-import { LOAN_HISTORY_MESSAGES } from '../../loanHistory/schema';
+import { LOAN_GONE, LOAN_HISTORY_MESSAGES } from '../../loanHistory/schema';
 import { amortizeLoan, roundToCent } from '../../loanSchedule';
 import { HOLDER } from '../holderProfile';
 import { auditLoan, LOAN_TEXT, monthsOf } from '../loanHistoryFixture';
@@ -127,6 +127,17 @@ function right(link: Json, truths: Map<number, Truth>, dueOf: Map<number, string
 }
 
 export const loanHistory = [
+  scenario(
+    "a loan that is gone says so with a code, not like a route that isn't there",
+    async (api, expect) => {
+      const id = await added(api, expect, '/api/loans', loanForm());
+      expectOk(expect, await api.delete(`/api/loans/${id}`), 'DELETE the loan');
+      const gone = await api.get(`/api/loans/${id}/history`);
+      expect(gone.status).toBe(404);
+      expect(gone.body).toEqual({ error: 'Loan not found', code: LOAN_GONE });
+    }
+  ),
+
   scenario(
     'a loan finds its older payments whichever way it was entered, and links nothing wrong',
     async (api, expect) => {

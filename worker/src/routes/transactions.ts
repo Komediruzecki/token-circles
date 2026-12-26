@@ -7,17 +7,9 @@ import type { Context } from 'hono';
 import { transactionInvariantError } from '../../../shared/transactionInvariant';
 import { fieldErrorsOf } from '../../../shared/refusal';
 import { bodyFingerprint } from '../../../shared/bodyFingerprint';
-import {
-  CLIENT_KEY_MESSAGE,
-  CLIENT_KEY_REUSED,
-  CLIENT_KEY_REUSED_MESSAGE,
-  readClientKey,
-} from '../../../shared/clientKey';
-import {
-  CLIENT_KEY_DELETED,
-  CLIENT_KEY_DELETED_MESSAGE,
-  CLIENT_KEY_DELETED_STATUS,
-} from '../../../shared/clientKeyDeleted';
+import { CLIENT_KEY_REUSED, readClientKey } from '../../../shared/clientKey';
+import { CLIENT_KEY } from '../../../shared/clientKey.messages';
+import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../shared/clientKeyDeleted';
 import {
   editedLocalAmount,
   checkTransactionCreate,
@@ -1251,7 +1243,7 @@ function savedWithKey(DB: D1Database, profileId: number, key: string): Promise<T
 function answerForKey(c: Context<AppEnv>, saved: TxRow, fingerprint: string): Response {
   const stored = saved.client_key_fingerprint;
   if (stored === null || stored === undefined || stored === fingerprint) return c.json(saved);
-  return c.json({ error: CLIENT_KEY_REUSED_MESSAGE, code: CLIENT_KEY_REUSED, id: saved.id }, 422);
+  return c.json({ error: CLIENT_KEY.reused, code: CLIENT_KEY_REUSED, id: saved.id }, 422);
 }
 
 /** Whether `profileId` stored a row under `key` and deleted it since: its tombstone (0064). */
@@ -1267,10 +1259,7 @@ async function keyDeleted(DB: D1Database, profileId: number, key: string): Promi
 
 /** The answer to a key whose row was deleted (shared/clientKeyDeleted.ts): gone, and nothing stored. */
 function keyDeletedAnswer(c: Context<AppEnv>): Response {
-  return c.json(
-    { error: CLIENT_KEY_DELETED_MESSAGE, code: CLIENT_KEY_DELETED },
-    CLIENT_KEY_DELETED_STATUS
-  );
+  return c.json({ error: CLIENT_KEY.deleted, code: CLIENT_KEY_DELETED }, CLIENT_KEY_DELETED_STATUS);
 }
 
 /** Whether a D1 error is migration 0064's trigger refusing a row under a deleted key. */
@@ -1295,7 +1284,7 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // since, on another device or here, is refused the same way, and nothing is stored: the entry
   // stays deleted (migration 0064).
   const keyRead = readClientKey(body);
-  if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY_MESSAGE });
+  if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY.notOne });
   const clientKey = keyRead.key;
   // The body the key is bound to: the same body again is a resend, another one is refused.
   const fingerprint = clientKey === null ? null : bodyFingerprint(body);

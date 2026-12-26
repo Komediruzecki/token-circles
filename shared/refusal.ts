@@ -11,6 +11,8 @@
  * resolve the other's zod from here (docs/plans/2026-10-07-form-errors.md).
  */
 
+import { REFUSAL } from './refusal.messages';
+
 /** Per body field: what is wrong with it and how to fix it, in words for people. */
 export type FieldErrors = Record<string, string>;
 
@@ -23,13 +25,10 @@ export interface Refusal {
 /** What a check returns: the value to store, or a message for each field that is wrong. */
 export type Checked<T> = { ok: true; value: T } | { ok: false; fields: FieldErrors };
 
-/** The summary when a refusal names no field at all. */
-export const CHECK_THE_DETAILS = 'Some details need another look. Check them and try again.';
-
 /** One line for a client that cannot show the messages field by field: all of them, in order. */
 export function summarizeFields(fields: FieldErrors): string {
   const messages = Object.values(fields).filter((message) => message.trim() !== '');
-  return messages.length > 0 ? messages.join(' ') : CHECK_THE_DETAILS;
+  return messages.length > 0 ? messages.join(' ') : REFUSAL.details;
 }
 
 /** The body to answer for these field messages. `fields` is left out when there are none. */

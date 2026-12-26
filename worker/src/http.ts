@@ -11,11 +11,18 @@ import type { Checked, FieldErrors } from '../../shared/refusal';
 export class HttpError extends Error {
   statusCode: number;
   fields?: FieldErrors;
+  /** What the app knows the refusal by, where it acts on it: the words are for the person. */
+  code?: string;
   constructor(statusCode: number, message: string, fields?: FieldErrors) {
     super(message);
     this.statusCode = statusCode;
     if (fields && Object.keys(fields).length > 0) this.fields = fields;
   }
+}
+
+/** A refusal the app acts on, by its `code`. */
+export function coded(statusCode: number, code: string, message: string): HttpError {
+  return Object.assign(new HttpError(statusCode, message), { code });
 }
 
 /** The 400 for a body that fails its checks: the field messages, and their summary. */

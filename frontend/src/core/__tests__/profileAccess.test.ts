@@ -4,7 +4,7 @@
  * neither, and is always its person's own: the write gate never engages there.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { TOTALS_ONLY_WRITE_REFUSAL, VIEW_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../../shared/householdAccess'
 import { setCurrentProfile } from '../appStore'
 import {
   activeIsReadOnly,
@@ -60,14 +60,14 @@ describe('who may change a profile', () => {
       row({ visibility: 'household_view', is_owner: 0 }),
       true,
       false,
-      VIEW_ONLY_REFUSAL,
+      HOUSEHOLD_ACCESS.viewOnly,
     ],
     [
       'a member profile shared as Totals only',
       row({ visibility: 'household_summary', is_owner: 0 }),
       false,
       true,
-      TOTALS_ONLY_WRITE_REFUSAL,
+      HOUSEHOLD_ACCESS.totalsOnly,
     ],
   ] as const)('%s', (_what, profile, viewOnly, totalsOnly, reason) => {
     expect(isViewOnly(profile)).toBe(viewOnly)

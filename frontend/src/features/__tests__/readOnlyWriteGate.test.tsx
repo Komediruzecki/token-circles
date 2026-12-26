@@ -25,7 +25,7 @@ import { loanForm } from '../../../../shared/contract/scenarios/loans'
 import { holdingForm } from '../../../../shared/contract/scenarios/portfolio'
 import { ruleForm } from '../../../../shared/contract/scenarios/recurring'
 import { retirementForm } from '../../../../shared/contract/scenarios/retirement'
-import { VIEW_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../../shared/householdAccess'
 import { apiPost } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -233,7 +233,7 @@ describe('the write gate on every page made of records', () => {
     // The entry drawer is mounted only while open.
     expect(host.querySelector('[data-test-id="tx-modal"]')).toBeNull()
     expect(host.querySelector('[role="dialog"]')).toBeNull()
-    expect(lastToast()?.message).toBe(VIEW_ONLY_REFUSAL)
+    expect(lastToast()?.message).toBe(HOUSEHOLD_ACCESS.viewOnly)
   })
 
   it('opens a budget from its row on a phone with nothing to change on a View only profile', async () => {

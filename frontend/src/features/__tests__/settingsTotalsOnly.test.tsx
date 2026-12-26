@@ -7,7 +7,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setSettingsTab } from '../../core/settingsStore'
@@ -36,7 +36,8 @@ let requested: string[] = []
 function totalsOnlyWorker(input: RequestInfo | URL): Promise<Response> {
   const path = urlOf(input).pathname
   requested.push(path)
-  if (REFUSED.includes(path)) return Promise.resolve(json({ error: SUMMARY_ONLY_REFUSAL }, 403))
+  if (REFUSED.includes(path))
+    return Promise.resolve(json({ error: HOUSEHOLD_ACCESS.summaryOnly, code: SUMMARY_ONLY }, 403))
   if (path === '/api/auth/me')
     return Promise.resolve(json({ id: 1, username: 'sam', role: 'user' }))
   if (path === '/api/profiles') return Promise.resolve(json([OWN, SHARED]))
@@ -107,7 +108,7 @@ describe('Settings on a profile shared as totals only', () => {
     )
     expect(byTestId('about-space-totals-only-switch')!.textContent).toBe('Switch to Sam Sample')
     expect(host.textContent).not.toContain("Your answers didn't load")
-    expect(host.textContent).not.toContain(SUMMARY_ONLY_REFUSAL)
+    expect(host.textContent).not.toContain(HOUSEHOLD_ACCESS.summaryOnly)
     // Nothing asks for the answers' records, which the Worker refuses on this profile.
     expect(requested).not.toContain('/api/import-logs')
   })
@@ -121,7 +122,7 @@ describe('Settings on a profile shared as totals only', () => {
     expect(byTestId('export-totals-only')!.textContent).toContain(SHARED_PROFILE.totalsOnly)
     expect(byTestId('export-totals-only-switch')!.textContent).toBe('Switch to Sam Sample')
     expect(host.textContent).not.toContain('Transactions (CSV)')
-    expect(host.textContent).not.toContain(SUMMARY_ONLY_REFUSAL)
+    expect(host.textContent).not.toContain(HOUSEHOLD_ACCESS.summaryOnly)
 
     const select = host.querySelector<HTMLSelectElement>('#danger-profile-select')!
     const labels = Array.from(select.options).map((o) => o.textContent?.trim())

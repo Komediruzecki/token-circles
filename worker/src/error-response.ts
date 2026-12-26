@@ -27,6 +27,8 @@ export interface PublicError {
    * Only an HttpError carries them.
    */
   fields?: FieldErrors;
+  /** What the app knows a refusal by (http.ts `coded`). */
+  code?: string;
 }
 
 /**
@@ -47,7 +49,8 @@ export function publicError(err: unknown): PublicError {
       message: err.message || GENERIC_ERROR,
       transient: false,
     };
-    return err.fields ? { ...answer, fields: err.fields } : answer;
+    const { fields, code } = err;
+    return { ...answer, ...(fields ? { fields } : {}), ...(code ? { code } : {}) };
   }
   if (err instanceof HTTPException) {
     return { status: err.status, message: err.message || GENERIC_ERROR, transient: false };
@@ -77,7 +80,7 @@ export function errorResponse(err: Error, c: Context<AppEnv>): Response {
   // the one this handler is about to replace. Say it again here so a 5xx is never the one
   // response on the host without it.
   c.header('X-Robots-Tag', 'noindex, nofollow');
-  const { status, message, transient, fields } = reportError(c, err);
+  const { status, message, transient, fields, code } = reportError(c, err);
   if (err instanceof HTTPException && err.res) {
     const res = err.getResponse();
     res.headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -87,7 +90,7 @@ export function errorResponse(err: Error, c: Context<AppEnv>): Response {
   // A refused body names its fields (shared/refusal.ts), and the form marks them.
   // worker/test/category-refusals.test.ts fails if they stop arriving.
   if (fields) return c.json({ error: message, fields }, status as 400);
-  return c.json({ error: message }, status as 500);
+  return c.json(code ? { error: message, code } : { error: message }, status as 500);
 }
 
 /** The answer to a request body that is not JSON: the client's mistake, so a 400. */

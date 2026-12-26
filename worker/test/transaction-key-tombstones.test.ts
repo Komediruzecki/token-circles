@@ -12,7 +12,8 @@ import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { sessionCookie } from './helpers/session';
-import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_MESSAGE } from '../../shared/clientKeyDeleted';
+import { CLIENT_KEY } from '../../shared/clientKey.messages';
+import { CLIENT_KEY_DELETED } from '../../shared/clientKeyDeleted';
 
 const USER = 9871;
 const PROFILE = 98710;
@@ -143,7 +144,7 @@ describe('an entry sent again after its row was deleted', () => {
 
     expect(again.status).toBe(410);
     expect(await again.json()).toEqual({
-      error: CLIENT_KEY_DELETED_MESSAGE,
+      error: CLIENT_KEY.deleted,
       code: CLIENT_KEY_DELETED,
     });
     expect(await rows()).toEqual([]);

@@ -9,7 +9,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { unmovedTexts } from '../../__tests__/unmovedTexts'
 import { CURRENCY_OPTIONS } from '../../core/currencies'
 import { openLanguage } from '../../core/language'
@@ -256,7 +256,11 @@ describe('what Settings, Data says', () => {
   )
 
   it('about an export that takes in a profile shared as Totals only', async () => {
-    server.exports = { status: 403, skipped: 0, refusal: { error: SUMMARY_ONLY_REFUSAL } }
+    server.exports = {
+      status: 403,
+      skipped: 0,
+      refusal: { error: HOUSEHOLD_ACCESS.summaryOnly, code: SUMMARY_ONLY },
+    }
     await open('data')
     button('Transactions (CSV)')!.click()
     await settle()

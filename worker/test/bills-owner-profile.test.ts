@@ -13,12 +13,7 @@
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  PROFILE_GONE_REFUSAL,
-  SUMMARY_ONLY_REFUSAL,
-  TOTALS_ONLY_WRITE_REFUSAL,
-  VIEW_ONLY_REFUSAL,
-} from '../../shared/householdAccess';
+import { HOUSEHOLD_ACCESS } from '../../shared/householdAccess';
 import { hashPassword } from '../src/auth';
 
 const PASSWORD = 'correct horse battery staple';
@@ -255,9 +250,9 @@ describe('a bill of a profile shared as View and edit', () => {
 
 describe('a bill of a profile the member may not change', () => {
   it.each([
-    ['household_view', VIEW_ONLY_REFUSAL],
-    ['household_summary', TOTALS_ONLY_WRITE_REFUSAL],
-    ['private', PROFILE_GONE_REFUSAL],
+    ['household_view', HOUSEHOLD_ACCESS.viewOnly],
+    ['household_summary', HOUSEHOLD_ACCESS.totalsOnly],
+    ['private', HOUSEHOLD_ACCESS.profileGone],
   ] as const)('%s: every change is refused in words that say why', async (level, words) => {
     const h = await household();
     await share(h, level);
@@ -278,15 +273,15 @@ describe('a bill of a profile the member may not change', () => {
     await share(h, 'household_summary');
     const totals = await req(h.memberCookie, 'GET', `/api/bills/${OWNER_BILL}`, asOwner);
     expect(totals.status).toBe(403);
-    expect(await errorOf(totals)).toBe(SUMMARY_ONLY_REFUSAL);
+    expect(await errorOf(totals)).toBe(HOUSEHOLD_ACCESS.summaryOnly);
   });
 });
 
 describe('while the editor is open', () => {
   it.each([
-    ['household_view', VIEW_ONLY_REFUSAL],
-    ['household_summary', TOTALS_ONLY_WRITE_REFUSAL],
-    ['private', PROFILE_GONE_REFUSAL],
+    ['household_view', HOUSEHOLD_ACCESS.viewOnly],
+    ['household_summary', HOUSEHOLD_ACCESS.totalsOnly],
+    ['private', HOUSEHOLD_ACCESS.profileGone],
   ] as const)(
     'a share narrowed to %s refuses the save that was opened under View and edit',
     async (level, words) => {
@@ -322,7 +317,7 @@ describe('while the editor is open', () => {
       body: { amount: 70 },
     });
     expect(save.status).toBe(403);
-    expect(await errorOf(save)).toBe(PROFILE_GONE_REFUSAL);
+    expect(await errorOf(save)).toBe(HOUSEHOLD_ACCESS.profileGone);
     await expectNothingChanged();
   });
 
@@ -337,7 +332,7 @@ describe('while the editor is open', () => {
 
     for (const res of await Promise.all(everyChange(h))) {
       expect(res.status).toBe(403);
-      expect(await errorOf(res)).toBe(PROFILE_GONE_REFUSAL);
+      expect(await errorOf(res)).toBe(HOUSEHOLD_ACCESS.profileGone);
     }
     expect(await storedBill(MEMBER_BILL)).toEqual({
       amount: 61.5,

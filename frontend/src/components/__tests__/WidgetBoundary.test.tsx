@@ -4,7 +4,7 @@
 import { createMemo, createResource, createSignal, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { ApiError } from '../../core/apiError'
 import { bumpProfileVersion } from '../../core/appStore'
 import { SHARED_PROFILE } from '../../core/sharedProfile.messages'
@@ -103,7 +103,7 @@ describe('a widget that throws', () => {
 
   it('offers no Try again where trying again cannot help', () => {
     const Refused = () => {
-      throw new ApiError(403, SUMMARY_ONLY_REFUSAL)
+      throw Object.assign(new ApiError(403, HOUSEHOLD_ACCESS.summaryOnly), { code: SUMMARY_ONLY })
     }
     dispose = render(
       () => (

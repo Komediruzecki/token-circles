@@ -225,13 +225,18 @@ const MOVED = [
   '../../shared/bankImport/parse.ts',
   '../../shared/bankImport/process.ts',
   '../../shared/bankImport/rulesSpec.ts',
+  '../../shared/billPayments.ts',
   '../../shared/billSchema.ts',
   '../../shared/budgetSchema.ts',
   '../../shared/carCosts',
   '../../shared/categoryMappingSchema.ts',
   '../../shared/categorySchema.ts',
   '../../shared/checkedPeriod.ts',
+  '../../shared/clientKey.ts',
+  '../../shared/clientKeyDeleted.ts',
+  '../../shared/crossProfileTransfer.ts',
   '../../shared/goalSchema.ts',
+  '../../shared/guidance/answers.ts',
   '../../shared/guidance/cards.ts',
   '../../shared/guidance/circles.ts',
   '../../shared/guidance/circleView.ts',
@@ -241,6 +246,8 @@ const MOVED = [
   '../../shared/guidance/questions.ts',
   '../../shared/guidance/savingsWords.ts',
   '../../shared/holdingSchema.ts',
+  '../../shared/householdAccess.ts',
+  '../../shared/householdSchema.ts',
   '../../shared/housingSchema.ts',
   '../../shared/importChoices.ts',
   '../../shared/importDate.ts',
@@ -259,6 +266,7 @@ const MOVED = [
   '../../shared/profileSchema.ts',
   '../../shared/reauth.ts',
   '../../shared/recurringSchema.ts',
+  '../../shared/refusal.ts',
   '../../shared/rememberedSchema.ts',
   '../../shared/retirementGoalSchema.ts',
   '../../shared/retirementPlanSchema.ts',
@@ -384,8 +392,8 @@ const STAYS: Record<string, readonly string[]> = {
   'features/loans/loanHistoryApi.ts': ['The history answered in another shape'],
   // The same, and the name a loan is saved under when it has none.
   'features/loans/loanPaymentBinding.ts': ['The loan is of another profile.', 'Loan'],
-  // The same, and what the server says of a loan that is gone, which is compared with.
-  'features/loans/loanPaymentLater.ts': ['Loan not found', 'The loan is of another profile.'],
+  // Errors that are caught, and never shown.
+  'features/loans/loanPaymentLater.ts': ['The loan is of another profile.'],
   // What a month paid another way says in that file, English as its columns are.
   'features/loans/loanReview.ts': ['Another way'],
   // A style.
@@ -414,6 +422,14 @@ const STAYS: Record<string, readonly string[]> = {
   ],
   // The names of two categories, which they are found by.
   '../../shared/bankImport/rulesSpec.ts': ['Other'],
+  // What a transfer is stored under when it has no description, and two categories, found by name.
+  '../../shared/crossProfileTransfer.ts': [
+    'Borrowed',
+    'Cross-profile loan',
+    'Cross-profile reimbursement',
+    'Cross-profile transfer',
+    'Reimbursements',
+  ],
   // What benchmarks.json gives a figure in, by which it is found.
   '../../shared/guidance/cards.ts': [
     'percent of disposable income',
