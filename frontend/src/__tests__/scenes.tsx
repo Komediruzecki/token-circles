@@ -59,6 +59,14 @@ export async function draw(card: () => JSX.Element) {
 }
 
 export const stage = () => host
+/** Takes down what is drawn, and what it kept: for a second scene in one test. */
+export function strike() {
+  for (const dispose of disposals) dispose()
+  disposals = []
+  host.replaceChildren()
+  localStorage.clear()
+  localStorage.setItem('currentProfileId', '1')
+}
 export const one = (selector: string) => document.body.querySelector<HTMLElement>(selector)!
 export const byId = (id: string) => one(`[data-test-id="${id}"]`)
 
@@ -152,6 +160,26 @@ export const words = (part: Element = host): string[] =>
     ])
     .map((text) => text?.replaceAll('\u00a0', ' ').trim() ?? '')
     .filter((text) => text !== '')
+
+/**
+ * What each scene after the first says that the first doesn't, by its name: for scenes of one page that
+ * share most of their words. `texts` reads the page, and leaves out what changes with every figure.
+ */
+export async function whatElseIsSaid(
+  scenes: readonly Scene[],
+  texts: () => string[] = words
+): Promise<Record<string, string[]>> {
+  const [first, ...others] = scenes.map(([name]) => name)
+  await play(scenes, first)
+  const before = new Set(texts())
+  const more: Record<string, string[]> = {}
+  for (const name of others) {
+    strike()
+    await play(scenes, name)
+    more[name] = texts().filter((text) => !before.has(text))
+  }
+  return more
+}
 
 /** What each button, link and named field is called, in order. */
 export const controls = () =>

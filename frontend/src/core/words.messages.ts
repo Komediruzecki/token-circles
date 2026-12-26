@@ -11,6 +11,8 @@ const EN = {
   reload: 'Reload',
   previous: 'Previous',
   next: 'Next',
+  // What a dash says to a screen reader, in place of a figure that could not be read.
+  notLoaded: 'Not loaded',
 } as const
 
 export type WordsMessages = typeof EN

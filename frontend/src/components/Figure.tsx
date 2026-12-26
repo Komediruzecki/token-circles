@@ -13,14 +13,12 @@
  * (readState). Another profile's go with their page (core/openPages.ts).
  */
 import { Match, Switch } from 'solid-js'
+import { WORDS } from '../core/words.messages'
 import styles from './Figure.module.css'
 import type { JSX } from 'solid-js'
 
 /** Where a figure's read is: no answer yet, no answer because it failed, or an answer to show. */
 export type ReadState = 'waiting' | 'failed' | 'ready'
-
-/** What a dash says to a screen reader in place of a figure that could not be read. */
-export const NOT_LOADED = 'Not loaded'
 
 /**
  * A read's state from what a page knows: whether it has an answer to show, and whether its last
@@ -60,7 +58,7 @@ export function FigureDash(): JSX.Element {
   return (
     <span data-figure="failed">
       <span aria-hidden="true">–</span>
-      <span class={styles.srOnly}>{NOT_LOADED}</span>
+      <span class={styles.srOnly}>{WORDS.notLoaded}</span>
     </span>
   )
 }

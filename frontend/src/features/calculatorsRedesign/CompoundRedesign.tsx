@@ -9,7 +9,7 @@
  *   reference bands + Today's money toggle, and compact 3-column mobile scenario table.
  */
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
-import { currencySymbol } from '../../../../shared/i18n/format'
+import { currencySymbol, formatFixed } from '../../../../shared/i18n/format'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -26,6 +26,7 @@ import {
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { INITIAL_INVESTMENT_SCALE, MONTHLY_SAVING_SCALE } from '../../utils/sliderScale'
@@ -34,6 +35,8 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
   compactMoney,
   niceMax,
+  percentFixed,
+  percentOf,
   readField,
   signedMoney,
   tickMoney,
@@ -41,7 +44,9 @@ import {
   wholeMoney,
   writeField,
 } from './calcHelpers'
+import { CALCULATORS } from './calculators.messages'
 import styles from './CalculatorsRedesign.module.css'
+import { COMPOUND } from './compound.messages'
 import {
   compoundScenarios,
   DEFAULT_COMPOUND_INPUT,
@@ -57,9 +62,12 @@ import type { CompoundingFrequency, CompoundPoint } from './compoundMath'
 type CalcMode = 'simple' | 'advanced'
 
 const MODES = [
-  { id: 'simple', label: 'Simple', testId: 'compound-mode-simple' },
-  { id: 'advanced', label: 'Advanced', testId: 'compound-mode-advanced' },
+  { id: 'simple', testId: 'compound-mode-simple' },
+  { id: 'advanced', testId: 'compound-mode-advanced' },
 ] as const
+
+/** The two returns the chart draws beside the plan. */
+const bandRates = () => ({ low: percentOf(4), high: percentOf(8) })
 
 function CheckMark() {
   return (
@@ -76,10 +84,14 @@ function CheckMark() {
   )
 }
 
+/** How often the interest is added, by its name in the texts. */
+const oftenOf = (perYear: CompoundingFrequency) =>
+  perYear === 12 ? 'monthly' : perYear === 4 ? 'quarterly' : 'yearly'
+
 /** What the strings above the contributions are; the key names those that are drawn. */
 const INTEREST = [
-  { kind: 'kept', name: 'Interest earned' },
-  { kind: 'short', name: 'Loss' },
+  { kind: 'kept', name: () => COMPOUND.interest },
+  { kind: 'short', name: () => COMPOUND.loss },
 ] as const
 
 export default function CompoundRedesign() {
@@ -172,9 +184,8 @@ export default function CompoundRedesign() {
   const scenarios = createMemo(() => compoundScenarios(calcInput()))
 
   const headerMeta = createMemo(() => {
-    const n = compoundsPerYear()
-    const freqLabel = n === 12 ? 'Monthly' : n === 4 ? 'Quarterly' : 'Annual'
-    return `${freqLabel} compounding · ${showReal() ? `Real (${inflation()}% inf)` : 'Nominal'}`
+    const money = showReal() ? COMPOUND.real({ percent: percentOf(inflation()) }) : COMPOUND.nominal
+    return COMPOUND.basis({ compounding: COMPOUND.compounding(oftenOf(compoundsPerYear())), money })
   })
 
   const maxScenarioBalance = createMemo(() =>
@@ -264,11 +275,11 @@ export default function CompoundRedesign() {
     let pt = pts.find((p) => p.year > 0 && p.interest >= p.contributions)
     let label = ''
     if (pt) {
-      label = g.phone ? `Yr ${pt.year} · >50% growth` : `Yr ${pt.year} · Growth > paid`
+      label = (g.phone ? COMPOUND.growthTagShort : COMPOUND.growthTag)({ year: pt.year })
     } else if (yrs >= 4) {
       const idx = Math.min(pts.length - 1, Math.round(yrs * 0.65))
       pt = pts[idx]
-      if (pt) label = `Yr ${pt.year} · ${compactMoney(pt.balance, curr)}`
+      if (pt) label = COMPOUND.balanceTag({ year: pt.year, amount: compactMoney(pt.balance, curr) })
     }
     if (!pt) return null
     const mx = g.xPos(pt.year)
@@ -313,7 +324,7 @@ export default function CompoundRedesign() {
       ] as const) {
         requests.push({
           id,
-          w: textWidth(`${id}%`),
+          w: textWidth(percentOf(Number(id))),
           h: 14,
           priority: 50,
           anchor: { x: ex, y },
@@ -382,10 +393,10 @@ export default function CompoundRedesign() {
     const g = svgGeom()
     const curr = currency()
     const entries: TooltipEntry[] = [
-      { label: 'Total balance', value: wholeMoney(pt.balance, curr) },
-      { label: 'Contributed', value: wholeMoney(pt.contributions, curr) },
+      { label: COMPOUND.tipBalance, value: wholeMoney(pt.balance, curr) },
+      { label: COMPOUND.tipContributed, value: wholeMoney(pt.contributions, curr) },
       {
-        label: 'Interest',
+        label: COMPOUND.tipInterest,
         value: signedMoney(pt.interest, curr),
         tone: pt.interest < 0 ? 'negative' : 'positive',
       },
@@ -394,7 +405,7 @@ export default function CompoundRedesign() {
       cx: g.xPos(pt.year),
       xPercent: (g.xPos(pt.year) / g.W) * 100,
       yPercent: (g.yPos(pt.balance) / g.H) * 100,
-      title: `Year ${pt.year}`,
+      title: CALCULATORS.year({ year: pt.year }),
       entries,
     }
   })
@@ -402,7 +413,11 @@ export default function CompoundRedesign() {
   const chartSentence = createMemo(() => {
     const p = projection()
     const curr = currency()
-    return `Projected balance reaches ${wholeMoney(p.finalBalance, curr)} after ${years()} years, with ${wholeMoney(p.totalContributions, curr)} contributed and ${signedMoney(p.totalInterest, curr)} in interest.`
+    return COMPOUND.reaches(years(), {
+      balance: wholeMoney(p.finalBalance, curr),
+      contributed: wholeMoney(p.totalContributions, curr),
+      interest: signedMoney(p.totalInterest, curr),
+    })
   })
 
   return (
@@ -418,11 +433,11 @@ export default function CompoundRedesign() {
         data-tour="compound-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-compound">Compound interest</PageTitle>
+          <PageTitle data-tour="calc-compound">{PAGES.compound}</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div class={shell.tabPills} role="tablist" aria-label="Compound calculator mode">
+          <div class={shell.tabPills} role="tablist" aria-label={COMPOUND.modes}>
             <For each={MODES}>
               {(item, idx) => (
                 <button
@@ -444,7 +459,7 @@ export default function CompoundRedesign() {
                     handleModeKeyDown(e, idx())
                   }}
                 >
-                  {item.label}
+                  {CALCULATORS[item.id]}
                 </button>
               )}
             </For>
@@ -462,7 +477,7 @@ export default function CompoundRedesign() {
             data-read-only-ok=""
             onClick={resetDefaults}
           >
-            Reset defaults
+            {CALCULATORS.resetDefaults}
           </button>
           <GlobalHeaderActions page="compound" />
         </div>
@@ -470,9 +485,9 @@ export default function CompoundRedesign() {
 
       <MobileVerdictBar
         target={() => kpiRef}
-        leftLabel="Projected balance"
+        leftLabel={COMPOUND.balance}
         leftValue={wholeMoney(projection().finalBalance, currency())}
-        rightLabel="Interest earned"
+        rightLabel={COMPOUND.interest}
         rightValue={signedMoney(projection().totalInterest, currency())}
         rightPositive={projection().totalInterest >= 0}
         testId="compound-mobile-verdict"
@@ -486,25 +501,28 @@ export default function CompoundRedesign() {
           data-test-id="compound-kpi-strip"
         >
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Projected balance</span>
+            <span class={shell.kpiLabel}>{COMPOUND.balance}</span>
             <span class={shell.kpiValue} data-test-id="compound-kpi-balance">
               {wholeMoney(projection().finalBalance, currency())}
             </span>
             <span class={shell.kpiSub}>
-              {years()} yrs at {rate().toFixed(1)}%
+              {COMPOUND.balanceAt(years(), { percent: percentFixed(rate(), 1) })}
             </span>
           </div>
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Total contributed</span>
+            <span class={shell.kpiLabel}>{COMPOUND.contributed}</span>
             <span class={shell.kpiValue} data-test-id="compound-kpi-contrib">
               {wholeMoney(projection().totalContributions, currency())}
             </span>
             <span class={shell.kpiSub}>
-              {compactMoney(principal(), currency())} + {wholeMoney(monthly(), currency())}/mo
+              {COMPOUND.contributedAs({
+                start: compactMoney(principal(), currency()),
+                monthly: wholeMoney(monthly(), currency()),
+              })}
             </span>
           </div>
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Interest earned</span>
+            <span class={shell.kpiLabel}>{COMPOUND.interest}</span>
             <span
               class={shell.kpiValue}
               classList={{ [shell.kpiPos]: projection().totalInterest >= 0 }}
@@ -512,17 +530,19 @@ export default function CompoundRedesign() {
             >
               {signedMoney(projection().totalInterest, currency())}
             </span>
-            <span class={shell.kpiSub}>{projection().interestSharePct.toFixed(1)}% of balance</span>
+            <span class={shell.kpiSub}>
+              {COMPOUND.interestShare({ percent: percentFixed(projection().interestSharePct, 1) })}
+            </span>
           </div>
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Growth multiple</span>
+            <span class={shell.kpiLabel}>{COMPOUND.multiple}</span>
             <span class={shell.kpiValue} data-test-id="compound-kpi-multiple">
-              {projection().growthMultiple.toFixed(2)}x
+              {COMPOUND.times({ n: formatFixed(projection().growthMultiple, 2) })}
             </span>
             <span class={shell.kpiSub}>
               {projection().rule72Years !== null
-                ? `Doubles ~${projection().rule72Years!.toFixed(1)} yrs`
-                : 'Zero return'}
+                ? COMPOUND.doubles({ years: formatFixed(projection().rule72Years!, 1) })
+                : COMPOUND.zeroReturn}
             </span>
           </div>
         </div>
@@ -530,13 +550,13 @@ export default function CompoundRedesign() {
         {/* Left c-4: Interactive Assumptions Sliders */}
         <section class={`${shell.card} ${shell.c4}`} data-test-id="compound-assumptions">
           <div class={shell.cardHead}>
-            <h2 class={shell.cardTitle}>Assumptions</h2>
+            <h2 class={shell.cardTitle}>{CALCULATORS.assumptions}</h2>
           </div>
           <div class={shell.cardBody}>
             <div class={styles.sliderStack}>
               <SliderNumberField
                 id="ci-principal-num"
-                label="Initial investment"
+                label={COMPOUND.start}
                 rawValue={principalRaw()}
                 numericValue={principal()}
                 scale={INITIAL_INVESTMENT_SCALE}
@@ -558,7 +578,7 @@ export default function CompoundRedesign() {
 
               <SliderNumberField
                 id="ci-monthly-num"
-                label="Monthly contribution"
+                label={COMPOUND.monthly}
                 rawValue={monthlyRaw()}
                 numericValue={monthly()}
                 scale={MONTHLY_SAVING_SCALE}
@@ -580,7 +600,7 @@ export default function CompoundRedesign() {
 
               <SliderNumberField
                 id="ci-rate-num"
-                label="Annual return"
+                label={COMPOUND.annualReturn}
                 rawValue={rateRaw()}
                 numericValue={rate()}
                 min={0}
@@ -605,7 +625,7 @@ export default function CompoundRedesign() {
 
               <SliderNumberField
                 id="ci-years-num"
-                label="Time horizon"
+                label={CALCULATORS.timeHorizon}
                 rawValue={yearsRaw()}
                 numericValue={years()}
                 min={1}
@@ -613,7 +633,7 @@ export default function CompoundRedesign() {
                 step={1}
                 inputMin={1}
                 inputMax={50}
-                suffix="yrs"
+                suffix={CALCULATORS.yearUnit(years())}
                 narrow
                 inputMode="numeric"
                 inputTestId="compound-years-input"
@@ -630,7 +650,7 @@ export default function CompoundRedesign() {
                   setYearsRaw(String(rounded))
                 }}
               >
-                <div class={styles.presetRow} role="group" aria-label="Horizon presets">
+                <div class={styles.presetRow} role="group" aria-label={COMPOUND.presets}>
                   <For each={HORIZON_PRESETS}>
                     {(yr) => (
                       <button
@@ -644,7 +664,7 @@ export default function CompoundRedesign() {
                           setYearsRaw(String(yr))
                         }}
                       >
-                        {yr}y
+                        {COMPOUND.presetYears({ n: yr })}
                       </button>
                     )}
                   </For>
@@ -656,7 +676,7 @@ export default function CompoundRedesign() {
               <div class={styles.advToggleRow} data-test-id="compound-advanced-panel">
                 <div class={`${styles.advGrid} ${styles.advGridFlush}`}>
                   <div class={styles.numBox}>
-                    <label for="ci-compound-freq">Compounding</label>
+                    <label for="ci-compound-freq">{COMPOUND.compoundingLabel}</label>
                     <select
                       id="ci-compound-freq"
                       class={styles.boxSelect}
@@ -668,13 +688,13 @@ export default function CompoundRedesign() {
                         setCompoundsPerYear(next === 4 ? 4 : next === 1 ? 1 : 12)
                       }}
                     >
-                      <option value="12">Monthly (12/yr)</option>
-                      <option value="4">Quarterly (4/yr)</option>
-                      <option value="1">Annually (1/yr)</option>
+                      <option value="12">{COMPOUND.compoundingChoice('monthly')}</option>
+                      <option value="4">{COMPOUND.compoundingChoice('quarterly')}</option>
+                      <option value="1">{COMPOUND.compoundingChoice('yearly')}</option>
                     </select>
                   </div>
                   <div class={styles.numBox}>
-                    <label for="ci-inflation-num">Inflation (%)</label>
+                    <label for="ci-inflation-num">{COMPOUND.inflation}</label>
                     <input
                       id="ci-inflation-num"
                       type="text"
@@ -703,11 +723,11 @@ export default function CompoundRedesign() {
           data-test-id="compound-chart-card"
         >
           <div class={shell.cardHead}>
-            <h2 class={shell.cardTitle}>Growth projection</h2>
+            <h2 class={shell.cardTitle}>{COMPOUND.projection}</h2>
           </div>
 
           <div class={shell.cardBody}>
-            <div class={styles.chartToggles} role="group" aria-label="Projection display options">
+            <div class={styles.chartToggles} role="group" aria-label={COMPOUND.toggles}>
               <button
                 type="button"
                 class={styles.toggleChip}
@@ -722,7 +742,7 @@ export default function CompoundRedesign() {
                 <Show when={showBands()}>
                   <CheckMark />
                 </Show>
-                4% / 8% bands
+                {COMPOUND.bands(bandRates())}
               </button>
               <button
                 type="button"
@@ -738,7 +758,7 @@ export default function CompoundRedesign() {
                 <Show when={showReal()}>
                   <CheckMark />
                 </Show>
-                Today's money
+                {CALCULATORS.todaysMoney}
               </button>
             </div>
 
@@ -754,7 +774,7 @@ export default function CompoundRedesign() {
                   class={styles.chartSvg}
                   viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
                   role="img"
-                  aria-label="Compound interest growth projection chart"
+                  aria-label={COMPOUND.chart}
                   data-test-id="compound-chart-svg"
                   onMouseLeave={() => {
                     setHoverIdx(null)
@@ -795,7 +815,7 @@ export default function CompoundRedesign() {
                         text-anchor="middle"
                         class={styles.axisText}
                       >
-                        Yr {yr}
+                        {CALCULATORS.yearTick({ year: yr })}
                       </text>
                     )}
                   </For>
@@ -830,7 +850,7 @@ export default function CompoundRedesign() {
                                     class={styles.endCaption}
                                     data-chart-label="band"
                                   >
-                                    {i() === 0 ? '8%' : '4%'}
+                                    {i() === 0 ? bandRates().high : bandRates().low}
                                   </text>
                                 </>
                               )}
@@ -953,7 +973,11 @@ export default function CompoundRedesign() {
                           class={styles.hitCol}
                           tabIndex={0}
                           role="button"
-                          aria-label={`Year ${pt.year}: balance ${wholeMoney(pt.balance, currency())}, contributed ${wholeMoney(pt.contributions, currency())}`}
+                          aria-label={COMPOUND.yearRead({
+                            year: pt.year,
+                            balance: wholeMoney(pt.balance, currency()),
+                            contributed: wholeMoney(pt.contributions, currency()),
+                          })}
                           onMouseEnter={() => {
                             setHoverIdx(idx())
                           }}
@@ -989,19 +1013,19 @@ export default function CompoundRedesign() {
             <div class={styles.legendRow}>
               <span class={styles.legendItem}>
                 <span class={styles.legendSwatchPrimary} />
-                Total balance
+                {COMPOUND.tipBalance}
               </span>
               <span class={styles.legendItem}>
                 <span class={styles.legendSwatchContrib} />
-                Contributions
+                {COMPOUND.contributions}
               </span>
               <For each={INTEREST.filter(({ kind }) => drawn(chartPaths().strings, kind))}>
-                {(part) => <StringKey kind={part.kind}>{part.name}</StringKey>}
+                {(part) => <StringKey kind={part.kind}>{part.name()}</StringKey>}
               </For>
               <Show when={showBands()}>
                 <span class={styles.legendItem}>
                   <span class={styles.legendSwatchDashed} />
-                  4% and 8% reference
+                  {COMPOUND.bandsLegend(bandRates())}
                 </span>
               </Show>
             </div>
@@ -1012,10 +1036,10 @@ export default function CompoundRedesign() {
         <section class={`${shell.card} ${shell.c12}`} data-test-id="compound-scenarios-card">
           <div class={shell.cardHead}>
             <InfoTipRow>
-              <h2 class={shell.cardTitle}>Return rate comparison</h2>
+              <h2 class={shell.cardTitle}>{COMPOUND.comparison}</h2>
               <InfoTip
-                text="Every row uses the same deposit and monthly saving. Only the return rate changes."
-                label="About Return rate comparison"
+                text={COMPOUND.comparisonText}
+                label={COMPOUND.aboutComparison}
                 testId="compound-scenarios-info"
                 overhang
               />
@@ -1025,11 +1049,11 @@ export default function CompoundRedesign() {
             <table class={styles.dataTable} data-test-id="compound-scenarios-table">
               <thead>
                 <tr>
-                  <th>Scenario</th>
-                  <th class={`${styles.numCol} ${styles.hideSm}`}>Return</th>
-                  <th class={styles.hideSm}>Principal vs. growth</th>
-                  <th class={styles.numCol}>Final balance</th>
-                  <th class={styles.numCol}>Interest</th>
+                  <th>{COMPOUND.scenarioColumn}</th>
+                  <th class={`${styles.numCol} ${styles.hideSm}`}>{COMPOUND.returnColumn}</th>
+                  <th class={styles.hideSm}>{COMPOUND.splitColumn}</th>
+                  <th class={styles.numCol}>{COMPOUND.finalColumn}</th>
+                  <th class={styles.numCol}>{COMPOUND.interestColumn}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1042,17 +1066,24 @@ export default function CompoundRedesign() {
                     return (
                       <tr>
                         <td>
-                          <strong>{row.name}</strong>
+                          <strong>{COMPOUND.scenario(row.id)}</strong>
                           <Show when={row.isCurrent}>
-                            <span class={styles.planBadge}>Active</span>
+                            <span class={styles.planBadge}>{COMPOUND.active}</span>
                           </Show>
-                          <span class={styles.mobileOnlyRate}>{row.rate.toFixed(1)}% return</span>
+                          <span class={styles.mobileOnlyRate}>
+                            {COMPOUND.returnOf({ percent: percentFixed(row.rate, 1) })}
+                          </span>
                         </td>
-                        <td class={`${styles.numCol} ${styles.hideSm}`}>{row.rate.toFixed(1)}%</td>
+                        <td class={`${styles.numCol} ${styles.hideSm}`}>
+                          {percentFixed(row.rate, 1)}
+                        </td>
                         <td class={styles.hideSm}>
                           <div
                             class={styles.splitBar}
-                            title={`Contributions ${wholeMoney(row.end.contributions, currency())} / interest ${signedMoney(row.end.interest, currency())}`}
+                            title={COMPOUND.splitRead({
+                              contributed: wholeMoney(row.end.contributions, currency()),
+                              interest: signedMoney(row.end.interest, currency()),
+                            })}
                           >
                             <div
                               class={styles.splitSegContrib}

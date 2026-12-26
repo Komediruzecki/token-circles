@@ -1,6 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { computeEmergencyPlan, computeRentBuy, DEFAULT_RENT_BUY_INPUT } from '../calcHelpers'
+import {
+  compactMoney,
+  computeEmergencyPlan,
+  computeRentBuy,
+  DEFAULT_RENT_BUY_INPUT,
+  percentFixed,
+  percentOf,
+  tickMoney,
+} from '../calcHelpers'
 import { compoundScenarios, DEFAULT_COMPOUND_INPUT, projectCompoundInterest } from '../compoundMath'
+
+describe('figures in short', () => {
+  it('writes a percentage with the decimals it has, or with as many as it is asked for', () => {
+    expect([3.875, 7, 0, -0, -5, 1234.5].map(percentOf)).toEqual([
+      ...['3.875%', '7%', '0%', '0%', '-5%', '1234.5%'],
+    ])
+    // Rounded as the figure is stored: 8.35 is a hair below 8.35.
+    expect([8.35, 7, 1234.56].map((value) => percentFixed(value, 1))).toEqual([
+      ...['8.3%', '7.0%', '1234.6%'],
+    ])
+  })
+
+  it('writes money in thousands from 1,000 on, and in millions from 1,000,000', () => {
+    const amounts = [0, 999, 1000, -1500, 999_999, 1_000_000]
+    expect(amounts.map((amount) => compactMoney(amount, 'EUR'))).toEqual([
+      ...['€0', '€999', '€1k', '-€2k', '€1000k', '€1.00M'],
+    ])
+    expect(amounts.map((amount) => tickMoney(amount, 'EUR'))).toEqual([
+      ...['€0', '€999', '€1k', '-€2k', '€1000k', '€1.0M'],
+    ])
+  })
+})
 
 describe('compoundMath', () => {
   it('matches the /api/calculator/compound-interest monthly compounding formula exactly', () => {
@@ -72,12 +102,7 @@ describe('compoundMath', () => {
 
   it('builds 4%, 6%, and 8% scenario bands plus a sorted active Your plan row when rate differs', () => {
     const bundle = compoundScenarios({ ...DEFAULT_COMPOUND_INPUT, annualReturn: 7 })
-    expect(bundle.rows.map((r) => r.name)).toEqual([
-      'Conservative',
-      'Moderate',
-      'Your plan',
-      'Optimistic',
-    ])
+    expect(bundle.rows.map((r) => r.id)).toEqual(['conservative', 'moderate', 'plan', 'optimistic'])
     expect(bundle.rows.filter((r) => r.isCurrent)).toHaveLength(1)
     expect(bundle.rows.find((r) => r.isCurrent)?.rate).toBe(7)
     expect(bundle.optimistic[bundle.optimistic.length - 1]!.balance).toBeGreaterThan(
@@ -87,7 +112,7 @@ describe('compoundMath', () => {
     // When rate equals 6%, Moderate is active and no duplicate Your plan row is inserted.
     const exact6 = compoundScenarios({ ...DEFAULT_COMPOUND_INPUT, annualReturn: 6 })
     expect(exact6.rows).toHaveLength(3)
-    expect(exact6.rows.find((r) => r.name === 'Moderate')?.isCurrent).toBe(true)
+    expect(exact6.rows.find((r) => r.id === 'moderate')?.isCurrent).toBe(true)
   })
 })
 
@@ -113,10 +138,10 @@ describe('computeRentBuy and computeEmergencyPlan helpers', () => {
     expect(plan.targetAmount).toBe(14400)
     expect(plan.gap).toBe(2900)
     expect(plan.monthsToTarget).toBe(6)
-    expect(plan.tiers.map((t) => [t.label, t.months, t.complete])).toEqual([
-      ['Starter', 3, true],
-      ['Standard', 6, false],
-      ['Conservative', 12, false],
+    expect(plan.tiers.map((t) => [t.id, t.months, t.complete])).toEqual([
+      ['starter', 3, true],
+      ['standard', 6, false],
+      ['conservative', 12, false],
     ])
   })
 })

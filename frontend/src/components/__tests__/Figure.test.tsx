@@ -8,7 +8,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Figure, FigureLine, NOT_LOADED, readState } from '../Figure'
+import { Figure, FigureLine, readState } from '../Figure'
 import css from '../Figure.module.css?raw'
 import type { ReadState } from '../Figure'
 
@@ -63,7 +63,7 @@ describe('Figure', () => {
     const value = host.querySelector('[data-test-id="value"]')!
     const failed = value.querySelector('[data-figure="failed"]')!
     expect(failed.querySelector('[aria-hidden="true"]')!.textContent).toBe('–')
-    expect(failed.textContent).toBe(`–${NOT_LOADED}`)
+    expect(failed.textContent).toBe('–Not loaded')
     expect(value.textContent).not.toMatch(/0/)
   })
 

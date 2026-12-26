@@ -514,6 +514,14 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   Node. A row of Worth a look hands over its line as a sentence with a place for the bold amount (`says`,
   `say`) in place of the piece after it (`of`), and `sealSummary` writes its months itself. A badge's name
   and rule are read when they are shown. The id of a dismissed row stays as it was.
+- **Three calculators have moved**: Compound interest, Emergency fund and Rent vs buy
+  (`features/calculatorsRedesign/`, a file each, and `calculators.messages.ts` for what they share). A verdict,
+  a lead and what a column of a chart reads aloud are whole sentences, with the word for one year and one
+  month where there is one. `CompoundScenarioRow` and `EmergencyTierRow` have an `id` where they had a name,
+  and the three views of Rent vs buy keep which figures each draws (`SERIES`) apart from what they are
+  called. Percentages go through `percentFixed` and `percentOf` (`calcHelpers.ts`). A figure that was not read
+  is named by `WORDS.notLoaded` on every page. `unmovedTexts()` reads `aria-valuetext` too, which is what a
+  slider says.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

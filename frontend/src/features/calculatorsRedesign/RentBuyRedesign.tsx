@@ -40,6 +40,7 @@ import {
   compactMoney,
   computeRentBuy,
   DEFAULT_RENT_BUY_INPUT,
+  percentOf,
   readField,
   signedAxis,
   tickMoney,
@@ -47,15 +48,17 @@ import {
   wholeMoney,
   writeField,
 } from './calcHelpers'
+import { CALCULATORS } from './calculators.messages'
 import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
+import { RENT_BUY } from './rentBuy.messages'
 import { readRentBuy, saveRentBuy } from './rentBuySaved'
 import SliderNumberField from './SliderNumberField'
 import StringKey, { drawn } from './StringKey'
 import type { LabelRequest, TooltipEntry } from '../../components/charts'
 import type { NumberKind } from '../../core/typedNumber'
 import type * as Models from '../../types/models'
-import type { RentBuyInput } from './calcHelpers'
+import type { RentBuyInput, RentBuyYearRow } from './calcHelpers'
 
 interface Props {
   currency?: Models.Currency
@@ -128,14 +131,14 @@ const DEFAULT_STRINGS: FormStrings = {
 }
 
 const MODES = [
-  { id: 'simple', label: 'Simple', testId: 'rent-buy-mode-simple' },
-  { id: 'advanced', label: 'Advanced', testId: 'rent-buy-mode-advanced' },
+  { id: 'simple', testId: 'rent-buy-mode-simple' },
+  { id: 'advanced', testId: 'rent-buy-mode-advanced' },
 ] as const
 
 const CHART_VIEWS = [
-  { id: 'net', label: 'Net cost', testId: 'rent-buy-chart-net' },
-  { id: 'paid', label: 'Total cash paid', testId: 'rent-buy-chart-paid' },
-  { id: 'wealth', label: 'Equity vs. invested', testId: 'rent-buy-chart-wealth' },
+  { id: 'net', testId: 'rent-buy-chart-net' },
+  { id: 'paid', testId: 'rent-buy-chart-paid' },
+  { id: 'wealth', testId: 'rent-buy-chart-wealth' },
 ] as const
 
 function CheckMark() {
@@ -153,10 +156,17 @@ function CheckMark() {
   )
 }
 
+/** The two lines of each view, by where a year keeps them. */
+const SERIES = {
+  net: { buyKey: 'buyNetCost', rentKey: 'rentNetCost' },
+  paid: { buyKey: 'buyCumulative', rentKey: 'rentCumulative' },
+  wealth: { buyKey: 'buyEquity', rentKey: 'rentInvestmentValue' },
+} as const satisfies Record<ChartMetric, Record<string, keyof RentBuyYearRow>>
+
 /** Whose lead the strings between the two lines are; the key names those that are drawn. */
 const LEADS = [
-  { kind: 'kept', name: 'Buying ahead' },
-  { kind: 'below', name: 'Renting ahead' },
+  { kind: 'kept', name: () => RENT_BUY.buyingAhead },
+  { kind: 'below', name: () => RENT_BUY.rentingAhead },
 ] as const
 
 export default function RentBuyRedesign(props: Props) {
@@ -307,49 +317,16 @@ export default function RentBuyRedesign(props: Props) {
     return inp.homePrice > 0 ? Math.round((inp.downPayment / inp.homePrice) * 100) : 0
   })
 
-  const seriesMeta = createMemo(() => {
-    const view = chartView()
-    if (view === 'paid') {
-      return {
-        buyKey: 'buyCumulative' as const,
-        rentKey: 'rentCumulative' as const,
-        buyLabel: 'Buy paid',
-        rentLabel: 'Rent paid',
-        buyLegend: 'Buying cash paid',
-        rentLegend: 'Renting cash paid',
-        lead: 'Total cumulative cash outflow for ownership (mortgage, tax, insurance, maintenance, HOA) vs. rent.',
-      }
-    }
-    if (view === 'wealth') {
-      return {
-        buyKey: 'buyEquity' as const,
-        rentKey: 'rentInvestmentValue' as const,
-        buyLabel: 'Equity',
-        rentLabel: 'Invested',
-        buyLegend: 'Home value minus loan owed',
-        rentLegend: "Renter's investments",
-        lead: "What each side owns: the home at its grown value minus the loan, against the down payment and each year's cost difference invested at your return rate. The higher line wins.",
-      }
-    }
-    return {
-      buyKey: 'buyNetCost' as const,
-      rentKey: 'rentNetCost' as const,
-      buyLabel: 'Buy',
-      rentLabel: 'Rent',
-      buyLegend: 'Buying net cost',
-      rentLegend: 'Renting net cost',
-      lead: 'Net cost is the cash paid minus what you own at the end, so it can drop below zero. Break-even marks the year buying moves ahead for good.',
-    }
-  })
+  /** What each view draws of a year: its key for buying, and for renting. */
+  const seriesKeys = createMemo(() => SERIES[chartView()])
 
   /** What stands at the lines' ends. The view above the chart already says that it is cash paid. */
   const endTexts = createMemo(() => {
     const { last } = calc()
-    const meta = seriesMeta()
-    const paid = chartView() === 'paid'
+    const { buyKey, rentKey } = seriesKeys()
     return {
-      buy: `${paid ? 'Buy' : meta.buyLabel} ${compactMoney(last[meta.buyKey], currency())}`,
-      rent: `${paid ? 'Rent' : meta.rentLabel} ${compactMoney(last[meta.rentKey], currency())}`,
+      buy: RENT_BUY.buyEnd(chartView(), { amount: compactMoney(last[buyKey], currency()) }),
+      rent: RENT_BUY.rentEnd(chartView(), { amount: compactMoney(last[rentKey], currency()) }),
     }
   })
 
@@ -367,7 +344,7 @@ export default function RentBuyRedesign(props: Props) {
     const ph = H - pad.top - pad.bottom
 
     const { rows } = calc()
-    const meta = seriesMeta()
+    const meta = seriesKeys()
     const peakVal = Math.max(...rows.map((p) => Math.max(p[meta.buyKey], p[meta.rentKey])), 10000)
     const lowVal = Math.min(...rows.map((p) => Math.min(p[meta.buyKey], p[meta.rentKey])), 0)
     // Negative net cost or a renter shortfall is drawn below a zero line, not flattened onto it.
@@ -397,7 +374,7 @@ export default function RentBuyRedesign(props: Props) {
 
   const paths = createMemo(() => {
     const { rows } = calc()
-    const meta = seriesMeta()
+    const meta = seriesKeys()
     const g = svgGeom()
     const buyPath = rows
       .map(
@@ -428,7 +405,7 @@ export default function RentBuyRedesign(props: Props) {
    */
   const endLabels = createMemo(() => {
     const { last, rows, breakEvenYear } = calc()
-    const meta = seriesMeta()
+    const meta = seriesKeys()
     const g = svgGeom()
     const ex = g.xPos(last.year)
     const eyBuy = g.yPos(last[meta.buyKey])
@@ -458,7 +435,7 @@ export default function RentBuyRedesign(props: Props) {
     if (chartView() === 'net' && breakEvenYear && row) {
       const bx = g.xPos(breakEvenYear)
       const by = g.yPos((row.buyNetCost + row.rentNetCost) / 2)
-      const label = `Break-even · Yr ${breakEvenYear}`
+      const label = RENT_BUY.breakEvenTag({ year: breakEvenYear })
       const tagW = textWidth(label, 12, 500) + 24
       breakEven = { bx, by, label, tagW }
       obstacles.push(dot(bx, by))
@@ -497,22 +474,27 @@ export default function RentBuyRedesign(props: Props) {
     }
   })
 
+  const breakEvenText = () => {
+    const year = calc().breakEvenYear
+    return year === null ? RENT_BUY.notReached : CALCULATORS.year({ year })
+  }
+
   const hoverTooltip = createMemo(() => {
     const idx = hoverIdx()
     if (idx === null) return null
     const row = calc().rows[idx]
     if (!row) return null
     const g = svgGeom()
-    const meta = seriesMeta()
+    const meta = seriesKeys()
     const curr = currency()
     const diff = row.rentNetCost - row.buyNetCost
     const entries: TooltipEntry[] = [
-      { label: meta.buyLabel, value: wholeMoney(row[meta.buyKey], curr) },
-      { label: meta.rentLabel, value: wholeMoney(row[meta.rentKey], curr) },
+      { label: RENT_BUY.buyName(chartView()), value: wholeMoney(row[meta.buyKey], curr) },
+      { label: RENT_BUY.rentName(chartView()), value: wholeMoney(row[meta.rentKey], curr) },
     ]
     if (chartView() === 'net') {
       entries.push({
-        label: diff >= 0 ? 'Buying ahead' : 'Renting ahead',
+        label: diff >= 0 ? RENT_BUY.buyingAhead : RENT_BUY.rentingAhead,
         value: wholeMoney(Math.abs(diff), curr),
         tone: 'positive',
       })
@@ -523,7 +505,7 @@ export default function RentBuyRedesign(props: Props) {
       cx,
       xPercent: (cx / g.W) * 100,
       yPercent: (cy / g.H) * 100,
-      title: `Year ${row.year}`,
+      title: CALCULATORS.year({ year: row.year }),
       entries,
     }
   })
@@ -531,11 +513,14 @@ export default function RentBuyRedesign(props: Props) {
   const chartSentence = createMemo(() => {
     const res = calc()
     const curr = currency()
-    const winLabel = res.winner === 'buy' ? 'Buying' : 'Renting'
-    const bePart = res.breakEvenYear
-      ? `Break-even occurs at year ${res.breakEvenYear}.`
-      : `Break-even is not reached within ${parsedInput().horizon} years.`
-    return `${winLabel} leaves you ${wholeMoney(res.savings, curr)} ahead after ${parsedInput().horizon} years. ${bePart}`
+    const { horizon } = parsedInput()
+    const leaves = res.winner === 'buy' ? RENT_BUY.buyingLeaves : RENT_BUY.rentingLeaves
+    return RENT_BUY.says({
+      verdict: leaves(horizon, { amount: wholeMoney(res.savings, curr) }),
+      breakEven: res.breakEvenYear
+        ? RENT_BUY.breakEvenAt({ year: res.breakEvenYear })
+        : RENT_BUY.breakEvenNever(horizon),
+    })
   })
 
   return (
@@ -550,15 +535,11 @@ export default function RentBuyRedesign(props: Props) {
         data-test-id="rent-buy-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-rentbuy">Rent vs buy</PageTitle>
+          <PageTitle data-tour="calc-rentbuy">{RENT_BUY.title}</PageTitle>
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div
-            class={shell.tabPills}
-            role="tablist"
-            aria-label="Rent vs buy assumptions complexity"
-          >
+          <div class={shell.tabPills} role="tablist" aria-label={RENT_BUY.modes}>
             <For each={MODES}>
               {(item, idx) => (
                 <button
@@ -580,7 +561,7 @@ export default function RentBuyRedesign(props: Props) {
                     handleModeKeyDown(e, idx())
                   }}
                 >
-                  {item.label}
+                  {CALCULATORS[item.id]}
                 </button>
               )}
             </For>
@@ -589,7 +570,7 @@ export default function RentBuyRedesign(props: Props) {
 
         <div class={shell.headerRight}>
           <span class={shell.headerMeta} data-test-id="rent-buy-header-meta">
-            {parsedInput().horizon}-year horizon · Auto-saved
+            {RENT_BUY.basis({ n: parsedInput().horizon })}
           </span>
           <button
             type="button"
@@ -598,7 +579,7 @@ export default function RentBuyRedesign(props: Props) {
             data-read-only-ok=""
             onClick={resetDefaults}
           >
-            Reset defaults
+            {CALCULATORS.resetDefaults}
           </button>
           <GlobalHeaderActions page="rentBuy" />
         </div>
@@ -606,11 +587,11 @@ export default function RentBuyRedesign(props: Props) {
 
       <MobileVerdictBar
         target={() => kpiRef}
-        leftLabel="Verdict"
-        leftValue={calc().winner === 'buy' ? 'Buying' : 'Renting'}
+        leftLabel={RENT_BUY.verdict}
+        leftValue={calc().winner === 'buy' ? RENT_BUY.buying : RENT_BUY.renting}
         leftPositive={calc().winner === 'buy'}
-        rightLabel="Break-even"
-        rightValue={calc().breakEvenYear ? `Year ${calc().breakEvenYear}` : 'Not reached'}
+        rightLabel={RENT_BUY.breakEven}
+        rightValue={breakEvenText()}
         testId="rent-buy-mobile-verdict"
       />
 
@@ -622,52 +603,54 @@ export default function RentBuyRedesign(props: Props) {
           data-test-id="comparison-card"
         >
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Verdict</span>
+            <span class={shell.kpiLabel}>{RENT_BUY.verdict}</span>
             <span
               class={shell.kpiValue}
               classList={{ [shell.kpiPos]: calc().winner === 'buy' }}
               data-test-id="winner-value"
             >
-              {calc().winner === 'buy' ? 'Buying' : 'Renting'}
+              {calc().winner === 'buy' ? RENT_BUY.buying : RENT_BUY.renting}
             </span>
             <span class={shell.kpiSub} data-test-id="savings-value">
-              {wholeMoney(calc().savings, currency())} ahead
+              {RENT_BUY.ahead({ amount: wholeMoney(calc().savings, currency()) })}
             </span>
           </div>
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Break-even</span>
+            <span class={shell.kpiLabel}>{RENT_BUY.breakEven}</span>
             <span
               class={`${shell.kpiValue} ${styles.kpiValueInline}`}
               data-test-id="break-even-value"
             >
-              <Show when={calc().breakEvenYear !== null} fallback="Not reached">
+              <Show when={calc().breakEvenYear !== null}>
                 <span class={styles.warmDot} aria-hidden="true" />
-                Year {calc().breakEvenYear}
               </Show>
+              {breakEvenText()}
             </span>
             <span class={shell.kpiSub}>
               {calc().breakEvenYear !== null
-                ? 'Buying turns cheaper'
-                : `Over ${parsedInput().horizon} years`}
+                ? RENT_BUY.turnsCheaper
+                : RENT_BUY.over(parsedInput().horizon)}
             </span>
           </div>
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Rent net cost</span>
+            <span class={shell.kpiLabel}>{RENT_BUY.rentNetCost}</span>
             <span class={shell.kpiValue} data-test-id="rent-buy-kpi-rent-net">
               {wholeMoney(calc().last.rentNetCost, currency())}
             </span>
             <span class={shell.kpiSub}>
-              {wholeMoney(parsedInput().rentMonthly, currency())}/mo +{parsedInput().rentIncrease}
-              %/yr
+              {RENT_BUY.rentTerms({
+                rent: wholeMoney(parsedInput().rentMonthly, currency()),
+                percent: percentOf(parsedInput().rentIncrease),
+              })}
             </span>
           </div>
           <div class={shell.kpiCell}>
-            <span class={shell.kpiLabel}>Buy net cost</span>
+            <span class={shell.kpiLabel}>{RENT_BUY.buyNetCost}</span>
             <span class={shell.kpiValue} data-test-id="rent-buy-kpi-buy-net">
               {wholeMoney(calc().last.buyNetCost, currency())}
             </span>
             <span class={shell.kpiSub}>
-              {wholeMoney(calc().monthlyPayment, currency())}/mo mortgage
+              {RENT_BUY.mortgage({ payment: wholeMoney(calc().monthlyPayment, currency()) })}
             </span>
           </div>
         </div>
@@ -675,19 +658,19 @@ export default function RentBuyRedesign(props: Props) {
         {/* Left c-4: Assumptions (8 core inputs upfront + collapsible Ownership costs) */}
         <section class={`${shell.card} ${shell.c4}`} data-test-id="rent-buy-assumptions">
           <div class={shell.cardHead}>
-            <h2 class={shell.cardTitle}>Assumptions</h2>
+            <h2 class={shell.cardTitle}>{CALCULATORS.assumptions}</h2>
           </div>
 
           <div class={shell.cardBody}>
             <div class={styles.sliderStack}>
               <div class={styles.subGroupLabel}>
-                <span>Rent scenario</span>
-                <span>{parsedInput().horizon} yrs</span>
+                <span>{RENT_BUY.rentScenario}</span>
+                <span>{CALCULATORS.years(parsedInput().horizon)}</span>
               </div>
 
               <SliderNumberField
                 id="rb-rent-num"
-                label="Monthly rent"
+                label={RENT_BUY.monthlyRent}
                 rawValue={form().rentMonthly}
                 numericValue={parsedInput().rentMonthly}
                 min={300}
@@ -709,7 +692,7 @@ export default function RentBuyRedesign(props: Props) {
 
               <div class={styles.advGridCompactPair}>
                 <div class={styles.numBox}>
-                  <label for="rb-rent-inc">Rent increase (%/yr)</label>
+                  <label for="rb-rent-inc">{RENT_BUY.rentIncrease}</label>
                   <input
                     id="rb-rent-inc"
                     type="text"
@@ -724,7 +707,7 @@ export default function RentBuyRedesign(props: Props) {
                   />
                 </div>
                 <div class={styles.numBox}>
-                  <label for="rb-invest-ret">Invest return (%/yr)</label>
+                  <label for="rb-invest-ret">{RENT_BUY.investReturn}</label>
                   <input
                     id="rb-invest-ret"
                     type="text"
@@ -742,7 +725,7 @@ export default function RentBuyRedesign(props: Props) {
 
               <SliderNumberField
                 id="rb-horizon-num"
-                label="Time horizon"
+                label={CALCULATORS.timeHorizon}
                 rawValue={form().horizon}
                 numericValue={parsedInput().horizon}
                 min={5}
@@ -750,7 +733,7 @@ export default function RentBuyRedesign(props: Props) {
                 step={1}
                 inputMin={1}
                 inputMax={50}
-                suffix="yrs"
+                suffix={CALCULATORS.yearUnit(parsedInput().horizon)}
                 narrow
                 inputMode="numeric"
                 inputTestId="horizon-input"
@@ -765,13 +748,13 @@ export default function RentBuyRedesign(props: Props) {
               />
 
               <div class={styles.subGroupLabel}>
-                <span>Buy scenario</span>
-                <span>{downPct()}% down</span>
+                <span>{RENT_BUY.buyScenario}</span>
+                <span>{RENT_BUY.down({ percent: percentOf(downPct()) })}</span>
               </div>
 
               <SliderNumberField
                 id="rb-price-num"
-                label="Home price"
+                label={RENT_BUY.homePrice}
                 rawValue={form().homePrice}
                 numericValue={parsedInput().homePrice}
                 scale={HOME_PRICE_SCALE}
@@ -791,7 +774,7 @@ export default function RentBuyRedesign(props: Props) {
 
               <SliderNumberField
                 id="rb-down-num"
-                label="Down payment"
+                label={RENT_BUY.downPayment}
                 rawValue={form().downPayment}
                 numericValue={parsedInput().downPayment}
                 scale={DOWN_PAYMENT_SCALE}
@@ -811,7 +794,7 @@ export default function RentBuyRedesign(props: Props) {
 
               <div class={styles.advGridCompactPair}>
                 <div class={styles.numBox}>
-                  <label for="rb-rate-num">Interest rate (%)</label>
+                  <label for="rb-rate-num">{RENT_BUY.interestRate}</label>
                   <input
                     id="rb-rate-num"
                     type="text"
@@ -826,7 +809,7 @@ export default function RentBuyRedesign(props: Props) {
                   />
                 </div>
                 <div class={styles.numBox}>
-                  <label for="rb-term-num">Loan term (yrs)</label>
+                  <label for="rb-term-num">{RENT_BUY.loanTerm}</label>
                   <input
                     id="rb-term-num"
                     type="text"
@@ -841,7 +824,7 @@ export default function RentBuyRedesign(props: Props) {
                   />
                 </div>
                 <div class={styles.numBox}>
-                  <label for="rb-appreciation-num">Home value growth (%/yr)</label>
+                  <label for="rb-appreciation-num">{RENT_BUY.appreciation}</label>
                   <input
                     id="rb-appreciation-num"
                     type="text"
@@ -869,7 +852,7 @@ export default function RentBuyRedesign(props: Props) {
                   setAdvOpen((v) => !v)
                 }}
               >
-                <span>Ownership costs (tax, insurance, maintenance, HOA)</span>
+                <span>{RENT_BUY.ownership}</span>
                 <svg
                   class={styles.advChevron}
                   classList={{ [styles.advChevronOpen]: advOpen() }}
@@ -888,7 +871,7 @@ export default function RentBuyRedesign(props: Props) {
               <Show when={advOpen()}>
                 <div class={styles.advGrid} data-test-id="rent-buy-ownership-panel">
                   <div class={styles.numBox}>
-                    <label for="rb-tax-num">Annual property tax</label>
+                    <label for="rb-tax-num">{RENT_BUY.propertyTax}</label>
                     <input
                       id="rb-tax-num"
                       type="text"
@@ -903,7 +886,7 @@ export default function RentBuyRedesign(props: Props) {
                     />
                   </div>
                   <div class={styles.numBox}>
-                    <label for="rb-ins-num">Annual insurance</label>
+                    <label for="rb-ins-num">{RENT_BUY.insurance}</label>
                     <input
                       id="rb-ins-num"
                       type="text"
@@ -918,7 +901,7 @@ export default function RentBuyRedesign(props: Props) {
                     />
                   </div>
                   <div class={styles.numBox}>
-                    <label for="rb-maint-num">Maintenance (%/yr)</label>
+                    <label for="rb-maint-num">{RENT_BUY.maintenance}</label>
                     <input
                       id="rb-maint-num"
                       type="text"
@@ -933,7 +916,7 @@ export default function RentBuyRedesign(props: Props) {
                     />
                   </div>
                   <div class={styles.numBox}>
-                    <label for="rb-hoa-num">Monthly HOA</label>
+                    <label for="rb-hoa-num">{RENT_BUY.hoa}</label>
                     <input
                       id="rb-hoa-num"
                       type="text"
@@ -960,21 +943,21 @@ export default function RentBuyRedesign(props: Props) {
         >
           <div class={shell.cardHead}>
             <InfoTipRow>
-              <h2 class={shell.cardTitle}>Cumulative net cost</h2>
+              <h2 class={shell.cardTitle}>{RENT_BUY.netCostCard}</h2>
               <InfoTip
-                text={seriesMeta().lead}
-                label="About Cumulative net cost"
+                text={RENT_BUY.lead(chartView())}
+                label={RENT_BUY.aboutNetCost}
                 testId="rent-buy-chart-info"
                 overhang
               />
             </InfoTipRow>
             <span class={shell.headerMeta}>
-              {chartView() === 'wealth' ? 'Higher is better' : 'Lower is better'}
+              {chartView() === 'wealth' ? RENT_BUY.higherIsBetter : RENT_BUY.lowerIsBetter}
             </span>
           </div>
 
           <div class={shell.cardBody}>
-            <div class={styles.chartToggles} role="group" aria-label="Rent vs buy chart metric">
+            <div class={styles.chartToggles} role="group" aria-label={RENT_BUY.views}>
               <For each={CHART_VIEWS}>
                 {(item) => (
                   <button
@@ -992,7 +975,7 @@ export default function RentBuyRedesign(props: Props) {
                     <Show when={chartView() === item.id}>
                       <CheckMark />
                     </Show>
-                    {item.label}
+                    {RENT_BUY.view(item.id)}
                   </button>
                 )}
               </For>
@@ -1010,7 +993,7 @@ export default function RentBuyRedesign(props: Props) {
                   class={styles.chartSvg}
                   viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
                   role="img"
-                  aria-label="Rent versus buy comparison chart"
+                  aria-label={RENT_BUY.chart}
                   data-test-id="rent-buy-chart-svg"
                   onMouseLeave={() => {
                     setHoverIdx(null)
@@ -1049,7 +1032,7 @@ export default function RentBuyRedesign(props: Props) {
                         text-anchor="middle"
                         class={styles.axisText}
                       >
-                        Yr {yr}
+                        {CALCULATORS.yearTick({ year: yr })}
                       </text>
                     )}
                   </For>
@@ -1192,7 +1175,11 @@ export default function RentBuyRedesign(props: Props) {
                           class={styles.hitCol}
                           tabIndex={0}
                           role="button"
-                          aria-label={`Year ${row.year}: ${seriesMeta().buyLabel} ${wholeMoney(row[seriesMeta().buyKey], currency())}, ${seriesMeta().rentLabel} ${wholeMoney(row[seriesMeta().rentKey], currency())}`}
+                          aria-label={RENT_BUY.yearRead(chartView(), {
+                            year: row.year,
+                            buy: wholeMoney(row[seriesKeys().buyKey], currency()),
+                            rent: wholeMoney(row[seriesKeys().rentKey], currency()),
+                          })}
                           onMouseEnter={() => {
                             setHoverIdx(idx())
                           }}
@@ -1228,19 +1215,19 @@ export default function RentBuyRedesign(props: Props) {
             <div class={styles.legendRow}>
               <span class={styles.legendItem}>
                 <span class={styles.legendSwatchPrimary} />
-                {seriesMeta().buyLegend}
+                {RENT_BUY.buyLegend(chartView())}
               </span>
               <span class={styles.legendItem}>
                 <span class={styles.legendSwatchDashed} />
-                {seriesMeta().rentLegend}
+                {RENT_BUY.rentLegend(chartView())}
               </span>
               <For each={LEADS.filter(({ kind }) => drawn(paths().strings, kind))}>
-                {(lead) => <StringKey kind={lead.kind}>{lead.name}</StringKey>}
+                {(lead) => <StringKey kind={lead.kind}>{lead.name()}</StringKey>}
               </For>
               <Show when={chartView() === 'net'}>
                 <span class={styles.legendItem}>
                   <span class={styles.warmDot} />
-                  Break-even year
+                  {RENT_BUY.breakEvenYear}
                 </span>
               </Show>
             </div>
@@ -1252,13 +1239,10 @@ export default function RentBuyRedesign(props: Props) {
                   fallback={
                     <>
                       <InfoTipRow as="span">
-                        <strong>
-                          Renting leaves you ahead at the end of this {parsedInput().horizon}-year
-                          horizon.
-                        </strong>
+                        <strong>{RENT_BUY.rentingWins({ n: parsedInput().horizon })}</strong>
                         <InfoTip
-                          text="Investing the down payment and the yearly cost difference grows to more than the home equity. A higher home value growth or a lower return changes that."
-                          label="Why renting comes out ahead"
+                          text={RENT_BUY.whyRentingText}
+                          label={RENT_BUY.whyRenting}
                           testId="rent-buy-verdict-info"
                           overhang
                         />
@@ -1266,13 +1250,12 @@ export default function RentBuyRedesign(props: Props) {
                     </>
                   }
                 >
-                  <strong>
-                    From year {calc().breakEvenYear}, buying becomes cheaper than renting.
-                  </strong>
+                  <strong>{RENT_BUY.buyingWins({ year: calc().breakEvenYear! })}</strong>
                   <span class={styles.verdictNoteSub}>
-                    Home equity of {wholeMoney(calc().last.buyEquity, currency())} beats the
-                    renter's investments of{' '}
-                    {wholeMoney(calc().last.rentInvestmentValue, currency())}.
+                    {RENT_BUY.buyingWinsBy({
+                      equity: wholeMoney(calc().last.buyEquity, currency()),
+                      invested: wholeMoney(calc().last.rentInvestmentValue, currency()),
+                    })}
                   </span>
                 </Show>
               </div>
@@ -1280,22 +1263,22 @@ export default function RentBuyRedesign(props: Props) {
               <div class={styles.comparePair}>
                 <div class={styles.compareCol} data-test-id="rent-scenario-card">
                   <div class={styles.compareColHead}>
-                    <span>Rent scenario ({parsedInput().horizon} years)</span>
+                    <span>{RENT_BUY.rentTotals(parsedInput().horizon)}</span>
                   </div>
                   <div class={styles.kvRow} data-test-id="total-rent-paid">
-                    <span class={styles.kvKey}>Total rent paid</span>
+                    <span class={styles.kvKey}>{RENT_BUY.rentPaid}</span>
                     <span class={styles.kvValue}>
                       {wholeMoney(calc().last.rentCumulative, currency())}
                     </span>
                   </div>
                   <div class={styles.kvRow} data-test-id="rent-investments">
-                    <span class={styles.kvKey}>Investments at the end</span>
+                    <span class={styles.kvKey}>{RENT_BUY.investments}</span>
                     <span class={styles.kvValue}>
                       {wholeMoney(calc().last.rentInvestmentValue, currency())}
                     </span>
                   </div>
                   <div class={`${styles.kvRow} ${styles.kvTotal}`} data-test-id="rent-net-cost">
-                    <span class={styles.kvKey}>Net cost</span>
+                    <span class={styles.kvKey}>{RENT_BUY.netCost}</span>
                     <span class={styles.kvValue}>
                       {wholeMoney(calc().last.rentNetCost, currency())}
                     </span>
@@ -1304,22 +1287,22 @@ export default function RentBuyRedesign(props: Props) {
 
                 <div class={styles.compareCol} data-test-id="buy-scenario-card">
                   <div class={styles.compareColHead}>
-                    <span>Buy scenario ({parsedInput().horizon} years)</span>
+                    <span>{RENT_BUY.buyTotals(parsedInput().horizon)}</span>
                   </div>
                   <div class={styles.kvRow} data-test-id="total-mortgage-costs">
-                    <span class={styles.kvKey}>Mortgage + holding costs</span>
+                    <span class={styles.kvKey}>{RENT_BUY.buyPaid}</span>
                     <span class={styles.kvValue}>
                       {wholeMoney(calc().last.buyCumulative, currency())}
                     </span>
                   </div>
                   <div class={styles.kvRow} data-test-id="buy-equity">
-                    <span class={styles.kvKey}>Home equity at the end</span>
+                    <span class={styles.kvKey}>{RENT_BUY.equity}</span>
                     <span class={styles.kvValue}>
                       {wholeMoney(calc().last.buyEquity, currency())}
                     </span>
                   </div>
                   <div class={`${styles.kvRow} ${styles.kvTotal}`} data-test-id="buy-net-cost">
-                    <span class={styles.kvKey}>Net cost</span>
+                    <span class={styles.kvKey}>{RENT_BUY.netCost}</span>
                     <span class={styles.kvValue}>
                       {wholeMoney(calc().last.buyNetCost, currency())}
                     </span>

@@ -67,6 +67,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A cushion of one day says "1 day".** The circles and Your next step said "1 days".
 - **The bank rules count one as one.** "1 active keyword", "+1 counterpart" and "(1 rule)", where the editor said "1 active keywords", "+1 counterparts" and "(1 rules)".
 - **One point is one point under your savings goal.** Savings rate on Dashboard said "Reached, with 1 points to spare."
+- **The calculators count one as one.** Compound interest said "1 yrs" and "after 1 years", Rent vs buy "Rent Scenario (1 years)", and Emergency fund "closes the gap in 1 months".
 
 ## [6.1.0] — 2026-12-25
 

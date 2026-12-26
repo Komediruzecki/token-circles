@@ -1,7 +1,8 @@
 import { Show } from 'solid-js'
-import { formatNumber } from '../../../../shared/i18n/format'
+import { formatNumber, formatPercent } from '../../../../shared/i18n/format'
 import ScaleRange from '../../components/ScaleRange'
 import { readField } from './calcHelpers'
+import { CALCULATORS } from './calculators.messages'
 import styles from './CalculatorsRedesign.module.css'
 import type { JSX } from 'solid-js'
 import type { NumberKind } from '../../core/typedNumber'
@@ -52,9 +53,14 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
 
   /** The value as the field shows it, read aloud with its sign: "€12,000", "7.5%", "10 yrs". */
   const valueText = (value: number) => {
-    const shown = Number.isFinite(value) ? formatNumber(Math.abs(value)) : ''
-    const suffix = props.suffix ? (props.suffix === '%' ? '%' : ` ${props.suffix}`) : ''
-    return `${value < 0 ? '-' : ''}${props.prefix ?? ''}${shown}${suffix}`
+    const size = Number.isFinite(value) ? Math.abs(value) : 0
+    const amount = formatNumber(size)
+    const { prefix: symbol, suffix: unit } = props
+    let read = amount
+    if (symbol) read = CALCULATORS.amountRead({ symbol, amount })
+    else if (unit === '%') read = formatPercent(size, { maximumFractionDigits: 3 })
+    else if (unit) read = CALCULATORS.unitRead({ amount, unit })
+    return `${value < 0 ? '-' : ''}${read}`
   }
 
   const readOnlyAttr = () => (props.readOnlyOk ? '' : undefined)
@@ -108,7 +114,7 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
               max={hi()}
               step={props.step ?? 1}
               value={sliderVal()}
-              aria-label={`${props.label} slider`}
+              aria-label={CALCULATORS.slider({ label: props.label })}
               aria-valuetext={valueText(props.numericValue)}
               data-test-id={props.sliderTestId}
               data-read-only-ok={readOnlyAttr()}
@@ -126,7 +132,7 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
               onChange={props.onSliderChange}
               valueText={valueText}
               class={styles.rangeInput}
-              ariaLabel={`${props.label} slider`}
+              ariaLabel={CALCULATORS.slider({ label: props.label })}
               testId={props.sliderTestId}
               readOnlyOk={props.readOnlyOk}
             />

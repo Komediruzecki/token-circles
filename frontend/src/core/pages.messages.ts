@@ -11,6 +11,8 @@ const EN = {
   goals: 'Savings goals',
   analytics: 'Analytics',
   progress: 'Progress',
+  compound: 'Compound interest',
+  emergency: 'Emergency fund',
 } as const
 
 export type PagesMessages = typeof EN

@@ -124,6 +124,7 @@ In the way:
    Progress: the badges with their rules, the years with their prints and what a reader hears of a seal,
    Worth a look, and the articles' titles (`shared/articles.messages.ts`; the articles themselves are in
    English). Dashboard's strip of badges moves with Dashboard.
+   And three calculators: Compound interest, Emergency fund and Rent vs buy.
    Any other refusal the API words itself is in English until its own texts move. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.

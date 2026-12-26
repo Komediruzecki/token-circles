@@ -10,7 +10,7 @@
  *   and a single flat 3-row Coverage tiers card (3, 6, and 12 months of monthly expenses).
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { currencySymbol } from '../../../../shared/i18n/format'
+import { currencySymbol, formatFixed } from '../../../../shared/i18n/format'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -32,8 +32,10 @@ import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
+import { slots, withSlots } from '../../core/richText'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import {
   EMERGENCY_SAVINGS_SCALE,
@@ -45,17 +47,21 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
   compactMoney,
   computeEmergencyPlan,
+  percentOf,
   signedAxis,
   tickMoney,
   useBaseCurrency,
   wholeMoney,
   writeField,
 } from './calcHelpers'
+import { CALCULATORS } from './calculators.messages'
 import styles from './CalculatorsRedesign.module.css'
+import { EMERGENCY } from './emergency.messages'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
 import type { LabelRequest, TooltipEntry } from '../../components/charts'
 import type { ReadState } from '../../components/Figure'
+import type { EmergencyTrajectoryPoint } from './calcHelpers'
 
 interface EmergencyApiResponse {
   avgMonthlyExpenses?: number
@@ -88,7 +94,8 @@ export default function EmergencyFundRedesign() {
   const gaugeBox = createChartBox({ width: 680, height: 74 })
 
   const [loading, setLoading] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  /** What says why the baseline did not load, in the language of the moment. */
+  const [loadError, setLoadError] = createSignal<(() => string) | null>(null)
   /** The profile's baseline read: what it says waits for it, and a failure is a dash. */
   const [baselineRead, setBaselineRead] = createSignal<ReadState>('waiting')
 
@@ -129,9 +136,8 @@ export default function EmergencyFundRedesign() {
       if (!simulated()) applyBaseline(nextSpend, nextCash)
       setBaselineRead('ready')
     } catch (err) {
-      setLoadError(
-        `Your spending and savings didn't load. ${failureFollowUp(describeFailure(err))}`
-      )
+      const failure = describeFailure(err)
+      setLoadError(() => () => EMERGENCY.notRead({ why: failureFollowUp(failure) }))
       if (baselineRead() !== 'ready') setBaselineRead('failed')
     } finally {
       setLoading(false)
@@ -173,41 +179,50 @@ export default function EmergencyFundRedesign() {
   const isFunded = createMemo(() => spend() > 0 && plan().gap === 0)
 
   const runwayDisplay = createMemo(() => {
-    if (spend() <= 0) return cash() > 0 ? 'No spend' : '0.0 mo'
-    return `${plan().runwayMonths.toFixed(1)} mo`
+    if (spend() <= 0 && cash() > 0) return EMERGENCY.noSpend
+    return EMERGENCY.months({ n: formatFixed(spend() <= 0 ? 0 : plan().runwayMonths, 1) })
   })
 
   const gapText = createMemo(() => {
     const p = plan()
-    if (spend() <= 0) return 'Set monthly spend'
-    if (p.gap === 0) return 'Target met'
+    if (spend() <= 0) return EMERGENCY.setSpend
+    if (p.gap === 0) return EMERGENCY.met
     const curr = currency()
-    const amountText = p.gap < 100000 ? wholeMoney(p.gap, curr) : compactMoney(p.gap, curr)
-    return `${amountText} left`
+    const amount = p.gap < 100000 ? wholeMoney(p.gap, curr) : compactMoney(p.gap, curr)
+    return EMERGENCY.left({ amount })
   })
 
   const etaMeta = createMemo(() => {
     const p = plan()
-    if (spend() <= 0) return 'Enter monthly expenses'
-    if (p.gap === 0) return 'Fully funded'
-    if (p.monthsToTarget !== null) return `Reaches ${targetMonths()} mo in ${p.monthsToTarget} mo`
-    return 'Add top-up to project'
+    if (spend() <= 0) return EMERGENCY.enterExpenses
+    if (p.gap === 0) return EMERGENCY.funded
+    if (p.monthsToTarget !== null)
+      return EMERGENCY.reaches({ target: targetMonths(), n: p.monthsToTarget })
+    return EMERGENCY.addTopUp
   })
 
   const chartLead = createMemo(() => {
     const p = plan()
     const curr = currency()
-    if (spend() <= 0) {
-      return 'Enter your monthly expenses to measure emergency runway and funding targets.'
-    }
+    if (spend() <= 0) return EMERGENCY.leadNoSpend
+    const runway = formatFixed(p.runwayMonths, 1)
     if (p.gap === 0) {
-      return `Your ${wholeMoney(cash(), curr)} covers ${p.runwayMonths.toFixed(1)} months, clearing your ${targetMonths()}-month target.`
+      return EMERGENCY.leadFunded({
+        cash: wholeMoney(cash(), curr),
+        runway,
+        target: targetMonths(),
+      })
     }
-    const etaPart = p.monthsToTarget !== null ? ` in ${p.monthsToTarget} months` : ''
+    const saving = { topUp: wholeMoney(topUp(), curr), gap: wholeMoney(p.gap, curr) }
     if (cash() < 0) {
-      return `Your savings are overdrawn by ${wholeMoney(-cash(), curr)}. Saving ${wholeMoney(topUp(), curr)}/mo closes the ${wholeMoney(p.gap, curr)} gap${etaPart}.`
+      const overdrawn = { overdrawn: wholeMoney(-cash(), curr), ...saving }
+      return p.monthsToTarget === null
+        ? EMERGENCY.leadOverdrawn(overdrawn)
+        : EMERGENCY.leadOverdrawnIn(p.monthsToTarget, overdrawn)
     }
-    return `Current cash covers ${p.runwayMonths.toFixed(1)} months. Saving ${wholeMoney(topUp(), curr)}/mo closes the ${wholeMoney(p.gap, curr)} gap${etaPart}.`
+    return p.monthsToTarget === null
+      ? EMERGENCY.leadSaving({ runway, ...saving })
+      : EMERGENCY.leadSavingIn(p.monthsToTarget, { runway, ...saving })
   })
 
   // 1) Segmented 12-month SVG Runway Gauge geometry
@@ -301,13 +316,13 @@ export default function EmergencyFundRedesign() {
     if (p.monthsToTarget !== null && p.monthsToTarget > 0 && p.monthsToTarget <= p.horizonMonths) {
       const cx = xPos(p.monthsToTarget)
       const cy = yPos(p.targetAmount)
-      const label = `Goal in ${p.monthsToTarget} mo`
+      const label = EMERGENCY.goalTag({ n: p.monthsToTarget })
       const tagW = textWidth(label, 12, 500) + 24
       crossing = { cx, cy, bx: cx - tagW / 2, by: cy - 34, tagW, label }
     }
 
     // The goal's name, the end value and the crossing tag never cover each other or a dot.
-    const goalText = `${targetMonths()}m goal`
+    const goalText = EMERGENCY.goalLine({ n: targetMonths() })
     const endText = compactMoney(lastPt?.balance ?? cash(), currency())
     const plotRight = TW - pad.right
     const dot = (x: number, y: number) => ({ x: x - 6, y: y - 6, w: 12, h: 12 })
@@ -406,10 +421,10 @@ export default function EmergencyFundRedesign() {
     const cx = g.xPos(pt.month)
     const cy = g.yPos(pt.balance)
     const entries: TooltipEntry[] = [
-      { label: 'Fund balance', value: wholeMoney(pt.balance, curr) },
+      { label: EMERGENCY.tipBalance, value: wholeMoney(pt.balance, curr) },
       {
-        label: 'Runway',
-        value: spend() > 0 ? `${pt.runway.toFixed(1)} mo` : 'No spend',
+        label: EMERGENCY.runway,
+        value: spend() > 0 ? EMERGENCY.months({ n: formatFixed(pt.runway, 1) }) : EMERGENCY.noSpend,
         tone: 'positive',
       },
     ]
@@ -417,10 +432,18 @@ export default function EmergencyFundRedesign() {
       cx,
       xPercent: (cx / g.TW) * 100,
       yPercent: (cy / g.TH) * 100,
-      title: pt.month === 0 ? 'Today' : `In ${pt.month} month${pt.month === 1 ? '' : 's'}`,
+      title: pt.month === 0 ? EMERGENCY.today : EMERGENCY.inMonths(pt.month),
       entries,
     }
   })
+
+  /** What a month's column on the chart says to a screen reader. */
+  const readOf = (pt: EmergencyTrajectoryPoint) => {
+    const amount = wholeMoney(pt.balance, currency())
+    return pt.month === 0
+      ? EMERGENCY.todayRead({ amount })
+      : EMERGENCY.monthRead(pt.month, { amount })
+  }
 
   return (
     <div class={`${shell.page} ${styles.calcPage}`} data-test-id="emergency-page">
@@ -434,23 +457,22 @@ export default function EmergencyFundRedesign() {
         data-test-id="emergency-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-emergency">Emergency fund</PageTitle>
+          <PageTitle data-tour="calc-emergency">{PAGES.emergency}</PageTitle>
         </div>
 
         <div class={shell.headerRight}>
           <span class={shell.headerMeta} data-test-id="emergency-source-badge">
-            {isBaseline() ? (
-              <>
-                From profile ·{' '}
-                <Figure state={baselineRead()} chars={14}>
-                  {monthsWithData() > 0
-                    ? `${monthsWithData()} mo expense avg`
-                    : 'No full month yet'}
-                </Figure>
-              </>
-            ) : (
-              'Simulated · Custom values'
-            )}
+            {isBaseline()
+              ? withSlots(EMERGENCY.fromProfile(slots('basis')), {
+                  basis: () => (
+                    <Figure state={baselineRead()} chars={14}>
+                      {monthsWithData() > 0
+                        ? EMERGENCY.average({ n: monthsWithData() })
+                        : EMERGENCY.noFullMonth}
+                    </Figure>
+                  ),
+                })
+              : EMERGENCY.simulated}
           </span>
           <button
             type="button"
@@ -459,7 +481,7 @@ export default function EmergencyFundRedesign() {
             data-read-only-ok=""
             onClick={restoreBaseline}
           >
-            Profile baseline
+            {EMERGENCY.restore}
           </button>
           <GlobalHeaderActions page="emergency" />
         </div>
@@ -467,10 +489,10 @@ export default function EmergencyFundRedesign() {
 
       <MobileVerdictBar
         target={() => kpiRef}
-        leftLabel="Current runway"
+        leftLabel={EMERGENCY.currentRunway}
         leftValue={figures() === 'ready' ? runwayDisplay() : '–'}
         leftPositive={isFunded()}
-        rightLabel="Gap to target"
+        rightLabel={EMERGENCY.gapToTarget}
         rightValue={figures() === 'ready' ? gapText() : '–'}
         rightPositive={isFunded()}
         testId="emergency-mobile-verdict"
@@ -494,7 +516,7 @@ export default function EmergencyFundRedesign() {
                 role="alert"
                 data-test-id="emergency-load-error"
               >
-                <span>{msg()}</span>
+                <span>{msg()()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}
@@ -503,7 +525,7 @@ export default function EmergencyFundRedesign() {
                     void loadEmergencyFund()
                   }}
                 >
-                  Retry
+                  {CALCULATORS.retry}
                 </button>
               </div>
             )}
@@ -516,7 +538,7 @@ export default function EmergencyFundRedesign() {
             data-test-id="emergency-kpi-strip"
           >
             <div class={shell.kpiCell}>
-              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>Runway</span>
+              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>{EMERGENCY.runway}</span>
               <span
                 class={`${shell.kpiValue} ${styles.cols3Value}`}
                 classList={{ [shell.kpiPos]: isFunded() }}
@@ -524,10 +546,12 @@ export default function EmergencyFundRedesign() {
               >
                 <Figure state={figures()}>{runwayDisplay()}</Figure>
               </span>
-              <span class={`${shell.kpiSub} ${styles.cols3Meta}`}>Target {targetMonths()} mo</span>
+              <span class={`${shell.kpiSub} ${styles.cols3Meta}`}>
+                {EMERGENCY.target({ n: targetMonths() })}
+              </span>
             </div>
             <div class={shell.kpiCell}>
-              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>Monthly spend</span>
+              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>{EMERGENCY.spend}</span>
               <span
                 class={`${shell.kpiValue} ${styles.cols3Value}`}
                 data-test-id="emergency-kpi-spend"
@@ -538,14 +562,14 @@ export default function EmergencyFundRedesign() {
                 <FigureLine state={figures()}>
                   {isBaseline()
                     ? monthsWithData() > 0
-                      ? `${monthsWithData()} mo avg`
-                      : 'No full month yet'
-                    : 'Simulated'}
+                      ? EMERGENCY.averageShort({ n: monthsWithData() })
+                      : EMERGENCY.noFullMonth
+                    : EMERGENCY.simulatedShort}
                 </FigureLine>
               </span>
             </div>
             <div class={shell.kpiCell}>
-              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>Emergency cash</span>
+              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>{EMERGENCY.cash}</span>
               <span
                 class={`${shell.kpiValue} ${styles.cols3Value}`}
                 data-test-id="emergency-kpi-cash"
@@ -560,13 +584,13 @@ export default function EmergencyFundRedesign() {
                   <Show
                     when={isFunded()}
                     fallback={
-                      <Show when={spend() > 0} fallback={<span>Set monthly spend</span>}>
+                      <Show when={spend() > 0} fallback={<span>{EMERGENCY.setSpend}</span>}>
                         <span class={styles.warmDot} aria-hidden="true" />
                         <span class={styles.warmText}>{gapText()}</span>
                       </Show>
                     }
                   >
-                    <span class={styles.posText}>Target met</span>
+                    <span class={styles.posText}>{EMERGENCY.met}</span>
                   </Show>
                 </FigureLine>
               </span>
@@ -581,10 +605,10 @@ export default function EmergencyFundRedesign() {
           >
             <div class={shell.cardHead}>
               <InfoTipRow>
-                <h2 class={shell.cardTitle}>Simulate runway</h2>
+                <h2 class={shell.cardTitle}>{EMERGENCY.simulate}</h2>
                 <InfoTip
-                  text="Pre-filled from your savings accounts and what you spend in an average month, over up to 12 full months, as Progress counts it."
-                  label="About Simulate runway"
+                  text={EMERGENCY.simulateText}
+                  label={EMERGENCY.aboutSimulate}
                   testId="emergency-simulator-info"
                   overhang
                 />
@@ -594,7 +618,7 @@ export default function EmergencyFundRedesign() {
               <div class={styles.sliderStack}>
                 <SliderNumberField
                   id="ef-spend-num"
-                  label="Monthly expenses"
+                  label={EMERGENCY.expenses}
                   rawValue={spendRaw()}
                   numericValue={spend()}
                   scale={MONTHLY_SPENDING_SCALE}
@@ -618,7 +642,7 @@ export default function EmergencyFundRedesign() {
 
                 <SliderNumberField
                   id="ef-cash-num"
-                  label="Emergency savings"
+                  label={EMERGENCY.savings}
                   rawValue={cashRaw()}
                   numericValue={cash()}
                   scale={EMERGENCY_SAVINGS_SCALE}
@@ -642,12 +666,14 @@ export default function EmergencyFundRedesign() {
 
                 <div class={styles.sliderField}>
                   <div class={styles.sliderHead}>
-                    <span class={styles.sliderLabel}>Target coverage</span>
+                    <span class={styles.sliderLabel}>{EMERGENCY.coverage}</span>
                     <span class={shell.headerMeta} data-test-id="emergency-target-amount">
-                      Target {wholeMoney(plan().targetAmount, currency())}
+                      {EMERGENCY.targetAmount({
+                        amount: wholeMoney(plan().targetAmount, currency()),
+                      })}
                     </span>
                   </div>
-                  <div class={styles.presetRow} role="group" aria-label="Target runway months">
+                  <div class={styles.presetRow} role="group" aria-label={EMERGENCY.targetPresets}>
                     <For each={TARGET_PRESETS}>
                       {(mo) => (
                         <button
@@ -660,7 +686,7 @@ export default function EmergencyFundRedesign() {
                             setTargetMonths(mo)
                           }}
                         >
-                          {mo} mo
+                          {EMERGENCY.months({ n: mo })}
                         </button>
                       )}
                     </For>
@@ -669,7 +695,7 @@ export default function EmergencyFundRedesign() {
 
                 <SliderNumberField
                   id="ef-topup-num"
-                  label="Monthly top-up"
+                  label={EMERGENCY.topUp}
                   rawValue={topUpRaw()}
                   numericValue={topUp()}
                   scale={MONTHLY_SAVING_SCALE}
@@ -698,7 +724,7 @@ export default function EmergencyFundRedesign() {
             data-test-id="emergency-runway-card"
           >
             <div class={shell.cardHead}>
-              <h2 class={shell.cardTitle}>Coverage runway</h2>
+              <h2 class={shell.cardTitle}>{EMERGENCY.coverageRunway}</h2>
               <span class={shell.headerMeta} data-test-id="emergency-eta-meta">
                 {etaMeta()}
               </span>
@@ -711,7 +737,11 @@ export default function EmergencyFundRedesign() {
               {/* 1) Segmented 12-month Runway Gauge */}
               <div class={styles.gaugeWrap}>
                 <ChartFrame
-                  sentence={`Emergency runway covers ${runwayDisplay()} toward your ${targetMonths()}-month target of ${wholeMoney(plan().targetAmount, currency())}.`}
+                  sentence={EMERGENCY.gaugeSays({
+                    runway: runwayDisplay(),
+                    target: targetMonths(),
+                    amount: wholeMoney(plan().targetAmount, currency()),
+                  })}
                   testId="emergency-gauge-frame"
                   ref={gaugeBox.ref}
                 >
@@ -719,7 +749,7 @@ export default function EmergencyFundRedesign() {
                     class={styles.chartSvg}
                     viewBox={`0 0 ${gaugeGeom().GW} ${gaugeGeom().GH}`}
                     role="img"
-                    aria-label="Emergency fund coverage runway gauge"
+                    aria-label={EMERGENCY.gauge}
                     data-test-id="emergency-gauge-svg"
                   >
                     <For each={gaugeGeom().blocks}>
@@ -760,7 +790,7 @@ export default function EmergencyFundRedesign() {
                             text-anchor={anchor()}
                             class={styles.axisText}
                           >
-                            {m}m
+                            {EMERGENCY.gaugeTick({ n: m })}
                           </text>
                         )
                       }}
@@ -786,7 +816,10 @@ export default function EmergencyFundRedesign() {
                       text-anchor={gaugeGeom().lblAnchor}
                       class={styles.endCaption}
                     >
-                      Target {targetMonths()}m ({wholeMoney(plan().targetAmount, currency())})
+                      {EMERGENCY.gaugeTarget({
+                        n: targetMonths(),
+                        amount: wholeMoney(plan().targetAmount, currency()),
+                      })}
                     </text>
                   </svg>
                 </ChartFrame>
@@ -805,7 +838,7 @@ export default function EmergencyFundRedesign() {
                     class={styles.chartSvg}
                     viewBox={`0 0 ${trajGeom().TW} ${trajGeom().TH}`}
                     role="img"
-                    aria-label="Emergency fund funding trajectory chart"
+                    aria-label={EMERGENCY.chart}
                     data-test-id="emergency-trajectory-svg"
                     onMouseLeave={() => {
                       setHoverIdx(null)
@@ -844,7 +877,7 @@ export default function EmergencyFundRedesign() {
                           text-anchor="middle"
                           class={styles.axisText}
                         >
-                          {m === 0 ? 'Now' : `+${m}m`}
+                          {m === 0 ? EMERGENCY.now : EMERGENCY.monthTick({ n: m })}
                         </text>
                       )}
                     </For>
@@ -982,7 +1015,7 @@ export default function EmergencyFundRedesign() {
                             class={styles.hitCol}
                             tabIndex={0}
                             role="button"
-                            aria-label={`${pt.month === 0 ? 'Today' : `In ${pt.month} months`}: balance ${wholeMoney(pt.balance, currency())}`}
+                            aria-label={readOf(pt)}
                             onMouseEnter={() => {
                               setHoverIdx(idx())
                             }}
@@ -1018,15 +1051,15 @@ export default function EmergencyFundRedesign() {
               <div class={styles.legendRow}>
                 <span class={styles.legendItem}>
                   <span class={styles.legendSwatchPrimary} />
-                  Projected fund balance
+                  {EMERGENCY.projected}
                 </span>
                 <span class={styles.legendItem}>
                   <span class={styles.legendSwatchDashed} />
-                  Target threshold
+                  {EMERGENCY.threshold}
                 </span>
                 <span class={styles.legendItem}>
                   <span class={styles.warmDot} />
-                  Target crossing
+                  {EMERGENCY.crossing}
                 </span>
               </div>
             </div>
@@ -1035,7 +1068,7 @@ export default function EmergencyFundRedesign() {
           {/* Full-width c-12: Compact Coverage Tiers Card (3, 6, and 12 months) */}
           <section class={`${shell.card} ${shell.c12}`} data-test-id="emergency-tiers-card">
             <div class={shell.cardHead}>
-              <h2 class={shell.cardTitle}>Coverage tiers</h2>
+              <h2 class={shell.cardTitle}>{EMERGENCY.tiers}</h2>
             </div>
             <div class={`${shell.cardBody} ${styles.tierListWrap}`}>
               <div class={styles.tierList} data-test-id="emergency-tiers-list">
@@ -1044,12 +1077,12 @@ export default function EmergencyFundRedesign() {
                     <div class={styles.tierRow} data-test-id={`emergency-tier-${tier.months}`}>
                       <div>
                         <div class={styles.tierName}>
-                          {tier.label}
+                          {EMERGENCY.tier(tier.id)}
                           <Show when={tier.isTarget}>
-                            <span class={styles.planBadge}>Target</span>
+                            <span class={styles.planBadge}>{EMERGENCY.tierTarget}</span>
                           </Show>
                         </div>
-                        <div class={styles.tierMonths}>{tier.months} months</div>
+                        <div class={styles.tierMonths}>{EMERGENCY.tierMonths(tier.months)}</div>
                       </div>
                       <div class={styles.tierBarTrack}>
                         <div
@@ -1066,7 +1099,7 @@ export default function EmergencyFundRedesign() {
                         class={styles.tierStatus}
                         classList={{ [styles.tierStatusComplete]: tier.complete }}
                       >
-                        {tier.complete ? 'Funded' : `${tier.coveragePct}%`}
+                        {tier.complete ? EMERGENCY.tierFunded : percentOf(tier.coveragePct)}
                       </div>
                     </div>
                   )}
