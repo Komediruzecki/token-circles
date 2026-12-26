@@ -1,0 +1,34 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > names every page and group of the menu 1`] = `
+[
+  "Dashboard",
+  "Transactions",
+  "Categories",
+  "Accounts",
+  "Bills",
+  "Progress",
+  "Planning",
+  "Budgets",
+  "Savings goals",
+  "Loans",
+  "Retirement",
+  "Calculators",
+  "Gross to net (Croatia)",
+  "Compound interest",
+  "Emergency fund",
+  "Rent vs buy",
+  "Car costs",
+  "Reports",
+  "Analytics",
+  "Portfolio",
+  "Tags",
+  "Tools",
+  "Housing",
+  "Counterparties",
+  "Who owes whom",
+  "Import",
+  "Settings",
+  "Tours",
+]
+`;

@@ -16,6 +16,7 @@ const SRC = join(import.meta.dirname, '..')
 
 /** Folders, and single files, from src/, and from shared/ those with texts of their own. */
 const MOVED = [
+  'App.tsx',
   'components/AccountDeletion.tsx',
   'components/AccountSelect.tsx',
   'components/AutoCategorizeModal.tsx',
@@ -73,8 +74,13 @@ const MOVED = [
   'components/MultiSelectDropdown.tsx',
   'components/onboarding',
   'components/OrbitAdd',
+  'components/OrbitRail/OrbitRail.tsx',
+  'components/OrbitRail/RailDrawer.tsx',
   'components/OrbitRail/RailFailed.tsx',
+  'components/OrbitRail/RailGroup.tsx',
   'components/OrbitRail/RailHousehold.tsx',
+  'components/OrbitRail/railModel.ts',
+  'components/OrbitRail/RailPin.tsx',
   'components/OrbitSpinner.tsx',
   'components/PageFailure.tsx',
   'components/PasskeyNudge.tsx',
@@ -238,6 +244,7 @@ const MOVED = [
   'features/import/uploadForm.ts',
   'features/loans',
   'features/Loans.tsx',
+  'features/NotFound.tsx',
   'features/newCategory.ts',
   'features/notificationsForm.ts',
   'features/people',
@@ -338,6 +345,8 @@ const MOVED = [
 
 /** What is no text of the app's: a name, and what nobody is shown. */
 const STAYS: Record<string, readonly string[]> = {
+  // What start-up is handed for a read that failed without an error, and where the focus goes.
+  'App.tsx': ['The profile list did not load', 'nav a[href]'],
   // The word to type, which the server checks for, and an example of an address.
   'components/AccountDeletion.tsx': ['delete', 'you@example.com'],
   // What an entry without a name is saved as, a key as it is printed on a keyboard, and a style.
@@ -410,6 +419,8 @@ const STAYS: Record<string, readonly string[]> = {
   'components/onboarding/FirstImport.tsx': ['Imported account', 'Files'],
   'components/onboarding/OnboardingWizard.tsx': ['Personal Profile', 'Ctrl'],
   'components/onboarding/statementTargets.ts': ['Imported account'],
+  'components/OrbitRail/OrbitRail.tsx': ['Token Circles'],
+  'components/OrbitRail/RailDrawer.tsx': [':scope > main'],
   'components/OrbitSpinner.tsx': ['Token Circles'],
   'components/ResetPassword.tsx': ['Token Circles'],
   // Styles.

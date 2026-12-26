@@ -6,6 +6,7 @@
  * THEN a 404 message is shown with navigation back to the dashboard
  */
 import { setPage } from '../core/appStore'
+import { NOT_FOUND } from './notFound.messages'
 import styles from './NotFound.module.css'
 
 export default function NotFound() {
@@ -30,14 +31,14 @@ export default function NotFound() {
           4
         </span>
       </h1>
-      <h2 class={styles.title}>Page not found</h2>
-      <p class={styles.desc}>The page you're looking for has drifted out of orbit.</p>
+      <h2 class={styles.title}>{NOT_FOUND.title}</h2>
+      <p class={styles.desc}>{NOT_FOUND.about}</p>
       <div class={styles.actions}>
         <button class={styles.primaryBtn} onClick={goHome}>
-          Back to Dashboard
+          {NOT_FOUND.toDashboard}
         </button>
         <button class={styles.ghostBtn} onClick={goBack}>
-          Go back
+          {NOT_FOUND.back}
         </button>
       </div>
     </div>

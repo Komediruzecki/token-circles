@@ -7,12 +7,12 @@
 import type { RailGroupId, RailPage } from './icons'
 
 export interface RailGroup {
-  readonly id: RailGroupId
   /**
-   * The group's name on the rail. Never one of its pages' names: the old sidebar's "Analytics"
-   * group held the Analytics page and read as that page, so the rail calls it Reports.
+   * What the group is known by; its name is in rail.messages.ts. Never one of its pages' names: the
+   * old sidebar's "Analytics" group held the Analytics page and read as that page, so the rail calls
+   * it Reports.
    */
-  readonly label: string
+  readonly id: RailGroupId
   readonly pages: readonly RailPage[]
 }
 
@@ -26,14 +26,13 @@ export const EVERYDAY_PAGES: readonly RailPage[] = [
 ]
 
 export const RAIL_GROUPS: readonly RailGroup[] = [
-  { id: 'planning', label: 'Planning', pages: ['budgets', 'goals', 'loans', 'retirement'] },
+  { id: 'planning', pages: ['budgets', 'goals', 'loans', 'retirement'] },
   {
     id: 'calculators',
-    label: 'Calculators',
     pages: ['grossNet', 'compound', 'emergency', 'rentBuy', 'carCosts'],
   },
-  { id: 'reports', label: 'Reports', pages: ['analytics', 'portfolio', 'tags'] },
-  { id: 'tools', label: 'Tools', pages: ['housing', 'counterparties', 'people', 'import'] },
+  { id: 'reports', pages: ['analytics', 'portfolio', 'tags'] },
+  { id: 'tools', pages: ['housing', 'counterparties', 'people', 'import'] },
 ]
 
 export const FOOT_PAGES: readonly RailPage[] = ['settings']
@@ -51,7 +50,7 @@ export function groupOf(page: string): RailGroup | undefined {
 }
 
 /**
- * Which groups the pinned-open rail shows unfolded, by group label. The rail's own key: the old
+ * Which groups the pinned-open rail shows unfolded, by the group's id. The rail's own key: the old
  * sidebar keeps its groups under `sidebarGroupsOpen`, with other names and another default.
  */
 export const GROUPS_OPEN_KEY = 'railGroupsOpen'
@@ -63,7 +62,11 @@ export function readGroupsOpen(): GroupsOpen {
   try {
     const raw = localStorage.getItem(GROUPS_OPEN_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : {}
-    return parsed !== null && typeof parsed === 'object' ? (parsed as GroupsOpen) : {}
+    if (parsed === null || typeof parsed !== 'object') return {}
+    // Kept under the groups' English names once ("Planning"), which are their ids but for the capital.
+    return Object.fromEntries(
+      Object.entries(parsed as GroupsOpen).map(([group, open]) => [group.toLowerCase(), open])
+    )
   } catch {
     return {}
   }

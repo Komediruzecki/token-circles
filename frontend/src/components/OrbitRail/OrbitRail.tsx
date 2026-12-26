@@ -28,6 +28,7 @@ import { LogoMark } from '../Logo'
 import { CONTROL_ICONS, PAGE_ICONS } from './icons'
 import { layoutOrbit } from './orbitGeometry'
 import styles from './OrbitRail.module.css'
+import { RAIL } from './rail.messages'
 import { RailGroupItem } from './RailGroup'
 import { RailHousehold } from './RailHousehold'
 import {
@@ -116,17 +117,17 @@ export function OrbitRail(props: OrbitRailProps) {
   // one unfolds, so the page's own row shows. Only the user's choices are stored.
   const [groupsOpen, setGroupsOpen] = createSignal(readGroupsOpen())
   const [autoOpen, setAutoOpen] = createSignal<ReadonlySet<string>>(new Set())
-  const unfolded = (group: RailGroup) => groupsOpen()[group.label] ?? autoOpen().has(group.label)
+  const unfolded = (group: RailGroup) => groupsOpen()[group.id] ?? autoOpen().has(group.id)
   const setUnfolded = (group: RailGroup, open: boolean) => {
-    const next = { ...groupsOpen(), [group.label]: open }
+    const next = { ...groupsOpen(), [group.id]: open }
     setGroupsOpen(next)
     writeGroupsOpen(next)
   }
   createEffect(
     on([layout, () => props.activePage()], ([now, page]) => {
       const group = groupOf(page)
-      if (now !== 'open' || !group || group.label in groupsOpen()) return
-      if (!autoOpen().has(group.label)) setAutoOpen(new Set([...autoOpen(), group.label]))
+      if (now !== 'open' || !group || group.id in groupsOpen()) return
+      if (!autoOpen().has(group.id)) setAutoOpen(new Set([...autoOpen(), group.id]))
     })
   )
 
@@ -584,7 +585,7 @@ export function OrbitRail(props: OrbitRailProps) {
           }}
         />
       </Show>
-      <nav class={styles.nav} aria-label="Main">
+      <nav class={styles.nav} aria-label={RAIL.main}>
         <div
           ref={scrollEl}
           class={styles.scroll}
@@ -645,7 +646,7 @@ export function OrbitRail(props: OrbitRailProps) {
             <li>
               <RailToken
                 glyph={CONTROL_ICONS.tours}
-                label="Tours"
+                label={RAIL.tours}
                 testId="whats-new-btn"
                 onClick={() => {
                   props.onTours()

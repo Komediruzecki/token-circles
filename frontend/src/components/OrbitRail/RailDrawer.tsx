@@ -23,6 +23,7 @@ import { getIsQuickAddOpen, getSidebarCollapsed, setSidebarCollapsed } from '../
 import { closeOrbitAdd } from '../../core/orbitAdd'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import layoutStyles from '../Layout.module.css'
+import { RAIL } from './rail.messages'
 import styles from './RailDrawer.module.css'
 import { railMode } from './railState'
 import type { JSX } from 'solid-js'
@@ -47,7 +48,7 @@ export function RailHeld() {
       data-drawer={drawerState()}
       inert={drawerState() === 'shut'}
       role={inDrawer() ? 'navigation' : undefined}
-      aria-label={inDrawer() ? 'Main' : undefined}
+      aria-label={inDrawer() ? RAIL.main : undefined}
       aria-busy={inDrawer() ? 'true' : undefined}
       aria-hidden={inDrawer() ? undefined : 'true'}
       tabindex={inDrawer() ? -1 : undefined}

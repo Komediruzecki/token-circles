@@ -9,6 +9,7 @@ import { For, Show } from 'solid-js'
 import { CONTROL_ICONS, GROUP_ICONS, RailIcon } from './icons'
 import { satelliteAngle } from './orbitGeometry'
 import styles from './OrbitRail.module.css'
+import { RAIL } from './rail.messages'
 import { placePill } from './RailToken'
 import type { RailPage } from './icons'
 import type { OrbitLayout } from './orbitGeometry'
@@ -110,7 +111,7 @@ export function RailGroupItem(props: {
             )}
           </For>
         </span>
-        <span class={styles.pill}>{group.label}</span>
+        <span class={styles.pill}>{RAIL.group(group.id)}</span>
         <span class={styles.chev} aria-hidden="true">
           <RailIcon glyph={CONTROL_ICONS.chevRight} size={16} />
         </span>
@@ -151,7 +152,7 @@ export function RailGroupItem(props: {
               <path d={c.orbit(group).path} />
             </svg>
             <span class={styles.caption} aria-hidden="true">
-              {group.label}
+              {RAIL.group(group.id)}
             </span>
             <ul class={styles.subs}>
               <For each={group.pages}>

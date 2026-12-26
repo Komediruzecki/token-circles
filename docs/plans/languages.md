@@ -130,6 +130,8 @@ In the way:
    card (`DashboardCard.tsx`) and what the charts say themselves (`components/charts/charts.messages.ts`),
    on every page that draws one. So have its header, Views, the filter by a tag
    and Search (`search.messages.ts`), with the words a person may type to find a page.
+   And the app's frame: the menu with its groups, the plain add button, what is said once a quick entry is
+   kept or signing out can't go on (`app.messages.ts`), and Page not found.
    When a bill falls due (`features/billDue.messages.ts`) has moved too, with what a bill's form says of a
    date far away.
    And of Bills: what it asks about a payment that hasn't shown up (`shared/billMissed.messages.ts`), about

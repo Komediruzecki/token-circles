@@ -61,9 +61,10 @@ for (const src of Object.values(componentSources)) {
 const routeNames = new Set<string>()
 for (const m of routerSrc.matchAll(/^\s+([A-Za-z0-9]+):\s*lazy\(/gm)) routeNames.add(m[1])
 
-// Pages the sidebar actually links to, parsed from `navItems` in App.tsx.
+// Pages the sidebar actually links to, parsed from `NAV_PAGES` in App.tsx.
 const navPages = new Set<string>()
-for (const m of appSrc.matchAll(/name:\s*'([A-Za-z0-9]+)'\s+as\s+PageName/g)) navPages.add(m[1])
+const listed = /const NAV_PAGES = \[([\s\S]*?)\n\]/.exec(appSrc)?.[1] ?? ''
+for (const m of listed.matchAll(/'([A-Za-z0-9]+)'/g)) navPages.add(m[1])
 
 /**
  * Routes that deliberately have no sidebar entry. `notFound` is the hash-router's

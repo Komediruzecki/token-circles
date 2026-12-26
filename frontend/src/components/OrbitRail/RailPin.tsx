@@ -6,9 +6,10 @@
  */
 import { CONTROL_ICONS, RailIcon } from './icons'
 import styles from './OrbitRail.module.css'
+import { RAIL } from './rail.messages'
 
 export function RailPin(props: { readonly pinned: boolean; readonly onToggle: () => void }) {
-  const name = () => (props.pinned ? 'Collapse the sidebar' : 'Keep the sidebar open')
+  const name = () => (props.pinned ? RAIL.collapse : RAIL.keepOpen)
   return (
     <button
       type="button"

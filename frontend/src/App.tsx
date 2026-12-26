@@ -17,6 +17,7 @@ import {
   untrack,
 } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
+import { APP } from './app.messages'
 import AchievementsHost from './components/AchievementsHost'
 import { BOOT } from './components/boot.messages'
 import { ChunkBoundary } from './components/ChunkBoundary'
@@ -123,6 +124,7 @@ import {
 } from './core/orbitAdd'
 import { homeScreenNoticeWanted, watchOwnEntries } from './core/ownEntries'
 import { PAGE_ADDS } from './core/pageAdds'
+import { PAGES } from './core/pages.messages'
 import { offersPasskey } from './core/passkeyNudge'
 import { SESSION_ITEM, signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
@@ -250,6 +252,14 @@ const HomeScreenNotice = lazy(() => import('./components/HomeScreenNotice'))
 const VerifyEmailBanner = lazy(() =>
   import('./components/VerifyEmailBanner').then((m) => ({ default: m.VerifyEmailBanner }))
 )
+
+/** The pages of the menu. A page that isn't here can't be reached from it. */
+const NAV_PAGES = [
+  ...(['dashboard', 'transactions', 'categories', 'budgets', 'loans', 'goals', 'bills'] as const),
+  ...(['progress', 'grossNet', 'rentBuy', 'compound', 'emergency', 'carCosts', 'import'] as const),
+  ...(['accounts', 'counterparties', 'people', 'portfolio', 'tags', 'retirement'] as const),
+  ...(['housing', 'analytics', 'settings'] as const),
+]
 
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
@@ -512,11 +522,11 @@ export function App() {
   // A quick entry's save: said, with Undo, which deletes the row it made (core/entryQueueWrites.ts).
   const quickEntrySaved = (transaction: unknown) => {
     const id = (transaction as { id?: unknown } | null)?.id
-    toast('Entry added', 'success', {
+    toast(APP.entryAdded, 'success', {
       ...(typeof id === 'number'
         ? {
             action: {
-              label: 'Undo',
+              label: APP.undo,
               onClick: () => {
                 void entryQueueWrites().then((writes) => writes.removeSavedEntry(id))
               },
@@ -843,7 +853,7 @@ export function App() {
       // (core/entryQueueWrites.ts). Should it not load, nothing is signed out unasked.
       const writes = await entryQueueWrites().catch(() => null)
       if (writes === null) {
-        toast("Couldn't check the entries waiting on this device. Try signing out again.", 'error')
+        toast(APP.waitingUnread, 'error')
         return
       }
       if (!(await writes.confirmSignOutWithEntriesWaiting())) return
@@ -1360,36 +1370,17 @@ export function App() {
   })
 
   // Navigation items for the Orbit rail (icons live in components/OrbitRail/icons.tsx).
-  const navItems = [
-    { name: 'dashboard' as PageName, label: 'Dashboard' },
-    { name: 'transactions' as PageName, label: 'Transactions' },
-    { name: 'categories' as PageName, label: 'Categories' },
-    { name: 'budgets' as PageName, label: 'Budgets' },
-    { name: 'loans' as PageName, label: 'Loans' },
-    { name: 'goals' as PageName, label: 'Savings goals' },
-    { name: 'bills' as PageName, label: 'Bills' },
-    { name: 'progress' as PageName, label: 'Progress' },
-    { name: 'grossNet' as PageName, label: 'Gross to net (Croatia)' },
-    { name: 'rentBuy' as PageName, label: 'Rent vs buy' },
-    { name: 'compound' as PageName, label: 'Compound interest' },
-    { name: 'emergency' as PageName, label: 'Emergency fund' },
-    { name: 'carCosts' as PageName, label: 'Car costs' },
-    { name: 'import' as PageName, label: 'Import' },
-    { name: 'accounts' as PageName, label: 'Accounts' },
-    { name: 'counterparties' as PageName, label: 'Counterparties' },
-    { name: 'people' as PageName, label: 'Who owes whom' },
-    { name: 'portfolio' as PageName, label: 'Portfolio' },
-    { name: 'tags' as PageName, label: 'Tags' },
-    { name: 'retirement' as PageName, label: 'Retirement' },
-    { name: 'housing' as PageName, label: 'Housing' },
-    { name: 'analytics' as PageName, label: 'Analytics' },
-    { name: 'settings' as PageName, label: 'Settings' },
-  ]
-
-  const navByName: Record<string, (typeof navItems)[number]> = {}
-  for (const item of navItems) navByName[item.name] = item
-  const nonRailTitles: Partial<Record<PageName, string>> = {
-    transferReviews: 'Transfers to check',
+  const navItems = NAV_PAGES.map((name) => ({
+    name,
+    get label() {
+      return name === 'grossNet' ? APP.grossNetMenu : PAGES[name]
+    },
+  }))
+  /** The name of the page on screen, on the strip a phone has above it. A page not found has none. */
+  const pageTitle = () => {
+    const page = activePage()
+    if (page === 'transferReviews') return PAGES.transferReviews
+    return navItems.find((item) => item.name === page)?.label
   }
 
   // The floating quick-add button: holds the add button's place until its chunk arrives (or if it
@@ -1399,9 +1390,9 @@ export function App() {
       class={layoutStyles.fab}
       classList={{ [layoutStyles.fabReadOnly]: activeIsReadOnly() }}
       onClick={openGuided}
-      aria-label="Quick add entry"
+      aria-label={APP.quickAdd}
       aria-disabled={activeIsReadOnly() ? 'true' : undefined}
-      title={readOnlyReason() ?? 'Quick add (or ⌘K for the command bar)'}
+      title={readOnlyReason() ?? APP.quickAddKeys}
     >
       <svg
         width="24"
@@ -1466,7 +1457,7 @@ export function App() {
   )
   const orbitRail = () => [
     <RailStrip
-      name={() => navByName[activePage()]?.label ?? nonRailTitles[activePage()]}
+      name={pageTitle}
       page={activePage}
       trailingActive={() => railMode() === 'drawer'}
       trailing={(titleShown) => (
@@ -1618,7 +1609,7 @@ export function App() {
                 onClick={() => {
                   setSidebarCollapsedStore(!state.sidebarCollapsed)
                 }}
-                aria-label="Toggle sidebar"
+                aria-label={APP.toggleSidebar}
               >
                 {/* Closed: hamburger at top-left. Open: back-chevron parked at the sidebar's
                   top-right so it never covers the logo. */}

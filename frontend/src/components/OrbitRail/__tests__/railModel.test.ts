@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { pages } from '../../../router'
 import { GROUP_ICONS, PAGE_ICONS } from '../icons'
+import { RAIL } from '../rail.messages'
 import { EVERYDAY_PAGES, FOOT_PAGES, groupOf, RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 
 describe('the rail model', () => {
@@ -30,7 +31,12 @@ describe('the rail model', () => {
   })
 
   it('groups the rest in four, the fourth named Tools with a glyph of its own', () => {
-    expect(RAIL_GROUPS.map((g) => g.label)).toEqual(['Planning', 'Calculators', 'Reports', 'Tools'])
+    expect(RAIL_GROUPS.map((g) => RAIL.group(g.id))).toEqual([
+      'Planning',
+      'Calculators',
+      'Reports',
+      'Tools',
+    ])
     const tools = RAIL_GROUPS[3]
     expect(tools.id).toBe('tools')
     const drawn = (glyph: () => unknown) => String(glyph)
@@ -42,9 +48,8 @@ describe('the rail model', () => {
   it('names no group after one of its pages', () => {
     for (const group of RAIL_GROUPS) {
       for (const page of group.pages) {
-        expect(group.label.toLowerCase(), `${group.label} holds ${page}`).not.toBe(
-          page.toLowerCase()
-        )
+        const name = RAIL.group(group.id)
+        expect(name.toLowerCase(), `${name} holds ${page}`).not.toBe(page.toLowerCase())
       }
     }
   })

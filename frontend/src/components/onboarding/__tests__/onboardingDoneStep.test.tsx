@@ -24,6 +24,7 @@ import {
   startOnboarding,
 } from '../../../core/onboardingStore'
 import { getDB } from '../../../core/storage/idb'
+import { RAIL } from '../../OrbitRail/rail.messages'
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -268,6 +269,6 @@ it('names the rail button a tour starts from, as the rail labels it', async () =
     'Press Ctrl+K anywhere to add a transaction, and take a page tour any time from Tours in the navigation rail.'
   )
   const rail = readFileSync(resolve(__dirname, '../../OrbitRail/OrbitRail.tsx'), 'utf8')
-  expect(rail).toContain('testId="whats-new-btn"')
-  expect(rail).toContain('label="Tours"')
+  expect(rail).toMatch(/label=\{RAIL\.tours\}\s+testId="whats-new-btn"/)
+  expect(RAIL.tours).toBe('Tours')
 })

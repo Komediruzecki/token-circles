@@ -14,6 +14,7 @@ import { initialsOf } from '../../../utils/profileInitials'
 import { satelliteAngle } from '../orbitGeometry'
 import { OrbitRail } from '../OrbitRail'
 import styles from '../OrbitRail.module.css'
+import { RAIL } from '../rail.messages'
 import { GROUPS_OPEN_KEY, RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 import { PIN_KEY, resetRailStateForTests } from '../railState'
 
@@ -241,7 +242,7 @@ describe('the Orbit rail', () => {
   it('names its four groups as disclosure buttons that control their pages', () => {
     const { host } = mount()
     for (const group of RAIL_GROUPS) {
-      const button = groupButton(host, group.label)
+      const button = groupButton(host, RAIL.group(group.id))
       expect(button.getAttribute('aria-expanded')).toBe('false')
       const list = document.getElementById(button.getAttribute('aria-controls')!)
       expect(list).not.toBeNull()
@@ -335,7 +336,7 @@ describe('the Orbit rail', () => {
     expect(planning.getAttribute('aria-expanded')).toBe('false')
     click(planning, 1)
     expect(planning.getAttribute('aria-expanded')).toBe('true')
-    expect(JSON.parse(localStorage.getItem(GROUPS_OPEN_KEY)!)).toEqual({ Planning: true })
+    expect(JSON.parse(localStorage.getItem(GROUPS_OPEN_KEY)!)).toEqual({ planning: true })
     const list = document.getElementById(planning.getAttribute('aria-controls')!)!
     expect(list.hidden).toBe(false)
   })
@@ -358,9 +359,10 @@ describe('the Orbit rail', () => {
     expect(groupButton(host, 'Reports').hasAttribute('data-current')).toBe(false)
   })
 
-  it("keeps a group's stored choice over the page on screen", () => {
+  // The choice was kept under the group's English name before the rail had other languages.
+  it.each(['reports', 'Reports'])('keeps a stored choice (%s) over the page on screen', (kept) => {
     localStorage.setItem(PIN_KEY, '1')
-    localStorage.setItem(GROUPS_OPEN_KEY, JSON.stringify({ Reports: false }))
+    localStorage.setItem(GROUPS_OPEN_KEY, JSON.stringify({ [kept]: false }))
     const { host, setPage } = mount({ page: 'tags' })
     const reports = groupButton(host, 'Reports')
     expect(reports.getAttribute('aria-expanded')).toBe('false')
@@ -379,7 +381,7 @@ describe('the Orbit rail', () => {
     const planning = groupButton(host, 'Planning')
     expect(planning.getAttribute('aria-expanded')).toBe('false')
     click(planning, 1)
-    expect(JSON.parse(localStorage.getItem(GROUPS_OPEN_KEY)!)).toEqual({ Planning: true })
+    expect(JSON.parse(localStorage.getItem(GROUPS_OPEN_KEY)!)).toEqual({ planning: true })
     expect(localStorage.getItem('sidebarGroupsOpen')).toBe(old)
   })
 
@@ -495,7 +497,7 @@ describe('the Orbit rail', () => {
   it('leaves every group folded on the narrow rail, marking the one the page is in', () => {
     const { host } = mount({ page: 'tags' })
     for (const group of RAIL_GROUPS) {
-      expect(groupButton(host, group.label).getAttribute('aria-expanded')).toBe('false')
+      expect(groupButton(host, RAIL.group(group.id)).getAttribute('aria-expanded')).toBe('false')
     }
     expect(groupButton(host, 'Reports').hasAttribute('data-current')).toBe(true)
   })
