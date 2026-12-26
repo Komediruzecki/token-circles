@@ -195,6 +195,7 @@ const MOVED = [
   'features/dashboardRedesign/DashboardRedesign.tsx',
   'features/dashboardRedesign/DashboardTagFilter.tsx',
   'features/dashboardRedesign/HeaderPanel.tsx',
+  'features/Housing.tsx',
   'features/HousingDialog.tsx',
   'features/Import.tsx',
   'features/dashboardRedesign/MonthLine.tsx',

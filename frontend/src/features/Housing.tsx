@@ -41,10 +41,12 @@ import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
+import { PAGES } from '../core/pages.messages'
 import { refetchOnActive } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
 import { frequencyLabel, monthlyEquivalent } from '../core/subscriptionMath'
 import RecurringIconTile from './billsRedesign/RecurringIconTile'
+import { HOUSING } from './housing.messages'
 import HousingDialog from './HousingDialog'
 import { createHousingForm } from './housingForm'
 import { housingKind, HousingMark } from './housingKinds'
@@ -67,7 +69,7 @@ interface Housing {
 }
 
 function getPropertyName(h: Housing): string {
-  return h.property_name || h.name || 'Unknown'
+  return h.property_name || h.name || HOUSING.unnamed
 }
 
 /** "1 Dec" for the "12-01" a row keeps. The year only makes a day of it, one with a 29 February. */
@@ -129,7 +131,7 @@ export default function HousingForm() {
       // An answer from before stays: only a first read that failed is a dash.
       if (housingsRead() !== 'ready') setHousingsRead('failed')
       console.error('Failed to load housing expenses:', err)
-      showToast(plainMessage(err, "Couldn't load your housing costs. Try again."), 'error')
+      showToast(plainMessage(err, HOUSING.notLoadedToast), 'error')
     } finally {
       setInitialLoad(false)
     }
@@ -143,17 +145,17 @@ export default function HousingForm() {
   const deleteHousing = async (id: number) => {
     try {
       await apiDelete(`/api/housing/${id}`)
-      showToast('Housing expense deleted', 'success')
+      showToast(HOUSING.deleted, 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
         await loadHousings()
         if (!housings().some((h) => h.id === id)) {
-          showToast('That housing expense was already deleted.', 'info')
+          showToast(HOUSING.gone, 'info')
           return
         }
       }
       console.error('Failed to delete housing expense:', err)
-      showToast(plainMessage(err, "Couldn't delete the housing expense. Try again."), 'error')
+      showToast(plainMessage(err, HOUSING.notDeleted), 'error')
     }
   }
 
@@ -193,14 +195,14 @@ export default function HousingForm() {
       <div class={styles.pageHeader}>
         <div class={styles.headerTop}>
           <h1 data-test-id="housing-header" data-tour="calc-housing">
-            Housing
+            {PAGES.housing}
           </h1>
           <Show when={headerAddsShown() && !activeIsReadOnly()}>
             <button data-test-id="add-housing-btn" class={styles.btnPrimary} onClick={openAdd}>
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
-              Add expense
+              {HOUSING.addExpense}
             </button>
           </Show>
         </div>
@@ -213,7 +215,7 @@ export default function HousingForm() {
         data-test-id="housing-summary"
       >
         <div class={styles.summaryCard} data-test-id="housing-summary-total">
-          <div class={styles.summaryLabel}>Monthly total</div>
+          <div class={styles.summaryLabel}>{HOUSING.total}</div>
           <div class={styles.summaryValue} data-test-id="housing-summary-total-value">
             <Figure state={housingsRead()} chars={6}>
               {formatAmount(totalMonthlyCost())}
@@ -221,7 +223,7 @@ export default function HousingForm() {
           </div>
         </div>
         <div class={styles.summaryCard} data-test-id="housing-summary-active">
-          <div class={styles.summaryLabel}>Active expenses</div>
+          <div class={styles.summaryLabel}>{HOUSING.active}</div>
           <div class={styles.summaryValue}>
             <Figure state={housingsRead()} chars={4}>
               {housings().length}
@@ -229,7 +231,7 @@ export default function HousingForm() {
           </div>
         </div>
         <div class={styles.summaryCard} data-test-id="housing-summary-autopay">
-          <div class={styles.summaryLabel}>Autopay enabled</div>
+          <div class={styles.summaryLabel}>{HOUSING.onAutopay}</div>
           <div class={styles.summaryValue}>
             <Figure state={housingsRead()} chars={4}>
               {housings().filter((h) => h.autopay === true || h.autopay === 1).length}
@@ -243,8 +245,8 @@ export default function HousingForm() {
         <>
           <OrbitalDivider
             id="housing-sec-subs"
-            label="Subscription tracker"
-            meta={`${formatCurrency(totalSubsCost())}/mo`}
+            label={HOUSING.subscriptions}
+            meta={HOUSING.aMonth({ amount: formatCurrency(totalSubsCost()) })}
           />
           <div class={styles.subscriptionSection}>
             <div class={styles.subscriptionBody}>
@@ -268,8 +270,12 @@ export default function HousingForm() {
                         <div>
                           <div class={styles.subItemName}>{sub.name}</div>
                           <div class={styles.subItemMeta}>
-                            {frequencyLabel(sub.frequency)}
-                            {sub.due_date && ` · Due ${formatDate(sub.due_date, 'dayMonth')}`}
+                            {sub.due_date
+                              ? HOUSING.oftenAndDue({
+                                  often: frequencyLabel(sub.frequency),
+                                  day: formatDate(sub.due_date, 'dayMonth'),
+                                })
+                              : frequencyLabel(sub.frequency)}
                           </div>
                         </div>
                       </div>
@@ -284,18 +290,18 @@ export default function HousingForm() {
       )}
 
       {initialLoad() && housings().length === 0 ? (
-        <div class={styles.emptyState}>Loading housing expenses...</div>
+        <div class={styles.emptyState}>{HOUSING.loading}</div>
       ) : housings().length === 0 && housingsRead() === 'failed' ? (
         <DidNotLoad testId="housing" onRetry={() => void loadHousings()}>
-          Your housing expenses didn't load.
+          {HOUSING.notLoaded}
         </DidNotLoad>
       ) : housings().length === 0 ? (
         <div class={styles.emptyState} data-test-id="housing-empty">
-          <p>No housing expenses yet</p>
-          <p>Add your first housing expense to start tracking your housing costs.</p>
+          <p>{HOUSING.none}</p>
+          <p>{HOUSING.noneHelp}</p>
           <Writable>
             <button class={styles.btnPrimary} onClick={openAdd}>
-              Add expense
+              {HOUSING.addExpense}
             </button>
           </Writable>
         </div>
@@ -319,9 +325,9 @@ export default function HousingForm() {
                   <div class={styles.housingActions}>
                     <span data-test-id="housing-card-autopay">
                       {housing.autopay === true || housing.autopay === 1 ? (
-                        <Badge status="success">Autopay</Badge>
+                        <Badge status="success">{HOUSING.autopay}</Badge>
                       ) : (
-                        <Badge status="default">Manual</Badge>
+                        <Badge status="default">{HOUSING.manual}</Badge>
                       )}
                     </span>
                     <Writable>
@@ -329,8 +335,8 @@ export default function HousingForm() {
                         <ConfirmButton
                           class={`${styles.btnSm} ${styles.btnGhost}`}
                           onConfirm={() => deleteHousing(housing.id)}
-                          message="Delete this housing entry? This can’t be undone."
-                          aria-label="Delete housing entry"
+                          message={HOUSING.deleteQuestion}
+                          aria-label={HOUSING.delete}
                           label={
                             <svg
                               width="16"
@@ -348,21 +354,21 @@ export default function HousingForm() {
                   </div>
                 </div>
                 <div class={styles.housingAmount}>
-                  <div class={styles.amountLabel}>Monthly cost</div>
+                  <div class={styles.amountLabel}>{HOUSING.monthlyCost}</div>
                   <div class={styles.amountValue} data-test-id="housing-card-amount">
                     {formatAmount(getMonthlyAmount(housing))}
                   </div>
                 </div>
                 <div class={styles.housingDetails}>
                   <div class={styles.detailItem}>
-                    <span class={styles.detailLabel}>Due</span>
+                    <span class={styles.detailLabel}>{HOUSING.due}</span>
                     <span class={styles.detailValue} data-test-id="housing-card-due">
-                      {housing.due_date ? dueDay(housing.due_date) : 'Not set'}
+                      {housing.due_date ? dueDay(housing.due_date) : HOUSING.notSet}
                     </span>
                   </div>
                   {housing.notes && (
                     <div class={styles.detailItem}>
-                      <span class={styles.detailLabel}>Notes</span>
+                      <span class={styles.detailLabel}>{HOUSING.notes}</span>
                       <span class={styles.detailValue} data-test-id="housing-card-notes">
                         {housing.notes}
                       </span>

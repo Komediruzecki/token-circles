@@ -1,0 +1,111 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > the costs 1`] = `
+[
+  "Housing",
+  "Monthly total",
+  "€1,455.50",
+  "Active expenses",
+  "3",
+  "Autopay enabled",
+  "2",
+  "COST-A",
+  "Rent",
+  "Autopay",
+  "Delete housing entry",
+  "Monthly cost",
+  "€700.00",
+  "Due",
+  "1 Dec",
+  "Notes",
+  "NOTE-A",
+  "COST-B",
+  "Property tax",
+  "Manual",
+  "Delete housing entry",
+  "Monthly cost",
+  "€55.50",
+  "Due",
+  "Not set",
+  "Unknown",
+  "Other",
+  "Autopay",
+  "Delete housing entry",
+  "Monthly cost",
+  "€700.00",
+  "Due",
+  "1 Dec",
+]
+`;
+
+exports[`in English > what is new with a cost deleted 1`] = `
+[
+  "Housing expense deleted",
+]
+`;
+
+exports[`in English > what is new with a cost not deleted 1`] = `
+[
+  "Couldn't delete the housing expense. Try again.",
+]
+`;
+
+exports[`in English > what is new with a cost that was deleted already 1`] = `
+[
+  "€755.50",
+  "1",
+  "That housing expense was already deleted.",
+]
+`;
+
+exports[`in English > what is new with a cost to delete 1`] = `
+[
+  "Delete this housing entry? This can’t be undone.",
+  "Cancel",
+  "Delete",
+]
+`;
+
+exports[`in English > what is new with no costs 1`] = `
+[
+  "€0.00",
+  "0",
+  "No housing expenses yet",
+  "Add your first housing expense to start tracking your housing costs.",
+  "Add expense",
+]
+`;
+
+exports[`in English > what is new with not read 1`] = `
+[
+  "–",
+  "Not loaded",
+  "Your housing expenses didn't load.",
+  "Try again",
+  "Couldn't load your housing costs. Try again.",
+]
+`;
+
+exports[`in English > what is new with waiting 1`] = `
+[
+  "Loading housing expenses...",
+]
+`;
+
+exports[`in English > what is new with with subscriptions 1`] = `
+[
+  "Subscription tracker",
+  "€130.00/mo",
+  "Subscription renewals this month, total €130.00",
+  "Today",
+  "PLAN-A: €120.00 · renews day 14",
+  "PLAN-B: €120.00 · renews day 1",
+  "€130.00",
+  "per month",
+  "PLAN-A",
+  "Yearly · Due 14 Mar",
+  "€120.00",
+  "PLAN-B",
+  "Monthly",
+]
+`;

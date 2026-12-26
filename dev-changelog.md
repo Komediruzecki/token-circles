@@ -788,7 +788,7 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   (`shared/guidance/kinds.messages.ts`), the mail to someone who never signed up, and why a write of the account's
   state or a restore of deleted rows is refused (`shared/accountState.messages.ts`,
   `shared/transactionSources.messages.ts`). A circle of Bills keeps its id when the language changes.
-- **The Tags page has moved** (`features/tags.messages.ts`).
+- **The Tags page and the Housing page have moved** (`features/tags.messages.ts`, `features/housing.messages.ts`).
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
