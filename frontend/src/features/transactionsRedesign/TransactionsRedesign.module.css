@@ -257,31 +257,6 @@
   text-overflow: ellipsis;
 }
 
-.kpiSubLink {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--primary-text);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.kpiSubLink:hover {
-  text-decoration: underline;
-}
-
-.kpiSubLink:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
 .flowBar {
   display: flex;
   height: 3px;
