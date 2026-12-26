@@ -1,6 +1,8 @@
-import { SELF } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { PLANS, type PlanDef } from '../src/plans';
+import { plansRoutes } from '../src/routes/plans';
+import { FAKE_SENDER_VARS } from './helpers/fake-sender';
 import {
   PRICE_LISTS,
   priceListFile,
@@ -22,19 +24,26 @@ describe('the price list', () => {
     expect(PRICE_LISTS.at(-1)?.lines).toEqual(priceListLines());
   });
 
-  it('is never rewritten: the published lists, by number', () => {
-    expect(PRICE_LISTS[0]).toEqual({
-      publishedAt: '2026-12-26T11:00:00.000Z',
-      lines: [
-        'Naziv usluge,Maloprodajna cijena,Valuta,Poseban oblik prodaje,Dodatna cijena,Datum dodatne cijene',
-        'Basic (monthly),3.00,EUR,,3.00,10.09.2026.',
-        'Basic (annual),30.00,EUR,,30.00,10.09.2026.',
-        'Advanced (monthly),6.00,EUR,,6.00,10.09.2026.',
-        'Advanced (annual),60.00,EUR,,60.00,10.09.2026.',
-        'Ultimate (monthly),10.00,EUR,,10.00,10.09.2026.',
-        'Ultimate (annual),100.00,EUR,,100.00,10.09.2026.',
-      ],
-    });
+  it('is never rewritten: every published list, copied here when it is added', () => {
+    expect(PRICE_LISTS).toEqual([
+      {
+        publishedAt: '2026-12-26T11:00:00.000Z',
+        lines: [
+          'Naziv usluge,Maloprodajna cijena,Valuta,Poseban oblik prodaje,Dodatna cijena,Datum dodatne cijene',
+          'Basic (monthly),3.00,EUR,,3.00,10.09.2026.',
+          'Basic (annual),30.00,EUR,,30.00,10.09.2026.',
+          'Advanced (monthly),6.00,EUR,,6.00,10.09.2026.',
+          'Advanced (annual),60.00,EUR,,60.00,10.09.2026.',
+          'Ultimate (monthly),10.00,EUR,,10.00,10.09.2026.',
+          'Ultimate (annual),100.00,EUR,,100.00,10.09.2026.',
+        ],
+      },
+    ]);
+  });
+
+  it('is newer than the one before it', () => {
+    const moments = PRICE_LISTS.map((list) => Date.parse(list.publishedAt));
+    expect(moments).toEqual([...new Set(moments)].sort((a, b) => a - b));
   });
 
   it('keeps the dated price when a price changes, and dates a plan sold later by its first day', () => {
@@ -78,6 +87,30 @@ describe('the price list', () => {
 });
 
 describe('over the API, signed out', () => {
+  it('names the file by the seller, and finds it by that name and by the one before a move', async () => {
+    const seller = { ...env, ...FAKE_SENDER_VARS };
+    const { priceLists } = (await (await plansRoutes.request('/api/plans', {}, seller)).json()) as {
+      priceLists: { path: string }[];
+    };
+    const newest = await plansRoutes.request(priceLists[0].path, {}, seller);
+    expect(newest.headers.get('Cache-Control')).toBe('no-cache');
+    const name = decodeURIComponent(
+      newest.headers.get('Content-Disposition')?.split("filename*=UTF-8''")[1] ?? ''
+    );
+    expect(name).toBe(
+      `webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_P-01_1_26.12.2026_12:00.csv`
+    );
+    const byName = (asked: string) =>
+      plansRoutes.request(`/api/price-lists/${encodeURIComponent(asked)}`, {}, seller);
+    const before = name.replace(FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET, 'Another Street 2');
+    for (const asked of [name, before]) {
+      const file = await byName(asked);
+      expect(file.status, asked).toBe(200);
+      expect(await file.text(), asked).toContain('Basic (monthly)');
+    }
+    expect((await byName(name.replace('_P-01_1_', '_P-01_2_'))).status).toBe(404);
+  });
+
   it('serves the file, and the plans name it', async () => {
     const res = await SELF.fetch('https://example.com/api/price-list.csv');
     expect(res.status).toBe(200);

@@ -54,7 +54,7 @@ Following the llms.txt convention documented at https://llmstxt.org.
   No account, no server, no telemetry. Offline capable.
 - **Self-hosted, free.** Your own Cloudflare Worker with D1 and R2. Sync, email
   reminders and receipts under your control, inside Cloudflare's free tier.
-- **Managed cloud, from €3 a month with a free tier.** Sync across devices,
+- **Managed cloud, a free tier and paid plans.** Sync across devices,
   email reminders, receipt storage, tax and profit-and-loss reports, and a REST
   API with an MCP server.
 

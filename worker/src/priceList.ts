@@ -7,6 +7,7 @@
  * change, add the new list at its end, with the moment it takes effect (by 08:00 in Zagreb on that
  * day). priceList.test.ts fails until the newest list says what plans.ts says, and prints it.
  */
+import { wallClockIn } from '../../shared/calendarDate';
 import { PLANS, type PlanDef } from './plans';
 
 /**
@@ -76,15 +77,7 @@ export function priceListLines(plans: readonly PlanDef[] = Object.values(PLANS))
   ];
 }
 
-const ZAGREB = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Zagreb',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
+const two = (part: number): string => String(part).padStart(2, '0');
 
 /**
  * The file's name: the kind of shop, its address and its mark, the list's number, then the day and
@@ -92,12 +85,14 @@ const ZAGREB = new Intl.DateTimeFormat('en-GB', {
  * names none.
  */
 function priceListName(lists: readonly PriceList[], index: number, address?: string): string {
-  const at = Object.fromEntries(
-    ZAGREB.formatToParts(new Date(lists[index].publishedAt)).map((p) => [p.type, p.value])
-  );
+  const at = wallClockIn('Europe/Zagreb', new Date(lists[index].publishedAt));
+  const day = `${two(at.getUTCDate())}.${two(at.getUTCMonth() + 1)}.${at.getUTCFullYear()}`;
   const place = (address ?? 'tokencircles.com').replace(/[\s_/\\"]+/g, ' ').trim();
-  return `webshop_${place}_P-01_${index + 1}_${at.day}.${at.month}.${at.year}_${at.hour}:${at.minute}.csv`;
+  return `webshop_${place}_P-01_${index + 1}_${day}_${two(at.getUTCHours())}:${two(at.getUTCMinutes())}.csv`;
 }
+
+/** The part of a name that stays when the seller's address changes: the mark, the number, the time. */
+const ownPart = (name: string): string => name.slice(name.lastIndexOf('_P-01_'));
 
 export interface PriceListLink {
   /** The path on this API: the newest list's never changes. */
@@ -125,7 +120,10 @@ export function priceListLinks(
     .reverse();
 }
 
-/** A list as a file: the newest without a name, any by its own, or null when there is none. */
+/**
+ * A list as a file: the newest without a name, any by its own, or null when there is none. A name
+ * from before the seller moved still finds its list.
+ */
 export function priceListFile(
   name: string | undefined,
   address?: string,
@@ -134,7 +132,7 @@ export function priceListFile(
   const index =
     name === undefined
       ? lists.length - 1
-      : lists.findIndex((_, i) => priceListName(lists, i, address) === name);
+      : lists.findIndex((_, i) => ownPart(priceListName(lists, i, address)) === ownPart(name));
   if (index < 0) return null;
   const fileName = priceListName(lists, index, address);
   // A plain name for a program that reads only that, and the real one.
@@ -143,7 +141,8 @@ export function priceListFile(
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-      'Cache-Control': 'public, max-age=3600',
+      // The newest list's address stays the same when the list changes, so it is asked for each time.
+      'Cache-Control': name === undefined ? 'no-cache' : 'public, max-age=3600',
       // A public file: any site's page may read it, as any program can.
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
