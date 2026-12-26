@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseFirst, setDay } from './line-form'
+import { choose, chooseFirst, setDay } from './line-form'
 import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
 
 // Functional reactivity tests: create a bill/goal/transaction and assert it shows up. Selectors
@@ -167,7 +167,7 @@ test.describe.serial('Transactions CRUD', () => {
     // calendar reached August, at which point the row was filtered out of a July period entirely.
     await setDay(page.getByTestId('tx-date'), isoToday())
     // Category and Account are required for an expense: pick the first of each.
-    await chooseFirst(page, 'tx-category')
+    await choose(page, 'tx-category', 'Groceries')
     await chooseFirst(page, 'tx-account')
 
     await page.getByTestId('tx-save-btn').click()
