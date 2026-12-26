@@ -556,7 +556,7 @@ describe('a new entry the form refuses', () => {
     ['an amount with three decimals', '1234.567', M.amountCents],
   ])('says what is wrong with %s, under the amount', async (_, amount, message) => {
     await mountPage()
-    await openAddForm()
+    await openAddFormWithAccount()
     fillExpense('Market run', amount)
 
     save()
@@ -569,7 +569,7 @@ describe('a new entry the form refuses', () => {
 
   it('asks for the date it happened', async () => {
     await mountPage()
-    await openAddForm()
+    await openAddFormWithAccount()
     fillExpense()
     type(byTestId('tx-date'), '')
 
@@ -649,7 +649,7 @@ describe('a new entry the form refuses', () => {
 describe('a save', () => {
   it('adds an expense with a tag, says so, and closes', async () => {
     await mountPage()
-    await openAddForm()
+    await openAddFormWithAccount()
     fillExpense()
     byTestId('line-add-tags').click()
     await vi.waitFor(() => {
@@ -750,7 +750,7 @@ describe('a save', () => {
 
   it('puts a refusal it could not see coming under its field, and keeps the dialog open', async () => {
     await mountPage()
-    await openAddForm()
+    await openAddFormWithAccount()
     fillExpense()
     // Deleted in another tab after the list was read: only the router can know.
     await (await getDB()).delete('categories', GROCERIES)

@@ -183,9 +183,17 @@ for (const width of [390, 1280]) {
     const held = page.getByTestId('tx-joined-line')
     await expect(held).toHaveText(/Bank line: CINESTAR 0042, 4\sNov/)
     const separate = page.getByTestId('tx-separate-btn')
-    // A fingertip on a phone; on a desk it is as tall as Unlink beside a linked transfer.
+    // A fingertip: its face is lower, and the room round it takes the press as well.
     await atRest(page)
-    expect((await separate.boundingBox())!.height).toBeGreaterThanOrEqual(width === 390 ? 44 : 36)
+    const reach = await separate.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      let taken = 0
+      for (let y = Math.ceil(box.top) - 12; y < box.bottom + 12; y += 1)
+        if (el.contains(document.elementFromPoint(x, y))) taken += 1
+      return taken
+    })
+    expect(reach).toBeGreaterThanOrEqual(44)
     await separate.click()
     await page.getByTestId('confirm-accept').click()
     await expect(

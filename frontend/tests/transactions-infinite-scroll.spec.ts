@@ -721,7 +721,9 @@ for (const screen of WIDTHS) {
       await page.keyboard.press('Enter')
       const drawer = page.getByTestId('tx-detail-drawer')
       await expect(drawer).toBeVisible()
-      await expect(drawer).toContainText(`Sample entry ${String(PAGE + 4)}`)
+      await expect(drawer.getByTestId('tx-description')).toHaveValue(
+        `Sample entry ${String(PAGE + 4)}`
+      )
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
       await expect.poll(() => focusedEntry(page)).toBe(PAGE + 4)
