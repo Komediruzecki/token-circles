@@ -764,6 +764,25 @@ describe('a day', () => {
     expect(chosen()).toEqual([4, 4])
   })
 
+  it('there already waits for the end of a mouse press to be chosen', () => {
+    mount({ initial: { due: '2026-12-20' } })
+    const due = asked(host, 'Due date') as HTMLInputElement
+    const whole = () => due.selectionStart === 0 && due.selectionEnd === '20 Dec 2026'.length
+    const down = () => due.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    down()
+    due.focus()
+    // Safari puts the caret back over a choice made sooner than the click.
+    expect(whole()).toBe(false)
+    due.click()
+    expect(whole()).toBe(true)
+    // A press let go of elsewhere is over when the focus has gone.
+    down()
+    due.blur()
+    due.setSelectionRange(4, 4)
+    due.focus()
+    expect(whole()).toBe(true)
+  })
+
   it('is not marked by a finger, and a first key still takes its place', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
     mount({ initial: { due: '2026-12-20' } })
@@ -780,6 +799,9 @@ describe('a day', () => {
     press(due, 'c', { metaKey: true })
     press(due, 'ArrowLeft')
     expect(chosen()).toEqual([4, 4])
+    press(due, 'Backspace')
+    expect(chosen()).toEqual([0, '20 Dec 2026'.length])
+    due.setSelectionRange(4, 4)
     press(due, '3')
     expect(chosen()).toEqual([0, '20 Dec 2026'.length])
     type(due, '3')
