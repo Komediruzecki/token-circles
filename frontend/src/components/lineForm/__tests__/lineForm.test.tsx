@@ -768,12 +768,18 @@ describe('a day', () => {
     mount({ initial: { due: '2026-12-20' } })
     const due = asked(host, 'Due date') as HTMLInputElement
     const whole = () => due.selectionStart === 0 && due.selectionEnd === '20 Dec 2026'.length
-    const down = () => due.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    const down = () => due.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     down()
     due.focus()
     // Safari puts the caret back over a choice made sooner than the click.
     expect(whole()).toBe(false)
     due.click()
+    expect(whole()).toBe(true)
+    // The other button opens a menu, and its Paste goes where the day stands.
+    due.blur()
+    due.setSelectionRange(4, 4)
+    due.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 }))
+    due.focus()
     expect(whole()).toBe(true)
     // A press let go of elsewhere is over when the focus has gone.
     down()

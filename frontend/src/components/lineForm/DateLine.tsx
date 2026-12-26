@@ -132,8 +132,9 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           data-test-id={props.testId}
           data-value={props.value}
           value={typed() ?? formatDate(props.value, 'day')}
-          onPointerDown={() => {
-            pressed = true
+          onPointerDown={(event) => {
+            // The other button's press ends in a menu, whose Paste is to take the day's place.
+            pressed = event.button === 0
           }}
           onClick={(event) => {
             pressed = false
