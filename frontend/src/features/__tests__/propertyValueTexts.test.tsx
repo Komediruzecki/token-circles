@@ -15,6 +15,7 @@ import {
   type,
   words,
 } from '../../__tests__/scenes'
+import { asked, saidOf } from '../../components/lineForm/testing'
 import { setCurrentProfile, setProfiles } from '../../core/appStore'
 import { confirmRequests } from '../../core/confirmStore'
 import { toasts } from '../../core/toastStore'
@@ -131,31 +132,26 @@ describe('Update value, word for word', () => {
   })
 
   it.each([
-    ['a new value', {}, 'Save'],
+    ['a new value', [], 'Save'],
+    ['a new value, sent', [], 'Saving…'],
+    ['not saved', ["Couldn't save the value."], 'Save'],
+  ])('%s', async (name, notice, button) => {
+    await play(SCENES, name)
+    expect(words(byId('property-value-form'))).toEqual([...notice, '€', 'Worth', 'Valued on'])
+    expect(words(one('[data-test-id="property-value"] > :last-child'))).toEqual(['Cancel', button])
+  })
+
+  it.each([
     [
       'a new value, nothing in it',
-      { worth: "Enter what it's worth, like 230000.", day: 'Enter the day of this value.' },
-      'Save',
+      ["Enter what it's worth, like 230000.", 'Enter the day of this value.'],
     ],
-    ['a new value, a day ahead', { day: 'Choose today or an earlier day.' }, 'Save'],
-    ['a new value, sent', {}, 'Saving…'],
-    ['not saved', { notice: "Couldn't save the value." }, 'Save'],
-  ] as [string, { notice?: string; worth?: string; day?: string }, string][])(
-    '%s',
-    async (name, { notice, worth: ofWorth, day: ofDay }, button) => {
-      await play(SCENES, name)
-      const said = (text?: string) => (text === undefined ? [] : [text])
-      expect(words(byId('property-value-form'))).toEqual([
-        ...said(notice),
-        ...['Worth', '€', '230000', ...said(ofWorth)],
-        ...['On', ...said(ofDay)],
-      ])
-      expect(words(one('[data-test-id="property-value"] > :last-child'))).toEqual([
-        'Cancel',
-        button,
-      ])
-    }
-  )
+    ['a new value, a day ahead', ['', 'Choose today or an earlier day.']],
+  ])('%s', async (name, wrong) => {
+    await play(SCENES, name)
+    const asks = byId('property-value-form')
+    expect(['Worth', 'Valued on'].map((question) => saidOf(asked(asks, question)))).toEqual(wrong)
+  })
 
   it('deleting', async () => {
     await play(SCENES, 'deleting')

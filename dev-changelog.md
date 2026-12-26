@@ -488,6 +488,16 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **Record money** asks the currency on the line only when it isn't the account's, and the description waits behind its
   button with the name the entry gets (`PEOPLE.recordedAs`).
 
+### What an account comes to, on the line
+
+- **Update value and Balance check ask with `LineForm`** (`features/PropertyValue.tsx`, `features/BalanceCheck.tsx`), in
+  the sheet they had. `AccountSheet` keeps its foot and gives up `MoneyInput`, and the styles of its boxes are gone.
+- **An opening's balance asks its own day only when it has one**: "Balance from a later day" is a question the line can
+  go without. A day that can't be read is refused by the form's own check; `badInput` of the browser's date box is gone.
+- **A wallet is asked "Cash now"**, not what its bank says.
+- **The words of an amount or a name shrink to the room they have** (`--letters`, `lineForm.module.css`), as its digits
+  do. "Your bank's balance now" ran off a phone of 320 px.
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not

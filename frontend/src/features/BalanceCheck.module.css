@@ -147,92 +147,11 @@
   min-width: 0;
 }
 
-.field + .field {
-  margin-top: 14px;
-}
-
-/* What a card's balance above zero means stands beside the button that turns it: under it, the hint would
-   move the lines below, and a phone on its side has no room there. */
-.balance {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-auto-flow: dense;
-  column-gap: 12px;
-}
-
-.balance > * {
-  grid-column: 1 / -1;
-}
-
-.balance > button {
-  grid-column: 1;
-}
-
-.balance > .ahead {
-  grid-column: 2;
-  align-self: center;
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
 .label {
   display: block;
   font-size: 13px;
   font-weight: 500;
   color: var(--text-secondary);
-}
-
-.input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 44px;
-  margin-top: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-field);
-  border-radius: 10px;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* With an "i" beside it the label's line is 32 px tall already. */
-.label:has(button) + .input {
-  margin-top: 0;
-}
-
-.input:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -1px;
-}
-
-/* An amount, with the sign of its currency in the box before it. --sign is how many letters that has. */
-.money {
-  display: grid;
-  margin-top: 6px;
-}
-
-.money > * {
-  grid-area: 1 / 1;
-}
-
-.money .input {
-  margin-top: 0;
-  padding-left: calc(18px + var(--sign) * 11px);
-}
-
-.sign {
-  z-index: 1;
-  align-self: center;
-  justify-self: start;
-  padding-left: 13px;
-  color: var(--text-secondary);
-  font-size: 16px;
-  pointer-events: none;
 }
 
 /* A part under a title of its own: the rows that wait, the days before the first check, the lines. */

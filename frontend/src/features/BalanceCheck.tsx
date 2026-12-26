@@ -35,35 +35,33 @@ import {
   Show,
   Switch,
 } from 'solid-js'
-import {
-  ANCHOR_MESSAGES,
-  checkDayLabel,
-  dayBefore,
-  overTolerance,
-} from '../../../shared/balanceAnchors'
+import { storedAccountType } from '../../../shared/accountKinds'
+import { ANCHOR_MESSAGES, checkDayLabel, overTolerance } from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
-import { dayOfMoment, formatDate } from '../../../shared/dateFormat'
-import { formatFixed } from '../../../shared/i18n/format'
+import { calendarDay, dayOfMoment, formatDate } from '../../../shared/dateFormat'
+import { shortSymbol } from '../../../shared/i18n/format'
 import { toCents } from '../../../shared/money'
 import { waitingFigures } from '../../../shared/waitingQuestion'
-import BelowZero, { cardAhead } from '../components/BelowZero'
-import { createForm, Field, FormNotice } from '../components/form'
+import { belowWord, cardAhead } from '../components/BelowZero'
+import { createForm, FormNotice } from '../components/form'
 import InfoTip, { InfoTipRow } from '../components/InfoTip'
+import { AmountMark, DateLine, LineForm, LineIcon, TextLine } from '../components/lineForm'
 import { Writable } from '../components/WriteGate'
 import { answered } from '../core/answered'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { listWaiting, waitingBlocks } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
+import { getLocalCurrency } from '../core/shownCurrency'
 import { readAmount } from '../core/typedNumber'
-import { AccountSheet, FormFoot, MoneyInput, openInPlace } from './AccountSheet'
+import { AccountSheet, FormFoot, openInPlace } from './AccountSheet'
 import { BALANCE_CHECK } from './balanceCheck.messages'
 import styles from './BalanceCheck.module.css'
 import { WaitingRows } from './WaitingRows'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
 import type { CheckedPeriodList } from '../../../shared/checkedPeriod'
 import type { FieldErrors } from '../../../shared/refusal'
-import type { FieldControl, Form } from '../components/form'
+import type { FieldName, Form, FormValues } from '../components/form'
 
 /** A flagged check as GET /api/balance-checks lists it: the check, and its account's name. */
 export type BalanceCheckItem = AnchorView & { account_name: string }
@@ -269,8 +267,6 @@ function createOpeningForm(
   accountId: number,
   of: {
     firstDay: () => string | null
-    /** The day of the balance is half typed: the browser gives no value for it then. */
-    halfTyped: () => boolean
     onSaved: () => void
   }
 ): Form<OpeningValues> {
@@ -279,10 +275,10 @@ function createOpeningForm(
     check: ({ as_of_date: opened, balance, balance_date: on }) => {
       const fields: FieldErrors = {}
       const firstDay = of.firstDay()
-      if (opened === '') fields.as_of_date = BALANCE_CHECK.enterOpened
+      if (!calendarDay(opened)) fields.as_of_date = BALANCE_CHECK.enterOpened
       else if (firstDay && opened >= firstDay) fields.as_of_date = ANCHOR_MESSAGES.openingDay
       if (readBalance(balance) === null) fields.balance = ANCHOR_MESSAGES.balance
-      if (of.halfTyped()) fields.balance_date = ANCHOR_MESSAGES.date
+      if (on !== '' && !calendarDay(on)) fields.balance_date = ANCHOR_MESSAGES.date
       else if (on !== '' && (on < opened || (firstDay && on > firstDay)))
         fields.balance_date = ANCHOR_MESSAGES.openingBalanceDay
       return fields
@@ -300,114 +296,87 @@ function createOpeningForm(
   })
 }
 
-/** A balance typed: in the profile's currency, with the button that puts it below zero. */
-function BalanceField(props: {
-  control: FieldControl
+/** A balance typed: in the profile's currency, with the word that puts it below zero. */
+function BalanceLine<T extends FormValues>(props: {
+  form: Form<T>
+  name: FieldName<T>
+  label: string
+  /** The account's type. */
   type: string | undefined
   value: string
   onInput: (value: string) => void
   testId: string
 }) {
-  let field: HTMLInputElement | undefined
   return (
-    <>
-      <MoneyInput
-        control={props.control}
-        ref={(el) => {
-          field = el
-        }}
-        placeholder={formatFixed(1250, 2)}
-        value={props.value}
-        onInput={props.onInput}
-        testId={props.testId}
-      />
-      <BelowZero
-        type={props.type}
-        value={props.value}
-        onInput={props.onInput}
-        field={() => field}
-        testId={`${props.testId}-below`}
-      />
-    </>
+    <TextLine
+      form={props.form}
+      name={props.name}
+      label={props.label}
+      icon={<AmountMark currency={getLocalCurrency()} />}
+      look="amount"
+      sign={shortSymbol(getLocalCurrency())}
+      below={belowWord(props.type, props.value)}
+      hint={cardAhead(props.type, props.value)}
+      testId={props.testId}
+      value={props.value}
+      onInput={props.onInput}
+    />
   )
 }
 
 /** The day the account opened, its balance, and that balance's day where it is a later one. */
-function OpeningFields(props: {
+function OpeningLines(props: {
   form: Form<OpeningValues>
-  /** The account's type. */
   type: string | undefined
   /** The day of its first check, which the opening comes before. */
   firstDay: string
-  balanceDay: (el: HTMLInputElement) => void
 }) {
   return (
-    <>
-      <FormNotice form={props.form} testId="balance-check-opening-error" />
-      <Field
+    <LineForm
+      start
+      more={[
+        {
+          name: 'balance_date',
+          label: BALANCE_CHECK.balanceLater,
+          filled: () => props.form.values.balance_date !== '',
+          draw: () => (
+            <DateLine
+              form={props.form}
+              name="balance_date"
+              label={BALANCE_CHECK.balanceOn}
+              icon={<LineIcon name="date" />}
+              looks="behind"
+              optional
+              info={BALANCE_CHECK.balanceOnInfo({ day: checkDayLabel(props.firstDay) })}
+              infoTestId="balance-check-opening-info"
+              testId="balance-check-opening-balance-day"
+              value={props.form.values.balance_date}
+              onInput={(day) => props.form.set('balance_date', day)}
+            />
+          ),
+        },
+      ]}
+    >
+      <DateLine
         form={props.form}
         name="as_of_date"
         label={BALANCE_CHECK.openedOn}
-        class={styles.field}
-        labelClass={styles.label}
-      >
-        {(control) => (
-          <input
-            {...control}
-            class={styles.input}
-            type="date"
-            max={dayBefore(props.firstDay) ?? undefined}
-            value={props.form.values.as_of_date}
-            onInput={(e) => props.form.set('as_of_date', e.currentTarget.value)}
-            data-test-id="balance-check-opening-day"
-          />
-        )}
-      </Field>
-      <Field
+        icon={<LineIcon name="date" />}
+        looks="far"
+        testId="balance-check-opening-day"
+        value={props.form.values.as_of_date}
+        onInput={(day) => props.form.set('as_of_date', day)}
+      />
+      <BalanceLine
         form={props.form}
         name="balance"
         label={BALANCE_CHECK.balance}
-        hint={cardAhead(props.type, props.form.values.balance)}
-        hintClass={styles.ahead}
-        class={`${styles.field} ${styles.balance}`}
-        labelClass={styles.label}
-      >
-        {(control) => (
-          <BalanceField
-            control={control}
-            type={props.type}
-            value={props.form.values.balance}
-            onInput={(balance) => props.form.set('balance', balance)}
-            testId="balance-check-opening-balance"
-          />
-        )}
-      </Field>
-      <Field
-        form={props.form}
-        name="balance_date"
-        label={BALANCE_CHECK.balanceOn}
-        class={styles.field}
-        labelClass={styles.label}
-        info={BALANCE_CHECK.balanceOnInfo({ day: checkDayLabel(props.firstDay) })}
-        infoTestId="balance-check-opening-info"
-      >
-        {(control) => (
-          <input
-            ref={(el) => {
-              props.balanceDay(el)
-            }}
-            {...control}
-            class={styles.input}
-            type="date"
-            min={props.form.values.as_of_date || undefined}
-            max={props.firstDay}
-            value={props.form.values.balance_date}
-            onInput={(e) => props.form.set('balance_date', e.currentTarget.value)}
-            data-test-id="balance-check-opening-balance-day"
-          />
-        )}
-      </Field>
-    </>
+        type={props.type}
+        testId="balance-check-opening-balance"
+        value={props.form.values.balance}
+        onInput={(balance) => props.form.set('balance', balance)}
+      />
+    </LineForm>
   )
 }
 
@@ -471,7 +440,6 @@ export function BalanceCheckDialog(props: {
   const form = () => (opened() === 'opening' && firstDay() === null ? null : opened())
   let enterToday: HTMLButtonElement | undefined
   let addOpening: HTMLButtonElement | undefined
-  let balanceDay: HTMLInputElement | undefined
   const shut = () => {
     setOpened(null)
     today.reset()
@@ -486,7 +454,6 @@ export function BalanceCheckDialog(props: {
   const today = createTodayForm(props.account.id, () => void saved())
   const opening = createOpeningForm(props.account.id, {
     firstDay,
-    halfTyped: () => balanceDay?.validity.badInput === true,
     onSaved: () => void saved(),
   })
 
@@ -572,25 +539,21 @@ export function BalanceCheckDialog(props: {
                 {...today.attrs}
               >
                 <FormNotice form={today} />
-                <Field
-                  form={today}
-                  name="balance"
-                  label={BALANCE_CHECK.bankNow}
-                  hint={cardAhead(props.account.type, today.values.balance)}
-                  hintClass={styles.ahead}
-                  class={`${styles.field} ${styles.balance}`}
-                  labelClass={styles.label}
-                >
-                  {(control) => (
-                    <BalanceField
-                      control={control}
-                      type={props.account.type}
-                      value={today.values.balance}
-                      onInput={(balance) => today.set('balance', balance)}
-                      testId="balance-check-today-input"
-                    />
-                  )}
-                </Field>
+                <LineForm start>
+                  <BalanceLine
+                    form={today}
+                    name="balance"
+                    label={
+                      storedAccountType(props.account.type) === 'cash'
+                        ? BALANCE_CHECK.cashNow
+                        : BALANCE_CHECK.bankNow
+                    }
+                    type={props.account.type}
+                    testId="balance-check-today-input"
+                    value={today.values.balance}
+                    onInput={(balance) => today.set('balance', balance)}
+                  />
+                </LineForm>
               </form>
             </Show>
 
@@ -669,14 +632,8 @@ export function BalanceCheckDialog(props: {
                         data-test-id="balance-check-opening-form"
                         {...opening.attrs}
                       >
-                        <OpeningFields
-                          form={opening}
-                          type={props.account.type}
-                          firstDay={first()}
-                          balanceDay={(el) => {
-                            balanceDay = el
-                          }}
-                        />
+                        <FormNotice form={opening} testId="balance-check-opening-error" />
+                        <OpeningLines form={opening} type={props.account.type} firstDay={first()} />
                       </form>
                     </Show>
                   </Writable>

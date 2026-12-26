@@ -6,6 +6,8 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addDays } from '../../../../shared/calendarMonths'
+import { give, saidOf, valueOf } from '../../components/lineForm/testing'
 import { apiGet, apiPost } from '../../core/api'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
@@ -29,7 +31,6 @@ const all = (testId: string) => [
   ...host.querySelectorAll<HTMLElement>(`[data-test-id="${testId}"]`),
 ]
 const find = (testId: string) => host.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)
-const field = (testId: string) => find(testId) as HTMLInputElement
 const shown = (testId: string) =>
   vi.waitFor(() => {
     expect(find(testId)).not.toBeNull()
@@ -40,21 +41,13 @@ const press = (button: HTMLElement) => {
   button.click()
 }
 const fill = (testId: string, value: string) => {
-  const input = field(testId)
-  input.value = value
-  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  give(find(testId)!, value)
 }
-/** What a marked field says under itself, or '' while it isn't marked. Its currency's sign is said first. */
-const saidUnder = (testId: string) => {
-  const input = find(testId)!
-  if (input.getAttribute('aria-invalid') !== 'true') return ''
-  return (input.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .map((id) => document.getElementById(id))
-    .filter((part) => part !== null && !part.hasAttribute('data-sign'))
-    .map((part) => part!.textContent)
-    .join(' ')
-}
+/** What a question holds: the amount as it was typed, the day as YYYY-MM-DD. */
+const held = (testId: string) => valueOf(find(testId)!)
+/** What a marked field says under itself, or '' while it isn't marked. */
+const saidUnder = (testId: string) =>
+  find(testId)!.getAttribute('aria-invalid') === 'true' ? saidOf(find(testId)!) : ''
 const filled = () => [...host.querySelectorAll('.tc-primary')].map((button) => button.textContent)
 const lines = () => all('property-value-line').map((line) => line.textContent)
 const report = () => apiGet<AnchorReport>(`/api/accounts/${flat}/anchors`)
@@ -153,18 +146,18 @@ describe('Update value', () => {
       expect(document.activeElement).toBe(find('property-value-worth'))
     })
     expect(filled()).toEqual(['Save'])
-    expect(field('property-value-day').value).toBe(localToday())
+    expect(held('property-value-day')).toBe(localToday())
 
     fill('property-value-day', '')
     press(find('property-value-save')!)
     expect(saidUnder('property-value-worth')).toBe("Enter what it's worth, like 230000.")
     // What it is worth in comes first, for a reader who can't see the sign.
-    const [first] = field('property-value-worth').getAttribute('aria-describedby')!.split(' ')
+    const [first] = find('property-value-worth')!.getAttribute('aria-describedby')!.split(' ')
     expect(document.getElementById(first!)?.textContent).toBe('€')
     expect(saidUnder('property-value-day')).toBe('Enter the day of this value.')
     fill('property-value-worth', '-5')
     expect(saidUnder('property-value-worth')).toBe("Enter what it's worth, like 230000.")
-    fill('property-value-day', '2999-01-01')
+    fill('property-value-day', addDays(localToday(), 1))
     expect(saidUnder('property-value-day')).toBe('Choose today or an earlier day.')
     expect(await stored()).toEqual([])
 
@@ -186,8 +179,8 @@ describe('Update value', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(find('property-value-worth'))
     })
-    expect(field('property-value-worth').value).toBe('215000.25')
-    expect(field('property-value-day').value).toBe('2026-03-01')
+    expect(held('property-value-worth')).toBe('215000.25')
+    expect(held('property-value-day')).toBe('2026-03-01')
     fill('property-value-worth', '216000')
     fill('property-value-day', '2026-04-01')
     press(find('property-value-save')!)
@@ -199,8 +192,8 @@ describe('Update value', () => {
 
     // The next new value starts empty, on today.
     press(find('property-value-add')!)
-    expect(field('property-value-worth').value).toBe('')
-    expect(field('property-value-day').value).toBe(localToday())
+    expect(held('property-value-worth')).toBe('')
+    expect(held('property-value-day')).toBe(localToday())
   })
 
   it('keeps the form and its words when the day has a value already', async () => {
@@ -216,7 +209,7 @@ describe('Update value', () => {
         'This account already has a balance for that day.'
       )
     })
-    expect(field('property-value-worth').value).toBe('220000')
+    expect(held('property-value-worth')).toBe('220000')
     expect(await stored()).toEqual(['2025-06-30 200000', '2026-03-01 215000', '2026-06-01 220000'])
   })
 
@@ -263,7 +256,7 @@ describe('Update value', () => {
       button.click()
     }
     expect(confirmSpy).not.toHaveBeenCalled()
-    expect(field('property-value-worth').value).toBe('230000')
+    expect(held('property-value-worth')).toBe('230000')
   })
 
   it('shuts the form alone with Cancel or Escape, and gives focus back', async () => {

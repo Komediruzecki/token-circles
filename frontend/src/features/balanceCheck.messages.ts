@@ -55,6 +55,8 @@ const EN = {
 
   enterToday: "Enter today's balance",
   bankNow: "Your bank's balance now",
+  /** The same of an account that is a wallet. */
+  cashNow: 'Cash now',
   saving: 'Saving…',
   todaySaved: "Today's balance saved. The app compares it with its own count.",
   todayNotSaved: "Couldn't save the balance.",
@@ -68,9 +70,11 @@ const EN = {
   addOpening: 'Add opening balance',
   openedOn: 'Opened on',
   balance: 'Balance',
+  /** The button that asks for the balance's own day. */
+  balanceLater: 'Balance from a later day',
   balanceOn: 'Balance on',
   balanceOnInfo:
-    'Leave it empty if the balance is from the opening day. A later day works too, up to {day}.',
+    'A day after the account opened, up to {day}. Without one, the balance is from the opening day.',
   enterOpened: 'Enter the day the account opened.',
   openingSaved: 'Opening balance saved. The account adds up from {day}.',
   openingNotSaved: "Couldn't save the opening balance.",

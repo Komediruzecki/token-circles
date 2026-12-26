@@ -12,7 +12,7 @@ const EN = {
   values: 'Values',
 
   worth: 'Worth',
-  on: 'On',
+  on: 'Valued on',
   enterWorth: "Enter what it's worth, like 230000.",
   enterDay: 'Enter the day of this value.',
   dayAhead: 'Choose today or an earlier day.',

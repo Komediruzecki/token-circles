@@ -6,6 +6,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { give, valueOf } from '../../components/lineForm/testing'
 import { ApiError, networkError } from '../../core/apiError'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
@@ -24,7 +25,6 @@ let dispose: (() => void) | null = null
 let account = 0
 
 const find = (testId: string) => host.querySelector<HTMLElement>(`[data-test-id="${testId}"]`)
-const field = (testId: string) => find(testId) as HTMLInputElement
 const press = async (testId: string) => {
   const button = await vi.waitFor(() => {
     expect(find(testId)).not.toBeNull()
@@ -116,8 +116,7 @@ describe.each(DIALOGS)('$name, while a save is out', (dialog) => {
     await vi.waitFor(() => {
       expect(find(dialog.input)).not.toBeNull()
     })
-    field(dialog.input).value = '1250.40'
-    field(dialog.input).dispatchEvent(new InputEvent('input', { bubbles: true }))
+    give(find(dialog.input)!, '1250.40')
   }
 
   it('says that it saves, keeps focus on the button and sends once', async () => {
@@ -157,9 +156,9 @@ describe.each(DIALOGS)('$name, while a save is out', (dialog) => {
     await vi.waitFor(() => {
       expect(said(dialog.input)).toContain('Enter a smaller amount.')
     })
-    expect(field(dialog.input).getAttribute('aria-invalid')).toBe('true')
-    expect(field(dialog.input).value).toBe('1250.40')
-    expect(document.activeElement).toBe(field(dialog.input))
+    expect(find(dialog.input)!.getAttribute('aria-invalid')).toBe('true')
+    expect(valueOf(find(dialog.input)!)).toBe('1250.40')
+    expect(document.activeElement).toBe(find(dialog.input))
   })
 
   it('says there is no answer, keeps what was typed, and can send it again', async () => {
@@ -172,7 +171,7 @@ describe.each(DIALOGS)('$name, while a save is out', (dialog) => {
       return alert!.textContent
     })
     expect(notice).not.toContain('fetch')
-    expect(field(dialog.input).value).toBe('1250.40')
+    expect(valueOf(find(dialog.input)!)).toBe('1250.40')
     expect(find(dialog.save)!.textContent).toBe('Save')
 
     answer.mockResolvedValueOnce({ id: 1 })

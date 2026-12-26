@@ -7,9 +7,11 @@
  */
 import { createResource, createSignal, createUniqueId, Index, Show } from 'solid-js'
 import { checkDayLabel } from '../../../shared/balanceAnchors'
-import { formatFixed } from '../../../shared/i18n/format'
+import { calendarDay } from '../../../shared/dateFormat'
+import { shortSymbol } from '../../../shared/i18n/format'
 import { toCents } from '../../../shared/money'
-import { createForm, Field, FormNotice } from '../components/form'
+import { createForm, FormNotice } from '../components/form'
+import { AmountMark, DateLine, LineForm, LineIcon, TextLine } from '../components/lineForm'
 import { MENU_ICONS } from '../components/menuIcon'
 import SheetMenu from '../components/SheetMenu'
 import { Writable } from '../components/WriteGate'
@@ -18,10 +20,11 @@ import { apiDelete, apiGet, apiPost, apiPut, formatCurrency, toast } from '../co
 import { plainMessage } from '../core/apiError'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { getLocalCurrency } from '../core/shownCurrency'
 import { sentAmount, writeAmount } from '../core/typedNumber'
 import { WORDS } from '../core/words.messages'
 import { localToday } from '../utils/period'
-import { AccountSheet, FormFoot, MoneyInput, openInPlace } from './AccountSheet'
+import { AccountSheet, FormFoot, openInPlace } from './AccountSheet'
 import styles from './BalanceCheck.module.css'
 import { PROPERTY_VALUE } from './propertyValue.messages'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
@@ -64,7 +67,7 @@ function createValueForm(
       const fields: FieldErrors = {}
       if (readWorth(balance, editing()?.balance) === null)
         fields.balance = PROPERTY_VALUE.enterWorth
-      if (as_of_date === '') fields.as_of_date = PROPERTY_VALUE.enterDay
+      if (!calendarDay(as_of_date)) fields.as_of_date = PROPERTY_VALUE.enterDay
       else if (as_of_date > localToday()) fields.as_of_date = PROPERTY_VALUE.dayAhead
       return fields
     },
@@ -210,43 +213,29 @@ export function PropertyValueDialog(props: {
                 {...form.attrs}
               >
                 <FormNotice form={form} />
-                <Field
-                  form={form}
-                  name="balance"
-                  label={PROPERTY_VALUE.worth}
-                  class={styles.field}
-                  labelClass={styles.label}
-                >
-                  {(control) => (
-                    <MoneyInput
-                      control={control}
-                      placeholder={formatFixed(230000, 0)}
-                      value={form.values.balance}
-                      onInput={(worth) => form.set('balance', worth)}
-                      testId="property-value-worth"
-                    />
-                  )}
-                </Field>
-                <Field
-                  form={form}
-                  name="as_of_date"
-                  label={PROPERTY_VALUE.on}
-                  class={styles.field}
-                  labelClass={styles.label}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      class={styles.input}
-                      type="date"
-                      max={localToday()}
-                      required
-                      value={form.values.as_of_date}
-                      onInput={(e) => form.set('as_of_date', e.currentTarget.value)}
-                      data-test-id="property-value-day"
-                    />
-                  )}
-                </Field>
+                <LineForm start={writing() === 'new'}>
+                  <TextLine
+                    form={form}
+                    name="balance"
+                    label={PROPERTY_VALUE.worth}
+                    icon={<AmountMark currency={getLocalCurrency()} />}
+                    look="amount"
+                    sign={shortSymbol(getLocalCurrency())}
+                    testId="property-value-worth"
+                    value={form.values.balance}
+                    onInput={(worth) => form.set('balance', worth)}
+                  />
+                  <DateLine
+                    form={form}
+                    name="as_of_date"
+                    label={PROPERTY_VALUE.on}
+                    icon={<LineIcon name="date" />}
+                    looks="behind"
+                    testId="property-value-day"
+                    value={form.values.as_of_date}
+                    onInput={(day) => form.set('as_of_date', day)}
+                  />
+                </LineForm>
               </form>
             </Show>
 

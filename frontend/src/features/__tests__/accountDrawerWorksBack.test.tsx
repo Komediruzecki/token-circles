@@ -6,6 +6,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { give } from '../../components/lineForm/testing'
 import { apiPost } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -115,9 +116,7 @@ async function openDrawer(name: string) {
 }
 
 const fill = (testId: string, value: string) => {
-  const input = byTestId(testId) as HTMLInputElement
-  input.value = value
-  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  give(byTestId(testId) as HTMLElement, value)
 }
 
 describe('the account drawer for an account that works back from its first check', () => {
@@ -141,6 +140,7 @@ describe('the account drawer for an account that works back from its first check
     })
     fill('balance-check-opening-day', '2026-02-01')
     fill('balance-check-opening-balance', '1000')
+    ;(byTestId('line-add-balance_date') as HTMLButtonElement).click()
     fill('balance-check-opening-balance-day', '2026-03-10')
     ;(byTestId('balance-check-opening-save') as HTMLButtonElement).click()
     await vi.waitFor(() => {

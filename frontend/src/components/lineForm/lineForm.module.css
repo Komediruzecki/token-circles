@@ -361,6 +361,11 @@
   font-size: var(--digits);
   font-variant-numeric: tabular-nums;
 }
+/* So is what is asked there (--letters), which can't wrap where the answer goes. */
+.line:is([data-look='title'], [data-look='amount']):not([data-answered]) .label {
+  font-size: clamp(17px, calc((100cqi - 84px) / (var(--letters) * 0.5)), 25px);
+  line-height: 30px;
+}
 
 /* Its mark ends where the rows do; the rest of a fingertip's room is out in the sheet's margin. */
 .info {
