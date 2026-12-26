@@ -1,3 +1,4 @@
+import { readRelabelledAccounts } from '../../../../shared/accountCurrency'
 import { apiErrorFrom, WriteUnconfirmedError } from '../apiError'
 import { apiFetch } from '../apiFetch'
 import { openRestoredProfile } from './restoredProfile'
@@ -28,6 +29,7 @@ interface RestoreAnswer {
   profile_ids?: number[]
   profiles_made_private?: unknown
   receipts_without_file?: unknown
+  accounts_relabelled?: unknown
 }
 
 export class AccountBackup implements BackupAdapter {
@@ -71,6 +73,7 @@ export class AccountBackup implements BackupAdapter {
       profile_ids: ids,
       profiles_made_private: names(result.profiles_made_private),
       receipts_without_file: names(result.receipts_without_file),
+      accounts_relabelled: readRelabelledAccounts(result.accounts_relabelled),
     }
   }
 }

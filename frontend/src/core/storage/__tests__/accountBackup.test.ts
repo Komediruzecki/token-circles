@@ -100,6 +100,7 @@ describe("the account's backup, where the API has its own address", () => {
       profile_ids: [],
       profiles_made_private: [],
       receipts_without_file: [],
+      accounts_relabelled: [],
     })
     expect(localStorage.getItem('currentProfileId')).toBe('42')
   })

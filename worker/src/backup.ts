@@ -10,6 +10,13 @@ import {
 } from '../../shared/importSourceSchema';
 import { IMPORT_CHOICE_FIELDS, storedImportChoices } from '../../shared/importChoices';
 import { distinctProfileNames, sameProfileName } from '../../shared/profileSchema';
+import {
+  profileCurrencies,
+  relabelAccounts,
+  UNCHOSEN_CURRENCY,
+} from '../../shared/accountCurrency';
+import type { RelabelledAccount } from '../../shared/accountCurrency';
+import { readCurrencyCode } from '../../shared/settingsSchema';
 import { withPicksMoved } from '../../shared/carCosts/plan';
 import { withSupportCategoriesMoved } from '../../shared/guidance/answers';
 import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
@@ -231,6 +238,8 @@ interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
   carriesPayments: boolean;
   /** Each profile's name as the file has it, before `withDistinctNames`. */
   namesInFile: string[];
+  /** The accounts the file has in another currency than their profile's. */
+  accountsRelabelled: RelabelledAccount[];
   userState: Row[];
 }
 
@@ -472,6 +481,27 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     new Set(profiles.map((profile) => Number(profile.id)))
   );
 
+  // Each profile counts in a currency of its own here, the one it chose. A browser's file has one for
+  // all its profiles, and each gets it: without, the second one counted in euros. A profile that never
+  // chose stays so, and its accounts say what they said: the first one chosen becomes all of theirs.
+  const currencyOf = profileCurrencies({ ...data, profiles, settingsRows });
+  settingsRows = [
+    ...settingsRows.filter((row) => row.key !== 'currency'),
+    ...profiles.flatMap((profile) => {
+      const value = currencyOf(profile.id);
+      return value === null ? [] : [{ key: 'currency', value, profile_id: profile.id }];
+    }),
+  ];
+  const profileNames = new Map(
+    profiles.map((profile) => [Number(profile.id), String(profile.name ?? '')])
+  );
+  const { accounts, relabelled: accountsRelabelled } = relabelAccounts(
+    rows(data.accounts, 'accounts'),
+    (account) =>
+      currencyOf(account.profile_id) ?? readCurrencyCode(account.currency) ?? UNCHOSEN_CURRENCY,
+    (id) => profileNames.get(id) ?? ''
+  );
+
   const receiptFilesRaw = data.receiptFiles;
   const receiptFiles =
     receiptFilesRaw === undefined || receiptFilesRaw === null
@@ -499,7 +529,8 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     categories: rows(data.categories, 'categories'),
     people: rows(data.people, 'people'),
     transactions,
-    accounts: rows(data.accounts, 'accounts'),
+    accounts,
+    accountsRelabelled,
     budgets: rows(data.budgets, 'budgets'),
     budgetsZeroBased: rows(data.budgetsZeroBased, 'budgetsZeroBased'),
     goals: rows(data.goals, 'goals'),
@@ -1332,6 +1363,8 @@ export interface RestoreSummary {
   profiles_made_private: string[];
   /** The receipts whose file came back with no bytes, by their names: the file had none. */
   receipts_without_file: string[];
+  /** The accounts the file has in another currency than the one they count in here. */
+  accounts_relabelled: RelabelledAccount[];
 }
 
 /** Whether a profile, a backup's or the account's own, is shared: any visibility but private. */
@@ -2310,6 +2343,7 @@ export async function restoreBackup(
       profile_ids: stagedProfileIds,
       profiles_made_private: madePrivate,
       receipts_without_file: receiptsWithoutFile,
+      accounts_relabelled: data.accountsRelabelled,
     };
   } catch (error) {
     const left = await clearStaged(DB, stagedProfileIds).catch((cleanupError: unknown) => {

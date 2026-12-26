@@ -3,6 +3,11 @@
  * Implements StorageAdapter for serverless/client-only operation using IndexedDB
  */
 import { openDB } from 'idb'
+import {
+  profileCurrencies,
+  relabelAccounts,
+  UNCHOSEN_CURRENCY,
+} from '../../../../shared/accountCurrency'
 import { ACCOUNT_MESSAGES } from '../../../../shared/accountSchema'
 import {
   defaultDriftCheck,
@@ -78,6 +83,7 @@ import {
   receiptTypeOfBytes,
   safeReceiptName,
 } from '../../../../shared/receiptFiles'
+import { readCurrencyCode } from '../../../../shared/settingsSchema'
 import { editedLocalAmount } from '../../../../shared/transactionSchema'
 import {
   backfillSourceOf,
@@ -4200,6 +4206,26 @@ export class IndexedDBAdapter implements StorageAdapter {
     const receiptFiles = new Map(
       (data.receiptFiles ?? []).map((file) => [file.receipt_id, decodeBase64(file.data_base64)])
     )
+    // An account's profile that never stored a currency is a euro one there. Left unsaid, the next
+    // screen took this device's own currency, and gave it to every account here (baseCurrency.ts).
+    const given = data.settings as Record<string, unknown>
+    const settings =
+      data.storage_mode === 'serverless' || readCurrencyCode(given.currency) !== null
+        ? given
+        : { ...given, currency: UNCHOSEN_CURRENCY }
+    // An account in its own profile's currency stays in it, also where that is not this browser's: it
+    // goes back to the account with that profile. One that says neither counts in this browser's.
+    const browsers = readCurrencyCode(settings.currency)
+    const currencyOf = profileCurrencies(data)
+    const profileNames = new Map(data.profiles.map((profile) => [profile.id, profile.name]))
+    const { accounts, relabelled } = relabelAccounts(
+      data.accounts ?? [],
+      (account) => {
+        const own = currencyOf(account.profile_id) ?? UNCHOSEN_CURRENCY
+        return readCurrencyCode(account.currency) === own ? own : browsers
+      },
+      (id) => profileNames.get(id) ?? ''
+    )
     const ratePeriodsByLoan = new Map<number, Record<string, unknown>[]>()
     for (const period of data.loanRatePeriods ?? []) {
       const loanId = Number(period.loan_id)
@@ -4365,8 +4391,7 @@ export class IndexedDBAdapter implements StorageAdapter {
           if (Number.isSafeInteger(oldId) && oldId > 0) personIdMap.set(oldId, storedId)
         }
       }
-      if (data.accounts)
-        for (const account of data.accounts) await tx.objectStore('accounts').add(remap(account))
+      for (const account of accounts) await tx.objectStore('accounts').add(remap(account))
       if (data.budgets)
         for (const budget of data.budgets) await tx.objectStore('budgets').add(remap(budget))
       // A backup made before v13 carries the Retirement page's goals inside `goals`; they are
@@ -4722,12 +4747,6 @@ export class IndexedDBAdapter implements StorageAdapter {
           await putProfileSetting(String(row.key), Number(row.profile_id), row.value)
         }
       }
-      // An account's profile that never stored a currency is a euro one there. Left unsaid, the next
-      // screen took this device's own currency, and gave it to every account here (baseCurrency.ts).
-      const settings =
-        data.storage_mode === 'serverless' || 'currency' in data.settings
-          ? data.settings
-          : { ...(data.settings as object), currency: 'EUR' }
       for (const [key, value] of Object.entries(settings)) {
         const local = splitLocalProfileSettingKey(key)
         if (local) {
@@ -4811,6 +4830,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       profile_ids: restoredIds,
       profiles_made_private: [],
       receipts_without_file: receiptsWithoutFile,
+      accounts_relabelled: relabelled,
     }
   }
 

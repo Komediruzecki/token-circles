@@ -95,6 +95,7 @@ describe('storage-mode migration uses the complete backup contract', () => {
         first_profile_id: 77,
         profiles_made_private: ['Joint'],
         receipts_without_file: ['lamp.png'],
+        accounts_relabelled: [{ name: 'Cash box', profile: 'Shared', from: 'EUR', to: 'USD' }],
       })
     })
     globalThis.fetch = fetchMock as typeof fetch
@@ -106,6 +107,7 @@ describe('storage-mode migration uses the complete backup contract', () => {
         profile_ids: [77],
         profiles_made_private: ['Joint'],
         receipts_without_file: ['lamp.png'],
+        accounts_relabelled: [{ name: 'Cash box', profile: 'Shared', from: 'EUR', to: 'USD' }],
       },
       profiles: [expect.objectContaining({ name: 'Home' }), expect.anything()],
     })

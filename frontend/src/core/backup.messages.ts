@@ -15,6 +15,15 @@ const EN = {
     one: '{n} receipt came back without its file.',
     other: '{n} receipts came back without their file.',
   }),
+  /** An account and the profile it is in. */
+  accountOf: '{name} ({profile})',
+  /** The rest of a list of accounts: "Till, Trip, Cash and 5 more". */
+  moreAccounts: '{n} more',
+  otherCurrency: plural({
+    one: '{names} was in {from} and now counts in {to}. Its balance is still the same number, so check it.',
+    other:
+      '{names} were in {from} and now count in {to}. Their balances are still the same numbers, so check them.',
+  }),
   noRoom:
     'This browser has no room left for your data. Free up some space on this device, then try again.',
   tryAgain: 'Try again.',
