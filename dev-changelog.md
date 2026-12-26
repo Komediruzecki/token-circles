@@ -430,6 +430,12 @@ none` as a declaration without a value, so in the build every date row kept its 
   checks and sends is `sheetSourceForm.ts` as before. Closed while the sheet is being read, it is saved all the same, and
   the list reads it by its version (`import-sources`). The words on sharing moved from the section's title to the link.
 
+### A date's calendar on the narrowest phones
+
+- **The month and the year take less room in the calendar's head** (`calendar.module.css`). The rule for every menu
+  (`styles/controls.css`) gives one 32 px for its arrow, so at 320 px the button to the next month stood outside the
+  sheet. They have 20 px for it now, and under 300 px of room none: `line-form-fingertips.spec.ts` measures September.
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not
