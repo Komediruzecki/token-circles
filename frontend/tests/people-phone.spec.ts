@@ -51,20 +51,6 @@ async function saveRecord(page: Page, amount: string): Promise<void> {
 }
 
 /**
- * What iOS WebKit's theme does to a date box still drawn with appearance: auto (RenderThemeIOS.mm,
- * adjustInputElementButtonStyle). No engine Playwright runs on Linux has that theme.
- */
-async function drawDatesAsIos(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    for (const input of document.querySelectorAll<HTMLInputElement>('input[type="date"]')) {
-      if (getComputedStyle(input).appearance === 'none') continue
-      input.style.setProperty('box-sizing', 'content-box', 'important')
-      input.style.setProperty('padding-inline', '0.5em', 'important')
-    }
-  })
-}
-
-/**
  * A new profile with one account and nobody in it, made the active one and the only one shown, and
  * People opened again on it. The example profiles stay as they are.
  */
@@ -200,17 +186,7 @@ test.describe('Who owes whom on a phone', () => {
     // Record money is in the open row, and starts on "You lent" with somebody new.
     await row(page, 'Nika Horvat').getByTestId('person-row-toggle').tap()
     await row(page, 'Nika Horvat').getByTestId('record-money-btn').tap()
-    await expect(page.getByTestId('record-kind-lent')).toHaveAttribute('aria-pressed', 'true')
-    // The day's box ends where its row ends, on an iPhone as well (styles/controls.css).
-    await drawDatesAsIos(page)
-    expect(
-      await page
-        .getByTestId('record-date-input')
-        .evaluate(
-          (day) =>
-            day.getBoundingClientRect().right - day.parentElement!.getBoundingClientRect().right
-        )
-    ).toBeLessThanOrEqual(0.5)
+    await expect(page.getByTestId('record-kind-lent')).toHaveAttribute('aria-checked', 'true')
     await saveRecord(page, '120')
     await expect(row(page, 'Nika Horvat').getByTestId('person-row-balance')).toHaveText(
       /^Owes you \D*120\.00$/
@@ -265,7 +241,7 @@ test.describe('Who owes whom on a phone', () => {
     expect(apart).toBeLessThan(1)
     await record.click()
     await expect(page.getByTestId('record-kind-they-repaid')).toHaveAttribute(
-      'aria-pressed',
+      'aria-checked',
       'true'
     )
     await saveRecord(page, '50')

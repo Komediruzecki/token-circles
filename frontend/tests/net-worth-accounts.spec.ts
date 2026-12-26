@@ -118,6 +118,20 @@ async function shootWidths(page: Page, name: string, fullPage = false): Promise<
 const euros = (text: string | null) =>
   Number((text ?? '').replace(/[^\d-−]/g, '').replace('−', '-'))
 
+/**
+ * What iOS WebKit's theme does to a date box still drawn with appearance: auto (RenderThemeIOS.mm,
+ * adjustInputElementButtonStyle). No engine Playwright runs on Linux has that theme.
+ */
+async function drawDatesAsIos(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const input of document.querySelectorAll<HTMLInputElement>('input[type="date"]')) {
+      if (getComputedStyle(input).appearance === 'none') continue
+      input.style.setProperty('box-sizing', 'content-box', 'important')
+      input.style.setProperty('padding-inline', '0.5em', 'important')
+    }
+  })
+}
+
 test.describe('net worth with loans and a home on Accounts', () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(240_000)
@@ -291,6 +305,16 @@ test.describe('net worth with loans and a home on Accounts', () => {
     await expect(dialog).toContainText('Worth now')
     await dialog.getByTestId('property-value-add').click()
     await expect(dialog.getByTestId('property-value-day')).not.toHaveValue('')
+    // The day's box ends where its row ends, on an iPhone as well (styles/controls.css).
+    await drawDatesAsIos(page)
+    expect(
+      await dialog
+        .getByTestId('property-value-day')
+        .evaluate(
+          (day) =>
+            day.getBoundingClientRect().right - day.parentElement!.getBoundingClientRect().right
+        )
+    ).toBeLessThanOrEqual(0.5)
     await dialog.getByTestId('property-value-worth').fill('245000')
     await dialog.getByTestId('property-value-save').click()
     await expect(dialog.getByTestId('property-value-change').first()).toHaveText('+€15,000.00')
