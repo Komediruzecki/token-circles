@@ -8,6 +8,7 @@
  * In the fan's chunk, so the app's entry carries none of it.
  */
 import { pageAddSpecs } from '../../core/pageAdds'
+import { ADD_BUTTON } from './orbitAdd.messages'
 import type { SpotlightStep } from '../../core/spotlightStore'
 import type { PageName } from '../../types/models'
 
@@ -33,8 +34,8 @@ const ANCHOR = /^\[data-tour="([a-z0-9-]+)"\]$/
  */
 export function addButtonHint(page: PageName): string {
   const main = pageAddSpecs(page)[0]
-  if (!main) return 'Press the add button at the bottom right. It opens the quick entry.'
-  return `Press the add button at the bottom right, then ${main.label}.`
+  if (!main) return ADD_BUTTON.tourAlone
+  return ADD_BUTTON.tourMenu({ add: main.label })
 }
 
 /** `step` as it reads with the add button drawn. Any step but the seven is returned as it is. */

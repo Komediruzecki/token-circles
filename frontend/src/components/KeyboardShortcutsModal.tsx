@@ -4,9 +4,12 @@
  * ChangelogModal overlay pattern; closes on backdrop click, the X, or Esc.
  */
 import { For, Show } from 'solid-js'
+import { slots, withSlots } from '../core/richText'
 import { singleKeyShortcuts } from '../core/singleKeySwitch'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { SHORTCUTS } from './keyboardShortcuts.messages'
 import styles from './KeyboardShortcutsModal.module.css'
 import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
 
@@ -25,34 +28,43 @@ const IS_APPLE =
   typeof window !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(window.navigator.userAgent)
 const MOD = IS_APPLE ? '⌘' : 'Ctrl'
 
-const GROUPS: Group[] = [
+const groups = (): Group[] => [
   {
-    title: 'General',
+    title: SHORTCUTS.general,
     shortcuts: [
-      { combos: [[MOD, 'K']], label: 'Open the command bar: add a transaction or jump anywhere' },
-      { combos: [['N']], label: 'Press the add button at the bottom right' },
-      { combos: [['T']], label: 'Add a transaction, from any page' },
-      { combos: [['?']], label: 'Show this shortcuts guide' },
-      { combos: [['Esc']], label: 'Close a dialog' },
+      { combos: [[MOD, 'K']], label: SHORTCUTS.commandBar },
+      { combos: [['N']], label: SHORTCUTS.pressAdd },
+      { combos: [['T']], label: SHORTCUTS.addTransaction },
+      { combos: [['?']], label: SHORTCUTS.thisGuide },
+      { combos: [['Esc']], label: SHORTCUTS.closeDialog },
     ],
   },
   {
-    title: 'Navigation',
-    shortcuts: [
-      {
-        combos: [['←'], ['→']],
-        label: 'Previous / next period (month, range or year), on any page',
-      },
-    ],
+    title: SHORTCUTS.navigation,
+    shortcuts: [{ combos: [['←'], ['→']], label: SHORTCUTS.period }],
   },
   {
-    title: 'Command bar',
+    title: SHORTCUTS.inCommandBar,
     shortcuts: [
-      { combos: [['↑'], ['↓']], label: 'Move the selection' },
-      { combos: [['Enter']], label: 'Run the selected action' },
+      { combos: [['↑'], ['↓']], label: SHORTCUTS.move },
+      { combos: [['Enter']], label: SHORTCUTS.run },
     ],
   },
 ]
+
+/** Keys pressed together, in a sentence. */
+function Chord(props: { keys: string[] }) {
+  return (
+    <For each={props.keys}>
+      {(key, i) => (
+        <>
+          {i() > 0 && <span class={styles.plus}>+</span>}
+          <kbd class={styles.kbd}>{key}</kbd>
+        </>
+      )}
+    </For>
+  )
+}
 
 function Keys(props: { combos: string[][] }) {
   return (
@@ -60,7 +72,7 @@ function Keys(props: { combos: string[][] }) {
       <For each={props.combos}>
         {(combo, i) => (
           <>
-            {i() > 0 && <span class={styles.or}>or</span>}
+            {i() > 0 && <span class={styles.or}>{SHORTCUTS.or}</span>}
             <For each={combo}>
               {(token, j) => (
                 <>
@@ -95,15 +107,20 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
         class={styles.modal}
         role="dialog"
         aria-modal="true"
-        aria-label="Keyboard shortcuts"
+        aria-label={SHORTCUTS.title}
         data-test-id="shortcuts-modal"
         onClick={(e) => {
           e.stopPropagation()
         }}
       >
         <div class={styles.header}>
-          <h2 data-test-id="shortcuts-title">Keyboard shortcuts</h2>
-          <button type="button" class={styles.closeBtn} onClick={props.onClose} aria-label="Close">
+          <h2 data-test-id="shortcuts-title">{SHORTCUTS.title}</h2>
+          <button
+            type="button"
+            class={styles.closeBtn}
+            onClick={props.onClose}
+            aria-label={WORDS.close}
+          >
             <svg
               width="20"
               height="20"
@@ -119,10 +136,10 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
         <div class={styles.body}>
           <Show when={!singleKeyShortcuts()}>
             <p class={addStyles.singleKeysOff} data-test-id="shortcuts-off">
-              N, T and ? are off on this device. Settings turns them back on, under Appearance.
+              {SHORTCUTS.off}
             </p>
           </Show>
-          <For each={GROUPS}>
+          <For each={groups()}>
             {(group) => (
               <div class={styles.group}>
                 <h4 class={styles.groupTitle}>{group.title}</h4>
@@ -138,14 +155,10 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
             )}
           </For>
           <p class={styles.footnote}>
-            <kbd class={styles.kbd}>{MOD}</kbd>
-            <span class={styles.plus}>+</span>
-            <kbd class={styles.kbd}>Shift</kbd>
-            <span class={styles.plus}>+</span>
-            <kbd class={styles.kbd}>T</kbd> also opens the command bar, but most browsers reserve it
-            (reopen last tab), so use <kbd class={styles.kbd}>{MOD}</kbd>
-            <span class={styles.plus}>+</span>
-            <kbd class={styles.kbd}>K</kbd>.
+            {withSlots(SHORTCUTS.reserved(slots('taken', 'use')), {
+              taken: () => <Chord keys={[MOD, 'Shift', 'T']} />,
+              use: () => <Chord keys={[MOD, 'K']} />,
+            })}
           </p>
         </div>
       </div>

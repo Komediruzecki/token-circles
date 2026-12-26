@@ -27,7 +27,9 @@ import { isTouchPrimary, keepTabIn } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { returnFocus } from '../utils/returnFocus'
 import CategoryDot from './CategoryDot'
+import { COMMAND_BAR } from './commandBar.messages'
 import styles from './CommandBar.module.css'
+import { QUICK_ENTRY } from './quickEntry.messages'
 import type { QuickAccount, QuickCategory, QuickEntryList } from '../core/quickEntryLists'
 
 export interface CommandBarProps {
@@ -58,12 +60,12 @@ function RetryCategories(props: {
       ref={retry}
       type="button"
       class={styles.retry}
-      aria-label="Retry loading categories"
+      aria-label={COMMAND_BAR.retryCategories}
       onClick={() => {
         props.onRetry()
       }}
     >
-      retry
+      {COMMAND_BAR.retry}
     </button>
   )
 }
@@ -127,18 +129,22 @@ export function CommandBar(props: CommandBarProps) {
   const listsLoading = () =>
     props.categories.status() === 'loading' || props.accounts.status() === 'loading'
   // A phone's line has room for one example: the second was cut through its last figure.
-  const example = createMemo<string>((shown) => {
-    if (!props.isOpen()) return shown
-    const phone =
+  const phone = createMemo<boolean | null>((was) => {
+    if (!props.isOpen()) return was
+    return (
       typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 560px)').matches
-    return phone ? 'Try “coffee 4.50”' : 'Try “coffee 4.50” or “salary 3000”'
-  }, '')
+    )
+  }, null)
+  const example = () => {
+    if (phone() === null) return ''
+    return phone() ? COMMAND_BAR.exampleShort : COMMAND_BAR.example
+  }
 
   const categoryPrompt = () => {
     const status = props.categories.status()
-    if (status === 'loading') return 'loading categories'
-    if (status === 'error') return "categories didn't load"
-    return 'pick category'
+    if (status === 'loading') return COMMAND_BAR.loadingCategories
+    if (status === 'error') return COMMAND_BAR.categoriesNotLoaded
+    return COMMAND_BAR.noCategory
   }
   const canSubmit = () => (eAmount() ?? 0) > 0 && eCategoryId() !== null && !listsLoading()
 
@@ -191,10 +197,10 @@ export function CommandBar(props: CommandBarProps) {
       const categoriesFailed = props.categories.status() === 'error'
       toast(
         (eAmount() ?? 0) <= 0
-          ? 'Add an amount to land it'
+          ? COMMAND_BAR.needsAmount
           : categoriesFailed
-            ? "Your categories didn't load. Use retry on the category chip."
-            : 'Pick a category to land it',
+            ? COMMAND_BAR.needsRetry
+            : COMMAND_BAR.needsCategory,
         'error'
       )
       return
@@ -208,7 +214,7 @@ export function CommandBar(props: CommandBarProps) {
       if (!categoriesCurrent) props.categories.reload()
       if (!accountsCurrent) props.accounts.reload()
       setCategoryOverride('auto')
-      toast("That category isn't in this profile anymore. Pick one again.", 'error')
+      toast(QUICK_ENTRY.categoryGone, 'error')
       return
     }
     // The category stands; only the accounts are another profile's. Read them again, and let the
@@ -216,10 +222,7 @@ export function CommandBar(props: CommandBarProps) {
     if (!accountsCurrent) {
       props.accounts.reload()
       setAccountPick(null)
-      toast(
-        "That account isn't in this profile anymore. Check the account and add it again.",
-        'error'
-      )
+      toast(QUICK_ENTRY.accountGone, 'error')
       return
     }
     const amount = eAmount() as number
@@ -260,7 +263,7 @@ export function CommandBar(props: CommandBarProps) {
     } catch (err) {
       console.error('Command bar create failed:', err)
       // A refused entry says what to change, in the API's words.
-      toast(plainMessage(err, "Couldn't save the entry. Try again."), 'error')
+      toast(plainMessage(err, QUICK_ENTRY.notSaved), 'error')
     } finally {
       setSubmitting(false)
     }
@@ -316,7 +319,7 @@ export function CommandBar(props: CommandBarProps) {
         class={styles.bar}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
-        aria-label="Quick entry command bar"
+        aria-label={COMMAND_BAR.title}
         onKeyDown={(e) => {
           // Tab stays in the bar, as it does in the dialogs; the bar keeps its own keys.
           if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -335,7 +338,7 @@ export function CommandBar(props: CommandBarProps) {
             placeholder={example()}
             onInput={(e) => setInput(e.currentTarget.value)}
             onKeyDown={onKeyDown}
-            aria-label="Quick entry"
+            aria-label={COMMAND_BAR.field}
           />
           <Show when={submitting()}>
             <span class={styles.spin} aria-hidden="true" />
@@ -345,8 +348,8 @@ export function CommandBar(props: CommandBarProps) {
         <div class={styles.chips}>
           {/* amount */}
           <span class={styles.chip} classList={{ [styles.ghost]: (eAmount() ?? 0) <= 0 }}>
-            <Show when={(eAmount() ?? 0) > 0} fallback="add an amount">
-              <span class={styles.k}>amount</span>
+            <Show when={(eAmount() ?? 0) > 0} fallback={COMMAND_BAR.noAmount}>
+              <span class={styles.k}>{COMMAND_BAR.amount}</span>
               {money(eAmount() as number)}
             </Show>
           </span>
@@ -363,7 +366,7 @@ export function CommandBar(props: CommandBarProps) {
                 setCategoryOverride('auto')
               }}
             >
-              Expense
+              {QUICK_ENTRY.expense}
             </button>
             <button
               type="button"
@@ -375,7 +378,7 @@ export function CommandBar(props: CommandBarProps) {
                 setCategoryOverride('auto')
               }}
             >
-              Income
+              {QUICK_ENTRY.income}
             </button>
           </span>
 
@@ -389,7 +392,7 @@ export function CommandBar(props: CommandBarProps) {
               onChange={(e) =>
                 setCategoryOverride(e.currentTarget.value ? Number(e.currentTarget.value) : 'auto')
               }
-              aria-label="Category"
+              aria-label={QUICK_ENTRY.category}
             >
               <option value="">{categoryPrompt()}</option>
               <For each={poolCats()}>
@@ -413,14 +416,14 @@ export function CommandBar(props: CommandBarProps) {
           {/* account */}
           <Show when={accounts().length > 0}>
             <span class={styles.chip}>
-              <span class={styles.k}>account</span>
+              <span class={styles.k}>{COMMAND_BAR.account}</span>
               <select
                 class={styles.select}
                 value={accountId() === null ? '' : String(accountId())}
                 onChange={(e) =>
                   setAccountPick(e.currentTarget.value ? Number(e.currentTarget.value) : null)
                 }
-                aria-label="Account"
+                aria-label={QUICK_ENTRY.account}
               >
                 <For each={accounts()}>
                   {(a) => (
@@ -435,45 +438,44 @@ export function CommandBar(props: CommandBarProps) {
 
           {/* date */}
           <span class={styles.chip}>
-            <span class={styles.k}>date</span>
+            <span class={styles.k}>{COMMAND_BAR.date}</span>
             <input
               class={styles.date}
               type="date"
               value={eDate()}
               onChange={(e) => setDateOverride(e.currentTarget.value || null)}
-              aria-label="Date"
+              aria-label={QUICK_ENTRY.date}
             />
           </span>
 
           {/* description preview */}
           <Show when={eDescription()}>
             <span class={styles.chip}>
-              <span class={styles.k}>note</span>
+              <span class={styles.k}>{COMMAND_BAR.note}</span>
               {eDescription()}
             </span>
           </Show>
 
           <Show when={parsed().recurring}>
-            <span
-              class={styles.chip}
-              title="Recurring entries live in the Recurring section for now"
-            >
-              <span
-                class={styles.swatch}
-                style={{ background: 'var(--accent-secondary, #c9a0ff)' }}
-              />
-              {parsed().recurring}
-            </span>
+            {(often) => (
+              <span class={styles.chip} title={COMMAND_BAR.repeatsAbout}>
+                <span
+                  class={styles.swatch}
+                  style={{ background: 'var(--accent-secondary, #c9a0ff)' }}
+                />
+                {COMMAND_BAR.repeats(often())}
+              </span>
+            )}
           </Show>
         </div>
 
         <div class={styles.footer}>
           <span class={styles.hint}>
-            <kbd class={styles.kbd}>↵</kbd> add
+            <kbd class={styles.kbd}>↵</kbd> {COMMAND_BAR.keyAdd}
             <span class={styles.dot}>·</span>
-            <kbd class={styles.kbd}>⌥↵</kbd> add &amp; keep going
+            <kbd class={styles.kbd}>⌥↵</kbd> {COMMAND_BAR.keyAddMore}
             <span class={styles.dot}>·</span>
-            <kbd class={styles.kbd}>esc</kbd> close
+            <kbd class={styles.kbd}>esc</kbd> {COMMAND_BAR.keyClose}
           </span>
           <button
             type="button"
@@ -481,7 +483,7 @@ export function CommandBar(props: CommandBarProps) {
             disabled={!canSubmit() || submitting()}
             onClick={() => void submit(false)}
           >
-            Add entry
+            {COMMAND_BAR.add}
           </button>
         </div>
       </div>

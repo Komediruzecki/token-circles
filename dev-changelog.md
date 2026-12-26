@@ -749,6 +749,9 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **What a period is called, and Add transaction, have moved** (`utils/period.messages.ts`,
   `components/periodPicker.messages.ts` and `components/quickEntry.messages.ts`). The ring of Add transaction
   is measured by its three questions in the page's language.
+- **The command bar, the list of keys and the add button have moved** (`components/commandBar.messages.ts`,
+  `components/keyboardShortcuts.messages.ts`, `components/OrbitAdd/orbitAdd.messages.ts`). What an add is
+  called on each page is in `core/pageAdds.messages.ts`, by the id of the add; `PAGE_ADDS` reads it late.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

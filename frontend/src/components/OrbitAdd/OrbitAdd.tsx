@@ -29,13 +29,15 @@ import {
   provideOrbitAddPress,
   setOrbitAddOpen,
 } from '../../core/orbitAdd'
-import { ADD_TRANSACTION } from '../../core/pageAdds'
+import { ADD_TRANSACTION, runs } from '../../core/pageAdds'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import { singleKey } from '../../core/singleKeys'
 import { singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { provideRestep } from '../../core/spotlightStore'
+import { WORDS } from '../../core/words.messages'
 import { PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
+import { ADD_BUTTON } from './orbitAdd.messages'
 import styles from './OrbitAdd.module.css'
 import { choiceAt, menuRadius, ORBIT_ADD, places } from './orbitAddGeometry'
 import { fanKey } from './orbitAddKeys'
@@ -127,7 +129,7 @@ export function OrbitAdd(props: OrbitAddProps) {
   const chips = createMemo<readonly PageAdd[]>(() => {
     const own = pageAdds(props.page())
     if (own.length === 0) return []
-    return [...own, { ...ADD_TRANSACTION, run: props.onAddTransaction }]
+    return [...own, runs(ADD_TRANSACTION, props.onAddTransaction)]
   })
   const hasFan = () => chips().length > 0
 
@@ -361,12 +363,12 @@ export function OrbitAdd(props: OrbitAddProps) {
         data-raised={state() === 'closed' ? undefined : ''}
         data-test-id="orbit-add-btn"
         data-tour="orbit-add"
-        aria-label={hasFan() ? 'Add' : ADD_TRANSACTION.label}
+        aria-label={hasFan() ? ADD_BUTTON.add : ADD_TRANSACTION.label}
         aria-haspopup={hasFan() ? 'menu' : undefined}
         aria-expanded={hasFan() ? isOpen() : undefined}
         aria-controls={hasFan() ? ORBIT_ADD_MENU_ID : undefined}
         aria-keyshortcuts={singleKeyShortcuts() ? 'N' : undefined}
-        title={hasFan() ? (isOpen() ? 'Close' : 'Add') : ADD_TRANSACTION.label}
+        title={hasFan() ? (isOpen() ? WORDS.close : ADD_BUTTON.add) : ADD_TRANSACTION.label}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -405,7 +407,7 @@ export function OrbitAdd(props: OrbitAddProps) {
             class={styles.menu}
             id={ORBIT_ADD_MENU_ID}
             role={isOpen() ? 'menu' : undefined}
-            aria-label="Add"
+            aria-label={ADD_BUTTON.add}
             aria-hidden={isOpen() ? undefined : 'true'}
             data-test-id="orbit-add-menu"
           >

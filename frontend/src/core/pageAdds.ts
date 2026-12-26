@@ -16,6 +16,7 @@
  * At most two adds a page (MAX_PAGE_ADDS): three chips with "Add transaction" is what fits the
  * quarter orbit at the size a finger needs on a phone.
  */
+import { PAGE_ADD } from './pageAdds.messages'
 import type { PageName } from '../types/models'
 
 /** A chip's glyph, by name: a page's own glyph, or `subscription` for a recurring charge. */
@@ -55,95 +56,65 @@ export interface PageAdd extends PageAddSpec {
 /** A page's own adds, at most. "Add transaction" comes on top of these. */
 export const MAX_PAGE_ADDS = 2
 
+/** An add by its id, with its two names read when they are asked for. */
+function named<const Id extends Parameters<typeof PAGE_ADD.label>[0]>(
+  id: Id,
+  icon: PageAddIcon,
+  testId: string
+) {
+  return {
+    id,
+    get label() {
+      return PAGE_ADD.label(id)
+    },
+    get thing() {
+      return PAGE_ADD.thing(id)
+    },
+    icon,
+    testId,
+  } as const
+}
+
 /** Every page with adds of its own, and its adds in order: the main one first. */
 export const PAGE_ADDS = {
   bills: [
-    { id: 'bill', label: 'Add bill', thing: 'Bill', icon: 'bills', testId: 'add-bill-btn' },
-    {
-      id: 'subscription',
-      label: 'Add subscription',
-      thing: 'Subscription',
-      icon: 'subscription',
-      testId: 'add-subscription-btn',
-    },
+    named('bill', 'bills', 'add-bill-btn'),
+    named('subscription', 'subscription', 'add-subscription-btn'),
   ],
-  accounts: [
-    {
-      id: 'account',
-      label: 'Add account',
-      thing: 'Account',
-      icon: 'accounts',
-      testId: 'add-account-btn',
-    },
-  ],
-  categories: [
-    {
-      id: 'category',
-      label: 'Add category',
-      thing: 'Category',
-      icon: 'categories',
-      testId: 'add-category-btn',
-    },
-  ],
-  goals: [{ id: 'goal', label: 'Add goal', thing: 'Goal', icon: 'goals', testId: 'add-goal-btn' }],
-  loans: [{ id: 'loan', label: 'Add loan', thing: 'Loan', icon: 'loans', testId: 'add-loan-btn' }],
-  housing: [
-    {
-      id: 'housing-cost',
-      label: 'Add housing cost',
-      thing: 'Housing cost',
-      icon: 'housing',
-      testId: 'add-housing-btn',
-    },
-  ],
-  portfolio: [
-    {
-      id: 'holding',
-      label: 'Add holding',
-      thing: 'Holding',
-      icon: 'portfolio',
-      testId: 'add-holding-btn',
-    },
-  ],
-  retirement: [
-    {
-      id: 'retirement-goal',
-      label: 'Add retirement goal',
-      thing: 'Retirement goal',
-      icon: 'retirement',
-      testId: 'add-retirement-goal-btn',
-    },
-  ],
-  tags: [{ id: 'tag', label: 'Add tag', thing: 'Tag', icon: 'tags', testId: 'add-tag-btn' }],
-  budgets: [
-    {
-      id: 'allocation',
-      label: 'Add allocation',
-      thing: 'Allocation',
-      icon: 'budgets',
-      testId: 'add-allocation-btn',
-    },
-  ],
+  accounts: [named('account', 'accounts', 'add-account-btn')],
+  categories: [named('category', 'categories', 'add-category-btn')],
+  goals: [named('goal', 'goals', 'add-goal-btn')],
+  loans: [named('loan', 'loans', 'add-loan-btn')],
+  housing: [named('housing-cost', 'housing', 'add-housing-btn')],
+  portfolio: [named('holding', 'portfolio', 'add-holding-btn')],
+  retirement: [named('retirement-goal', 'retirement', 'add-retirement-goal-btn')],
+  tags: [named('tag', 'tags', 'add-tag-btn')],
+  budgets: [named('allocation', 'budgets', 'add-allocation-btn')],
   // Who owes whom has no add in its header: a person is added here, or from the empty page.
-  people: [
-    {
-      id: 'person',
-      label: 'Add person',
-      thing: 'Person',
-      icon: 'people',
-      testId: 'add-person-btn',
-    },
-  ],
+  people: [named('person', 'people', 'add-person-btn')],
 } as const satisfies { readonly [P in PageName]?: readonly PageAddSpec[] }
 
+const TRANSACTION = named('transaction', 'transactions', 'orbit-add-transaction')
+
 /** The add on every page: last in every fan, and the button itself where a page has no adds. */
-export const ADD_TRANSACTION: PageAddSpec & { readonly key: 'T' } = {
-  id: 'transaction',
-  label: 'Add transaction',
-  thing: 'Transaction',
-  icon: 'transactions',
-  testId: 'orbit-add-transaction',
+export const ADD_TRANSACTION: PageAddSpec & { readonly key: 'T' } = Object.assign(TRANSACTION, {
   key: 'T',
+} as const)
+
+/** `add` with what it runs. Its names stay the add's own, read when they are drawn. */
+export function runs(add: PageAddSpec, run: () => void): PageAdd {
+  return {
+    id: add.id,
+    get label() {
+      return add.label
+    },
+    get thing() {
+      return add.thing
+    },
+    icon: add.icon,
+    testId: add.testId,
+    run,
+  }
 }
 
 /** The pages with adds of their own. */
@@ -161,17 +132,17 @@ export function pageAddSpecs(page: PageName): readonly PageAddSpec[] {
 }
 
 /**
- * `page`'s adds with what each runs, in the list's order: the ones `runs` gives a run for. A run
+ * `page`'s adds with what each runs, in the list's order: the ones `byId` gives a run for. A run
  * for an id the page does not list is left out, as it would be offered nowhere.
  */
 export function withRuns(
   page: PageName,
-  runs: { readonly [id: string]: (() => void) | undefined }
+  byId: { readonly [id: string]: (() => void) | undefined }
 ): readonly PageAdd[] {
   const adds: PageAdd[] = []
   for (const add of pageAddSpecs(page)) {
-    const run = runs[add.id]
-    if (run) adds.push({ ...add, run })
+    const run = byId[add.id]
+    if (run) adds.push(runs(add, run))
   }
   return adds
 }

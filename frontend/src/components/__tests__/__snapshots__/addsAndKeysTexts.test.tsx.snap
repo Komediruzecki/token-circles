@@ -1,0 +1,821 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > a category of another profile 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+  "That category isn't in this profile anymore. Pick one again.",
+]
+`;
+
+exports[`in English > added with its categories not read 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "categories didn't load",
+  "Retry loading categories",
+  "retry",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+  "Your categories didn't load. Use retry on the category chip.",
+]
+`;
+
+exports[`in English > added without a category 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+  "Pick a category to land it",
+]
+`;
+
+exports[`in English > added without an amount 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "add an amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+  "Add an amount to land it",
+]
+`;
+
+exports[`in English > an account of another profile 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+  "That account isn't in this profile anymore. Check the account and add it again.",
+]
+`;
+
+exports[`in English > an entry 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > an entry that comes back monthly 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "monthly",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > an entry that comes back weekly 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "weekly",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > an entry that comes back yearly 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "yearly",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > income 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€3,000.00",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-B",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "salary",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > its categories not read 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "categories didn't load",
+  "Retry loading categories",
+  "retry",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > its categories still being read 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "loading categories",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > refused without a word 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "€4.50",
+  "amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "coffee",
+  "note",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+  "Couldn't save the entry. Try again.",
+]
+`;
+
+exports[`in English > the bar on a phone 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50”",
+  "add an amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > the bar, empty 1`] = `
+[
+  "Quick entry command bar",
+  "›",
+  "Quick entry",
+  "Try “coffee 4.50” or “salary 3000”",
+  "add an amount",
+  "Expense",
+  "Income",
+  "Category",
+  "pick category",
+  "CATEGORY-A",
+  "account",
+  "Account",
+  "ACCOUNT-A",
+  "date",
+  "Date",
+  "add add & keep going close",
+  "↵",
+  "·",
+  "⌥↵",
+  "·",
+  "esc",
+  "Add entry",
+]
+`;
+
+exports[`in English > the button on a page with adds 1`] = `
+[
+  "Add",
+  "Add",
+  "Add account",
+  "Account",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the button on a page without adds 1`] = `
+[
+  "Add transaction",
+]
+`;
+
+exports[`in English > the keys 1`] = `
+[
+  "Keyboard shortcuts",
+  "Keyboard shortcuts",
+  "Close",
+  "General",
+  "Ctrl",
+  "+",
+  "K",
+  "Open the command bar: add a transaction or jump anywhere",
+  "N",
+  "Press the add button at the bottom right",
+  "T",
+  "Add a transaction, from any page",
+  "?",
+  "Show this shortcuts guide",
+  "Esc",
+  "Close a dialog",
+  "Navigation",
+  "←",
+  "or",
+  "→",
+  "Previous / next period (month, range or year), on any page",
+  "Command bar",
+  "↑",
+  "or",
+  "↓",
+  "Move the selection",
+  "Enter",
+  "Run the selected action",
+  "also opens the command bar, but most browsers reserve it (reopen last tab), so use .",
+  "Ctrl",
+  "+",
+  "Shift",
+  "+",
+  "T",
+  "Ctrl",
+  "+",
+  "K",
+]
+`;
+
+exports[`in English > the keys, the single ones off 1`] = `
+[
+  "Keyboard shortcuts",
+  "Keyboard shortcuts",
+  "Close",
+  "N, T and ? are off on this device. Settings turns them back on, under Appearance.",
+  "General",
+  "Ctrl",
+  "+",
+  "K",
+  "Open the command bar: add a transaction or jump anywhere",
+  "N",
+  "Press the add button at the bottom right",
+  "T",
+  "Add a transaction, from any page",
+  "?",
+  "Show this shortcuts guide",
+  "Esc",
+  "Close a dialog",
+  "Navigation",
+  "←",
+  "or",
+  "→",
+  "Previous / next period (month, range or year), on any page",
+  "Command bar",
+  "↑",
+  "or",
+  "↓",
+  "Move the selection",
+  "Enter",
+  "Run the selected action",
+  "also opens the command bar, but most browsers reserve it (reopen last tab), so use .",
+  "Ctrl",
+  "+",
+  "Shift",
+  "+",
+  "T",
+  "Ctrl",
+  "+",
+  "K",
+]
+`;
+
+exports[`in English > the menu on accounts 1`] = `
+[
+  "Add",
+  "Add",
+  "Add account",
+  "Account",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on bills 1`] = `
+[
+  "Add",
+  "Add",
+  "Add bill",
+  "Bill",
+  "Add subscription",
+  "Subscription",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on budgets 1`] = `
+[
+  "Add",
+  "Add",
+  "Add allocation",
+  "Allocation",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on categories 1`] = `
+[
+  "Add",
+  "Add",
+  "Add category",
+  "Category",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on goals 1`] = `
+[
+  "Add",
+  "Add",
+  "Add goal",
+  "Goal",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on housing 1`] = `
+[
+  "Add",
+  "Add",
+  "Add housing cost",
+  "Housing cost",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on loans 1`] = `
+[
+  "Add",
+  "Add",
+  "Add loan",
+  "Loan",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on people 1`] = `
+[
+  "Add",
+  "Add",
+  "Add person",
+  "Person",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on portfolio 1`] = `
+[
+  "Add",
+  "Add",
+  "Add holding",
+  "Holding",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on retirement 1`] = `
+[
+  "Add",
+  "Add",
+  "Add retirement goal",
+  "Retirement goal",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > the menu on tags 1`] = `
+[
+  "Add",
+  "Add",
+  "Add tag",
+  "Tag",
+  "Add transaction",
+  "Transaction",
+  "T",
+]
+`;
+
+exports[`in English > what each add is called, and what a tour says about it 1`] = `
+[
+  [
+    [
+      [
+        "Add bill",
+        "Bill",
+      ],
+      [
+        "Add subscription",
+        "Subscription",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add bill.",
+  ],
+  [
+    [
+      [
+        "Add account",
+        "Account",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add account.",
+  ],
+  [
+    [
+      [
+        "Add category",
+        "Category",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add category.",
+  ],
+  [
+    [
+      [
+        "Add goal",
+        "Goal",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add goal.",
+  ],
+  [
+    [
+      [
+        "Add loan",
+        "Loan",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add loan.",
+  ],
+  [
+    [
+      [
+        "Add housing cost",
+        "Housing cost",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add housing cost.",
+  ],
+  [
+    [
+      [
+        "Add holding",
+        "Holding",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add holding.",
+  ],
+  [
+    [
+      [
+        "Add retirement goal",
+        "Retirement goal",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add retirement goal.",
+  ],
+  [
+    [
+      [
+        "Add tag",
+        "Tag",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add tag.",
+  ],
+  [
+    [
+      [
+        "Add allocation",
+        "Allocation",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add allocation.",
+  ],
+  [
+    [
+      [
+        "Add person",
+        "Person",
+      ],
+    ],
+    "Press the add button at the bottom right, then Add person.",
+  ],
+]
+`;
+
+exports[`in English > what the pointer is told: an entry that comes back weekly 1`] = `
+[
+  "Recurring entries live in the Recurring section for now",
+]
+`;
+
+exports[`in English > what the pointer is told: the button on a page with adds 1`] = `
+[
+  "Add",
+]
+`;
+
+exports[`in English > what the pointer is told: the button on a page without adds 1`] = `
+[
+  "Add transaction",
+]
+`;
+
+exports[`in English > what the pointer is told: the menu on accounts 1`] = `
+[
+  "Close",
+]
+`;

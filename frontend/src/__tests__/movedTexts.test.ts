@@ -29,6 +29,7 @@ const MOVED = [
   'components/charts',
   'components/CheckInbox.tsx',
   'components/codeEntry.tsx',
+  'components/CommandBar.tsx',
   'components/ConfirmButton.tsx',
   'components/ConfirmDialog.tsx',
   'components/ConfirmEmailScreen.tsx',
@@ -63,12 +64,14 @@ const MOVED = [
   'components/HomeScreenNotice.tsx',
   'components/HouseholdManager.tsx',
   'components/InstallAppButton.tsx',
+  'components/KeyboardShortcutsModal.tsx',
   'components/LegalLinks.tsx',
   'components/lineForm',
   'components/LoginScreen.tsx',
   'components/LogViewer.tsx',
   'components/MonthMenus.tsx',
   'components/onboarding',
+  'components/OrbitAdd',
   'components/OrbitRail/RailFailed.tsx',
   'components/OrbitRail/RailHousehold.tsx',
   'components/OrbitSpinner.tsx',
@@ -122,6 +125,7 @@ const MOVED = [
   'core/lastBackup.ts',
   'core/loadFailure.ts',
   'core/onceKeys.ts',
+  'core/pageAdds.ts',
   'core/prints',
   'core/profileAccess.ts',
   'core/reauth.ts',
@@ -315,8 +319,10 @@ const MOVED = [
 const STAYS: Record<string, readonly string[]> = {
   // The word to type, which the server checks for, and an example of an address.
   'components/AccountDeletion.tsx': ['delete', 'you@example.com'],
-  // What an entry without a name is saved as, and a style.
+  // What an entry without a name is saved as, a key as it is printed on a keyboard, and a style.
+  'components/CommandBar.tsx': ['Quick entry', 'esc'],
   'components/GuidedOrbit.tsx': ['Quick entry'],
+  'components/KeyboardShortcutsModal.tsx': ['Ctrl', 'Shift', 'Enter', 'Esc'],
   'components/PeriodBar.tsx': ['-{}px 0px 0px 0px'],
   // The report of a crash, for whoever reads it on GitHub, and a style.
   'components/ErrorBoundary.tsx': [
@@ -397,6 +403,15 @@ const STAYS: Record<string, readonly string[]> = {
   'core/loadFailure.ts': ['No answer within the time limit'],
   // An error that is caught, and never shown.
   'core/reauth.ts': ['Nothing changed.'],
+  // What is wrong with the list itself, for whoever changes it: a test reads these.
+  'core/pageAdds.ts': [
+    'Add transaction',
+    '{} lists {} adds; at most {} fit beside Add transaction',
+    '{} lists the id "{}" twice',
+    '{} reuses the test id "{}" of {}',
+    '{} lists Add transaction, which the button adds itself',
+    '{}: "{}" is not "Add" and a thing in sentence case',
+  ],
   // What a client is set up with, and a token as code writes it.
   'features/ApiAccess.tsx': ['{}{}Authorization: Bearer {}', 'tc_pat_{}…'],
   // The two columns of a file of rules.
