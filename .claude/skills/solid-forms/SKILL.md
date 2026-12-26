@@ -247,6 +247,14 @@ row once there is an answer.
 - A `DateLine` tells `onInput` when the day was chosen as "Last day". What comes again every month keeps that
   (`recurringForm.ts`), or takes `everyMonth` when nothing but the day is stored: 28 February is not the last of
   every month (`BillEditorDialog.tsx`).
+- What only one question's answer needs stands under it (`TextLine under`, a `<LineForm of="rate">`): the first
+  and the last payment of a loan's new rate (`features/loans/RateLine.tsx`). They have no circle, open with their
+  question, and while it is shut what is wrong with one is said at it.
+- A question there can be several of gives `more` an `add` instead of a `draw` (`MoreOf`): its button stays, and each
+  press puts one more on the line (`LoanForm.tsx`).
+- `speaksFor` names fields of the body a question answers too, so what a runtime says of them is said there: the day
+  of an extra payment speaks for its payment (`ExtraPaymentDialog.tsx`). `days` puts its own days at the foot of the
+  calendar, a loan's next due dates.
 - `steady` for a form that fills a phone with one question open; `side` for one beside the list it belongs to.
 - In a test find a question by its words: `asked(root, 'Due date')`, `answer(root, 'Category', '3')`,
   `saidOf(control)` (`components/lineForm/testing.ts`). In a browser spec use its `data-test-id`; `data-value`

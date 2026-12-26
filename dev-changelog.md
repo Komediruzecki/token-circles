@@ -399,6 +399,23 @@ none` as a declaration without a value, so in the build every date row kept its 
   its name. `shared/receiptFiles.ts` (1.1 kB) is loaded by the one method of `core/api.ts` that uses it, and
   `formatShortCurrency` is in `core/shortCurrency.ts`.
 
+### A loan and what goes with it on the line
+
+- **`LoanForm.tsx` asks what `loanForm.ts` always held.** Name, amount, rate, term, first payment, net worth; a rate the
+  loan changes to (`RateLine.tsx`) and the bank's own lines (`LoanBankLines.tsx`) come with their buttons. What is sent
+  has not changed.
+- **The questions of a question** stand under it (`TextLine under`, `LineForm of`), and `MoreOf` is a button that adds one
+  more line each time it is pressed. Both came with the rates of a loan.
+- **An extra payment asks for its day** (`extraPaymentForm.ts`) and sends the payment that day goes with
+  (`paymentsDueBy`). The day itself goes as `paid_on` only where it counts: on a loan that follows its bank's plan, for a
+  day that is no due date. There a due date and no day make the same plan. On any other loan a day changes how the rest
+  is worked out, so one goes only where it was saved with one. A loan whose first payment can't be read is asked for the
+  payment by its number.
+- **A policy, a fee and an extra payment are dialogs** (`LoanCostDialogs.tsx`, `ExtraPaymentDialog.tsx`), where the tabs
+  held forms that stood open. Test ids: `loans-policy-add`, `loans-fee-add` and `loans-extra-add` open them, `…-save`
+  sends. `loans-extra-edit-form`, `-edit-amount` and `-edit-month` are gone: a change opens the same form.
+- In a browser spec `tests/loan-form.ts` and `tests/loan-costs-forms.ts` answer them.
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not
