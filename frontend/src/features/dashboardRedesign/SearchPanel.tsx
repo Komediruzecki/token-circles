@@ -5,10 +5,11 @@ import {
   highlightMatches,
   normalizeSearchText,
 } from '../../../../shared/fuzzySearch'
-import { compareText } from '../../../../shared/i18n/format'
+import { compareText, formatPercent } from '../../../../shared/i18n/format'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { getCategorySvg } from '../../components/CategoryIcon'
+import { knownAccountType } from '../../core/accountTypes'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { snapshot, unlocks } from '../../core/achievementsStore'
 import {
@@ -22,12 +23,15 @@ import {
 import { activeProfileId } from '../../core/apiProfileScope'
 import { setPage } from '../../core/appStore'
 import { categoryColour } from '../../core/categoryColour'
+import { PAGES } from '../../core/pages.messages'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { frequencyLabel } from '../../core/subscriptionMath'
 import { toRange, toYYYYMM } from '../../utils/period'
 import BrandGlyph from '../BrandGlyph'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import { matchBrand } from '../subscriptionBrands'
+import { SEARCH } from './search.messages'
 import styles from './SearchPanel.module.css'
 import type { SearchField } from '../../../../shared/fuzzySearch'
 import type { AchievementId } from '../../core/achievements/definitions'
@@ -86,7 +90,8 @@ interface SearchRecord {
   id: string
   kind?: 'category'
   scope: Exclude<SearchScope, 'all'> | 'pages'
-  groupLabel: string
+  /** What it is, in front of what it says of itself. A category has a card of its own instead. */
+  groupLabel?: string
   title: string
   subtitle: string
   amountText?: string
@@ -109,11 +114,31 @@ interface SearchRecord {
   onSelect: () => void
 }
 
+/** Dashboard's views and the pages that a search finds, in the order they are listed. */
+const VIEWS_FOUND = ['spending', 'subscriptions', 'wealth', 'progress'] as const
+const PAGES_FOUND = [
+  ...(['transactions', 'budgets', 'bills', 'loans', 'accounts', 'goals', 'analytics'] as const),
+  ...(['retirement', 'portfolio', 'import', 'transferReviews', 'people', 'settings'] as const),
+]
+const SCOPES: readonly SearchScope[] = [
+  ...([
+    'all',
+    'categories',
+    'transactions',
+    'bills',
+    'loans',
+    'accounts',
+    'goals',
+    'badges',
+  ] as const),
+]
+
 const RECENT_SEARCH_PREFIX = 'dashboard_recent_searches_v1:'
 const MAX_RECENT = 4
 const MAX_RESULTS = 20
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+const percent = (of: number) => formatPercent(of, { useGrouping: false })
 const wholeMoney = (amount: number) => formatWholeCurrency(amount, getLocalCurrency())
 
 function loadRecentQueries(): string[] {
@@ -444,19 +469,22 @@ export default function SearchPanel(props: SearchPanelProps) {
         const pct = allocated > 0 ? Math.round((spent / allocated) * 100) : 0
         const subtitle = !isExpense
           ? spent > 0
-            ? `Income · ${wholeMoney(spent)}`
-            : 'Income category'
+            ? SEARCH.incomeWith({ amount: wholeMoney(spent) })
+            : SEARCH.income
           : !takesBudget
-            ? 'Excluded from totals'
+            ? SEARCH.excluded
             : allocated > 0
-              ? `${wholeMoney(spent)} / ${wholeMoney(allocated)} · ${pct}% used`
-              : `${wholeMoney(spent)} spent · No limit`
+              ? SEARCH.used({
+                  spent: wholeMoney(spent),
+                  limit: wholeMoney(allocated),
+                  percent: percent(pct),
+                })
+              : SEARCH.noLimit({ spent: wholeMoney(spent) })
 
         records.push({
           id: `cat:${cat.id}`,
           kind: 'category',
           scope: 'categories',
-          groupLabel: 'Categories',
           title: cat.name,
           subtitle,
           iconKind: 'category',
@@ -472,11 +500,9 @@ export default function SearchPanel(props: SearchPanelProps) {
             { text: cat.name, weight: 1.3 },
             { text: cat.kind ?? '', weight: 0.85 },
             {
-              text: takesBudget
-                ? 'category budget limit'
-                : isExpense
-                  ? 'expense category'
-                  : 'income category',
+              text: SEARCH.finds(
+                takesBudget ? 'category' : isExpense ? 'excludedCategory' : 'incomeCategory'
+              ),
               weight: 0.7,
             },
           ],
@@ -497,7 +523,7 @@ export default function SearchPanel(props: SearchPanelProps) {
       for (const tx of sortedTx) {
         const catName =
           tx.category_name ?? (tx.category_id ? catMap.get(tx.category_id) : undefined) ?? ''
-        const title = tx.description || catName || 'Transaction'
+        const title = tx.description || catName || SEARCH.transaction
         const absAmt = Math.abs(tx.amount)
         const formattedAmt = money(absAmt)
         const seenParts = new Set<string>([title.trim().toLowerCase()])
@@ -513,7 +539,7 @@ export default function SearchPanel(props: SearchPanelProps) {
         records.push({
           id: `tx:${tx.id}`,
           scope: 'transactions',
-          groupLabel: 'Transactions',
+          groupLabel: SEARCH.group('transactions'),
           title,
           subtitle: subtitleParts.join(' · '),
           amountText: `${tx.type === 'income' ? '+' : tx.type === 'expense' ? '−' : ''}${formattedAmt}`,
@@ -547,25 +573,23 @@ export default function SearchPanel(props: SearchPanelProps) {
         if (bill.is_active === 0 || bill.is_active === false) continue
         const key = `${bill.name.toLowerCase()}|${bill.amount}`
         seenBillNames.add(key)
-        const freq = bill.frequency || 'monthly'
+        const often = frequencyLabel(bill.frequency)
+        const kind = bill.type === 'subscription' ? 'subscription' : 'bill'
         const formattedAmt = money(Math.abs(bill.amount))
         records.push({
           id: `bill:${bill.id}`,
           scope: 'bills',
-          groupLabel: 'Bills & subscriptions',
+          groupLabel: SEARCH.group('bills'),
           title: bill.name,
-          subtitle: `${freq.charAt(0).toUpperCase() + freq.slice(1)} · ${bill.type === 'subscription' ? 'Subscription' : 'Bill'}`,
+          subtitle: SEARCH[kind]({ often }),
           amountText: formattedAmt,
           amountTone: 'neutral',
           iconKind: 'brand',
           iconKey: bill.name,
           fields: [
             { text: bill.name, weight: 1.3 },
-            {
-              text: bill.type === 'subscription' ? 'subscription recurring' : 'bill recurring',
-              weight: 0.85,
-            },
-            { text: freq, weight: 0.75 },
+            { text: SEARCH.finds(kind), weight: 0.85 },
+            { text: often, weight: 0.75 },
             { text: `${Math.abs(bill.amount)} ${formattedAmt}`, weight: 0.9 },
           ],
           // A bill opens in its editor, as on the Dashboard's line (billEditorLauncher.tsx has the
@@ -589,19 +613,22 @@ export default function SearchPanel(props: SearchPanelProps) {
         const key = `${rec.description.toLowerCase()}|${rec.amount}`
         if (seenBillNames.has(key)) continue
         const formattedAmt = money(Math.abs(rec.amount))
+        const often = frequencyLabel(rec.frequency)
         records.push({
           id: `rec:${rec.id}`,
           scope: 'bills',
-          groupLabel: 'Bills & subscriptions',
+          groupLabel: SEARCH.group('bills'),
           title: rec.description,
-          subtitle: `${rec.frequency.charAt(0).toUpperCase() + rec.frequency.slice(1)}${rec.category_name ? ` · ${rec.category_name}` : ''}`,
+          subtitle: rec.category_name
+            ? SEARCH.recurringIn({ often, category: rec.category_name })
+            : often,
           amountText: formattedAmt,
           amountTone: 'neutral',
           iconKind: 'brand',
           iconKey: rec.description,
           fields: [
             { text: rec.description, weight: 1.25 },
-            { text: rec.category_name ?? 'recurring subscription', weight: 0.9 },
+            { text: rec.category_name ?? SEARCH.finds('recurring'), weight: 0.9 },
             { text: `${Math.abs(rec.amount)} ${formattedAmt}`, weight: 0.9 },
           ],
           onSelect: () => {
@@ -614,19 +641,22 @@ export default function SearchPanel(props: SearchPanelProps) {
       // Loans
       for (const loan of loans()) {
         const owed = loan.remaining_balance === undefined ? '' : money(loan.remaining_balance)
-        const rate = loan.current_rate === undefined ? '' : `${loan.current_rate}%`
+        const rate =
+          loan.current_rate === undefined
+            ? ''
+            : formatPercent(loan.current_rate, { maximumFractionDigits: 10 })
         records.push({
           id: `loan:${loan.id}`,
           scope: 'loans',
-          groupLabel: 'Loans',
+          groupLabel: SEARCH.group('loans'),
           title: loan.name,
-          subtitle: rate ? `Loan at ${rate}` : 'Loan',
+          subtitle: rate ? SEARCH.loanAt({ rate }) : SEARCH.loan,
           amountText: owed || undefined,
           amountTone: 'neutral',
           iconKind: 'loan',
           fields: [
             { text: loan.name, weight: 1.3 },
-            { text: 'loan debt mortgage', weight: 0.8 },
+            { text: SEARCH.finds('loan'), weight: 0.8 },
             {
               text: `${loan.remaining_balance ?? ''} ${owed} ${rate}`,
               weight: 0.85,
@@ -641,19 +671,19 @@ export default function SearchPanel(props: SearchPanelProps) {
       // Accounts
       for (const acc of accounts()) {
         const formattedBal = money(acc.balance)
-        const typeLabel = acc.type.replace(/_/g, ' ')
+        const kind = SEARCH.account(knownAccountType(acc.type) ?? 'other')
         records.push({
           id: `account:${acc.id}`,
           scope: 'accounts',
-          groupLabel: 'Accounts',
+          groupLabel: SEARCH.group('accounts'),
           title: acc.name,
-          subtitle: `${typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1)} account`,
+          subtitle: kind,
           amountText: formattedBal,
           amountTone: acc.balance < 0 ? 'expense' : 'neutral',
           iconKind: 'account',
           fields: [
             { text: acc.name, weight: 1.3 },
-            { text: `${typeLabel} account balance`, weight: 0.9 },
+            { text: `${kind} ${SEARCH.finds('account')}`, weight: 0.9 },
             { text: `${acc.balance} ${formattedBal}`, weight: 0.85 },
           ],
           onSelect: () => {
@@ -665,23 +695,26 @@ export default function SearchPanel(props: SearchPanelProps) {
       // Savings goals
       for (let i = 0; i < goals().length; i++) {
         const goal = goals()[i]!
-        const title = goal.name || 'Savings goal'
+        const title = goal.name || SEARCH.goal
         const pct =
           goal.target_amount > 0
             ? Math.min(100, Math.round((goal.current_amount / goal.target_amount) * 100))
             : 0
+        const saved = { percent: percent(pct), target: money(goal.target_amount) }
         records.push({
           id: `goal:${goal.id ?? i}`,
           scope: 'goals',
-          groupLabel: 'Goals',
+          groupLabel: SEARCH.group('goals'),
           title,
-          subtitle: `${pct}% of ${money(goal.target_amount)}${goal.notes ? ` · ${goal.notes}` : ''}`,
+          subtitle: goal.notes
+            ? SEARCH.goalSavedNote({ ...saved, note: goal.notes })
+            : SEARCH.goalSaved(saved),
           amountText: money(goal.current_amount),
           amountTone: 'neutral',
           iconKind: 'goal',
           fields: [
             { text: title, weight: 1.3 },
-            { text: goal.notes ?? 'savings goal target', weight: 0.85 },
+            { text: goal.notes ?? SEARCH.finds('goal'), weight: 0.85 },
             { text: `${goal.target_amount} ${goal.current_amount}`, weight: 0.8 },
           ],
           onSelect: () => {
@@ -698,16 +731,23 @@ export default function SearchPanel(props: SearchPanelProps) {
       records.push({
         id: `badge:${def.id}`,
         scope: 'badges',
-        groupLabel: 'Badges',
+        groupLabel: SEARCH.group('badges'),
         title: def.name,
-        subtitle: earnedOn ? `Earned ${formatDate(earnedOn)} · ${def.rule}` : def.rule,
+        subtitle: earnedOn
+          ? SEARCH.badgeEarned({ date: formatDate(earnedOn), rule: def.rule })
+          : def.rule,
         iconKind: 'badge',
         badgeId: def.id,
         badgeLit: Boolean(earnedOn),
         fields: [
           { text: def.name, weight: 1.25 },
           { text: def.rule, weight: 0.9 },
-          { text: earnedOn ? `badge earned ${formatDate(earnedOn)}` : 'badge', weight: 0.7 },
+          {
+            text: earnedOn
+              ? `${SEARCH.finds('earnedBadge')} ${formatDate(earnedOn)}`
+              : SEARCH.finds('badge'),
+            weight: 0.7,
+          },
         ],
         onSelect: () => {
           props.onSelectFocus('progress')
@@ -716,186 +756,40 @@ export default function SearchPanel(props: SearchPanelProps) {
       })
     }
 
-    // Quick page & dashboard view jumps
-    const pages: Array<{
-      id: string
-      title: string
-      subtitle: string
-      keywords: string
-      action: () => void
-    }> = [
-      {
-        id: 'focus-spending',
-        title: 'Spending overview',
-        subtitle: 'Dashboard focus · Budget orbit and pace',
-        keywords: 'spending budget orbit pace dashboard',
-        action: () => {
-          props.onSelectFocus('spending')
-          props.onClose()
-        },
-      },
-      {
-        id: 'focus-subscriptions',
-        title: 'Subscriptions tracker',
-        subtitle: 'Dashboard focus · Next 30 days and recurring bills',
-        keywords: 'subscriptions bills recurring schedule dashboard',
-        action: () => {
-          props.onSelectFocus('subscriptions')
-          props.onClose()
-        },
-      },
-      {
-        id: 'focus-wealth',
-        title: 'Wealth & net worth',
-        subtitle: 'Dashboard focus · Accounts, savings rate, holdings',
-        keywords: 'wealth net worth accounts portfolio holdings savings',
-        action: () => {
-          props.onSelectFocus('wealth')
-          props.onClose()
-        },
-      },
-      {
-        id: 'focus-progress',
-        title: 'Progress & badges',
-        subtitle: 'Dashboard focus · Seven circles, streak, badges',
-        keywords: 'progress badges streak circles milestones',
-        action: () => {
-          props.onSelectFocus('progress')
-          props.onClose()
-        },
-      },
-      {
-        id: 'page-transactions',
-        title: 'Transactions',
-        subtitle: 'Page · Filter, edit, and reconcile entries',
-        keywords: 'transactions entries expenses income ledger',
-        action: () => {
-          navigatePage('transactions')
-        },
-      },
-      {
-        id: 'page-budgets',
-        title: 'Budgets',
-        subtitle: 'Page · Monthly limits and rollover',
-        keywords: 'budgets limits allocations monthly',
-        action: () => {
-          navigatePage('budgets')
-        },
-      },
-      {
-        id: 'page-bills',
-        title: 'Bills',
-        subtitle: 'Page · Scheduled bills and subscriptions',
-        keywords: 'bills subscriptions due calendar',
-        action: () => {
-          navigatePage('bills')
-        },
-      },
-      {
-        id: 'page-loans',
-        title: 'Loans',
-        subtitle: 'Page · Mortgages, balances, payoff schedule',
-        keywords: 'loans mortgage debt interest payoff',
-        action: () => {
-          navigatePage('loans')
-        },
-      },
-      {
-        id: 'page-accounts',
-        title: 'Accounts',
-        subtitle: 'Page · Checking, savings, investment accounts',
-        keywords: 'accounts banks balances checking savings',
-        action: () => {
-          navigatePage('accounts')
-        },
-      },
-      {
-        id: 'page-goals',
-        title: 'Savings goals',
-        subtitle: 'Page · Targets and contribution progress',
-        keywords: 'goals emergency fund targets savings',
-        action: () => {
-          navigatePage('goals')
-        },
-      },
-      {
-        id: 'page-analytics',
-        title: 'Analytics',
-        subtitle: 'Page · Trends, cash flow, and category charts',
-        keywords: 'analytics charts trends reports sankey',
-        action: () => {
-          navigatePage('analytics')
-        },
-      },
-      {
-        id: 'page-retirement',
-        title: 'Retirement',
-        subtitle: 'Page · Long-term net worth projection',
-        keywords: 'retirement fire projection calculator',
-        action: () => {
-          navigatePage('retirement')
-        },
-      },
-      {
-        id: 'page-portfolio',
-        title: 'Portfolio',
-        subtitle: 'Page · Holdings and market value',
-        keywords: 'portfolio stocks etf holdings investments',
-        action: () => {
-          navigatePage('portfolio')
-        },
-      },
-      {
-        id: 'page-import',
-        title: 'Import',
-        subtitle: 'Page · Bank statements and CSV upload',
-        keywords: 'import csv bank statement upload',
-        action: () => {
-          navigatePage('import')
-        },
-      },
-      {
-        id: 'page-transfer-reviews',
-        title: 'Transfers to check',
-        subtitle: 'Page · Review duplicate transfers, top-ups, and waiting rows',
-        keywords: 'transfers check review pairs duplicate card wallet unlink waiting',
-        action: () => {
-          navigatePage('transferReviews', '#transfers-to-check')
-        },
-      },
-      {
-        id: 'page-people',
-        title: 'Who owes whom',
-        subtitle: 'Page · Money lent, borrowed, and repaid per person',
-        keywords: 'who owes whom people lent borrowed repaid loans',
-        action: () => {
-          navigatePage('people')
-        },
-      },
-      {
-        id: 'page-settings',
-        title: 'Settings',
-        subtitle: 'Page · Currency, themes, profiles, backups',
-        keywords: 'settings preferences theme currency profile export',
-        action: () => {
-          navigatePage('settings')
-        },
-      },
-    ]
-
-    for (const p of pages) {
+    // The views of Dashboard and the pages
+    for (const view of VIEWS_FOUND) {
       records.push({
-        id: `nav:${p.id}`,
+        id: `nav:focus-${view}`,
         scope: 'pages',
-        groupLabel: 'Pages & views',
-        title: p.title,
-        subtitle: p.subtitle,
+        groupLabel: SEARCH.group('pages'),
+        title: SEARCH.view(view),
+        subtitle: SEARCH.viewAbout(view),
         iconKind: 'page',
         fields: [
-          { text: p.title, weight: 1.15 },
-          { text: p.keywords, weight: 0.9 },
+          { text: SEARCH.view(view), weight: 1.15 },
+          { text: SEARCH.findsView(view), weight: 0.9 },
         ],
-        onSelect: p.action,
+        onSelect: () => {
+          props.onSelectFocus(view)
+          props.onClose()
+        },
+      })
+    }
+    for (const page of PAGES_FOUND) {
+      records.push({
+        id: `nav:page-${page === 'transferReviews' ? 'transfer-reviews' : page}`,
+        scope: 'pages',
+        groupLabel: SEARCH.group('pages'),
+        title: PAGES[page],
+        subtitle: SEARCH.pageAbout(page),
+        iconKind: 'page',
+        fields: [
+          { text: PAGES[page], weight: 1.15 },
+          { text: SEARCH.findsPage(page), weight: 0.9 },
+        ],
+        onSelect: () => {
+          navigatePage(page, page === 'transferReviews' ? '#transfers-to-check' : undefined)
+        },
       })
     }
 
@@ -1004,17 +898,6 @@ export default function SearchPanel(props: SearchPanelProps) {
     }
   }
 
-  const scopes: ReadonlyArray<{ id: SearchScope; label: string }> = [
-    { id: 'all', label: 'All' },
-    { id: 'categories', label: 'Categories' },
-    { id: 'transactions', label: 'Transactions' },
-    { id: 'bills', label: 'Bills' },
-    { id: 'loans', label: 'Loans' },
-    { id: 'accounts', label: 'Accounts' },
-    { id: 'goals', label: 'Goals' },
-    { id: 'badges', label: 'Badges' },
-  ]
-
   return (
     <div class={styles.wrap} data-test-id="search-panel-body">
       <div class={styles.inputWrap}>
@@ -1039,8 +922,8 @@ export default function SearchPanel(props: SearchPanelProps) {
           type="search"
           class={styles.input}
           value={query()}
-          placeholder="Search categories, entries, bills, loans, accounts..."
-          aria-label="Search dashboard records"
+          placeholder={SEARCH.hint}
+          aria-label={SEARCH.field}
           aria-controls="dashboard-search-results"
           aria-activedescendant={
             rankedResults()[activeIndex()]
@@ -1059,7 +942,7 @@ export default function SearchPanel(props: SearchPanelProps) {
           <button
             type="button"
             class={styles.clearBtn}
-            aria-label="Clear search"
+            aria-label={SEARCH.clear}
             data-test-id="dashboard-search-clear"
             onClick={() => {
               setQuery('')
@@ -1079,31 +962,28 @@ export default function SearchPanel(props: SearchPanelProps) {
         </Show>
       </div>
 
-      <div class={styles.scopeRow} role="group" aria-label="Search scope">
-        <For each={scopes}>
-          {(item) => (
+      <div class={styles.scopeRow} role="group" aria-label={SEARCH.scopes}>
+        <For each={SCOPES}>
+          {(id) => (
             <button
               type="button"
               class={styles.scopeChip}
-              classList={{ [styles.scopeChipActive]: scope() === item.id }}
-              aria-pressed={scope() === item.id}
-              data-test-id={`search-scope-${item.id}`}
+              classList={{ [styles.scopeChipActive]: scope() === id }}
+              aria-pressed={scope() === id}
+              data-test-id={`search-scope-${id}`}
               onClick={() => {
-                setScope(item.id)
+                setScope(id)
                 inputRef?.focus()
               }}
             >
-              {item.label}
+              {SEARCH.scope(id)}
             </button>
           )}
         </For>
       </div>
 
       <Show when={activeIsTotalsOnly()}>
-        <p class={styles.scopeNote}>
-          Household totals-only mode is active. Individual transactions, bills, loans, and accounts
-          are hidden; pages and badges remain searchable.
-        </p>
+        <p class={styles.scopeNote}>{SEARCH.totalsOnly}</p>
       </Show>
 
       <Show
@@ -1112,7 +992,7 @@ export default function SearchPanel(props: SearchPanelProps) {
           <div class={styles.idleWrap} data-test-id="dashboard-search-idle">
             <Show when={recentQueries().length > 0}>
               <div class={styles.idleSection}>
-                <div class={styles.sectionLabel}>Recent searches</div>
+                <div class={styles.sectionLabel}>{SEARCH.recent}</div>
                 <div class={styles.recentRow}>
                   <For each={recentQueries()}>
                     {(term) => (
@@ -1133,7 +1013,7 @@ export default function SearchPanel(props: SearchPanelProps) {
             </Show>
 
             <div class={styles.idleSection}>
-              <div class={styles.sectionLabel}>Quick jump</div>
+              <div class={styles.sectionLabel}>{SEARCH.jump}</div>
               <div class={styles.quickGrid}>
                 <button
                   type="button"
@@ -1142,7 +1022,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     navigatePage('transactions')
                   }}
                 >
-                  Transactions
+                  {PAGES.transactions}
                 </button>
                 <button
                   type="button"
@@ -1152,7 +1032,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     props.onClose()
                   }}
                 >
-                  Subscriptions
+                  {SEARCH.subscriptions}
                 </button>
                 <button
                   type="button"
@@ -1161,7 +1041,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     navigatePage('loans')
                   }}
                 >
-                  Loans
+                  {PAGES.loans}
                 </button>
                 <button
                   type="button"
@@ -1171,7 +1051,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     props.onClose()
                   }}
                 >
-                  Badges
+                  {SEARCH.scope('badges')}
                 </button>
               </div>
             </div>
@@ -1180,7 +1060,7 @@ export default function SearchPanel(props: SearchPanelProps) {
       >
         <Show
           when={!loading() || rankedResults().length > 0}
-          fallback={<p class={styles.hintText}>Loading records...</p>}
+          fallback={<p class={styles.hintText}>{SEARCH.loading}</p>}
         >
           <Show
             when={rankedResults().length > 0}
@@ -1194,19 +1074,17 @@ export default function SearchPanel(props: SearchPanelProps) {
                       onRetry={readRecords}
                       focusTarget={() => inputRef}
                     >
-                      Some of your records didn't load.
+                      {SEARCH.someNotLoaded}
                     </DidNotLoad>
                   }
                 >
                   <p class={styles.emptyTitle}>
                     {query().trim().length > 0
-                      ? `No matches for "${query().trim()}".`
-                      : 'No items in this section yet.'}
+                      ? SEARCH.noMatch({ typed: query().trim() })
+                      : SEARCH.nothingHere}
                   </p>
                   <p class={styles.hintText}>
-                    {query().trim().length > 0
-                      ? 'Try another keyword, switch scope to All, or search the full ledger.'
-                      : 'Switch scope to All or type a keyword to search across your workspace.'}
+                    {query().trim().length > 0 ? SEARCH.noMatchThen : SEARCH.nothingHereThen}
                   </p>
                 </Show>
                 <Show when={!activeIsTotalsOnly() && query().trim().length > 0}>
@@ -1216,7 +1094,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     data-test-id="dashboard-search-open-transactions"
                     onClick={openFullTransactionsSearch}
                   >
-                    Search all transactions
+                    {SEARCH.searchTransactions}
                   </button>
                 </Show>
               </div>
@@ -1226,7 +1104,7 @@ export default function SearchPanel(props: SearchPanelProps) {
               id="dashboard-search-results"
               class={styles.resultsList}
               role="listbox"
-              aria-label="Search results"
+              aria-label={SEARCH.results}
               data-test-id="dashboard-search-results"
             >
               <For each={rankedResults()}>
@@ -1343,7 +1221,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                                     jumpToCategoryBudget(catId())
                                   }}
                                 >
-                                  Set budget
+                                  {SEARCH.setBudget}
                                 </button>
                               </Show>
                               <button
@@ -1355,7 +1233,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                                   jumpToCategoryEntries(catId())
                                 }}
                               >
-                                Entries
+                                {SEARCH.entries}
                               </button>
                             </div>
                           </div>
@@ -1379,7 +1257,7 @@ export default function SearchPanel(props: SearchPanelProps) {
 
             <div class={styles.footerBar}>
               <span class={styles.resultCount}>
-                {rankedResults().length} {rankedResults().length === 1 ? 'result' : 'results'}
+                {SEARCH.count(rankedResults().length, { n: String(rankedResults().length) })}
               </span>
               <Show when={scope() === 'categories' && !activeIsTotalsOnly()}>
                 <button
@@ -1389,7 +1267,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     navigatePage('budgets')
                   }}
                 >
-                  Open Budgets
+                  {SEARCH.openBudgets}
                 </button>
               </Show>
               <Show when={scope() === 'badges'}>
@@ -1401,7 +1279,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     props.onClose()
                   }}
                 >
-                  See all badges
+                  {SEARCH.allBadges}
                 </button>
               </Show>
               <Show when={scope() === 'bills' && !activeIsTotalsOnly()}>
@@ -1413,7 +1291,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     props.onClose()
                   }}
                 >
-                  Open Subscriptions
+                  {SEARCH.openSubscriptions}
                 </button>
               </Show>
               <Show when={scope() === 'loans' && !activeIsTotalsOnly()}>
@@ -1424,7 +1302,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     navigatePage('loans')
                   }}
                 >
-                  Open Loans
+                  {SEARCH.openLoans}
                 </button>
               </Show>
               <Show when={scope() === 'accounts' && !activeIsTotalsOnly()}>
@@ -1435,7 +1313,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     navigatePage('accounts')
                   }}
                 >
-                  Open Accounts
+                  {SEARCH.openAccounts}
                 </button>
               </Show>
               <Show when={scope() === 'goals' && !activeIsTotalsOnly()}>
@@ -1446,7 +1324,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                     navigatePage('goals')
                   }}
                 >
-                  Open Goals
+                  {SEARCH.openGoals}
                 </button>
               </Show>
               <Show
@@ -1457,7 +1335,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                   class={styles.footerAction}
                   onClick={openFullTransactionsSearch}
                 >
-                  Open in Transactions
+                  {SEARCH.openTransactions}
                 </button>
               </Show>
             </div>

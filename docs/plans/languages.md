@@ -128,7 +128,8 @@ In the way:
    Progress with the circles, the badges and the strip of them; Wealth with net worth's parts and the
    question about a home's loan, Spending with the budget orbit, and Subscriptions. With them the frame of a
    card (`DashboardCard.tsx`) and what the charts say themselves (`components/charts/charts.messages.ts`),
-   on every page that draws one. Its header, Search, Views and the filter by a tag move with the four looks.
+   on every page that draws one. So have its header, Views, the filter by a tag
+   and Search (`search.messages.ts`), with the words a person may type to find a page.
    When a bill falls due (`features/billDue.messages.ts`) has moved too, with what a bill's form says of a
    date far away.
    And of Bills: what it asks about a payment that hasn't shown up (`shared/billMissed.messages.ts`), about

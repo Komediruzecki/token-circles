@@ -2,6 +2,7 @@
 import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
+  views: 'Dashboard focus',
   view: select({
     overview: 'Overview',
     spending: 'Spending',

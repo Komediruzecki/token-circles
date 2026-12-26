@@ -20,7 +20,10 @@ const EN = {
   bills: 'Bills',
   portfolio: 'Portfolio',
   settings: 'Settings',
+  import: 'Import',
   importData: 'Import data',
+  transferReviews: 'Transfers to check',
+  people: 'Who owes whom',
   // The pages that work something out, as one group.
   calculators: 'Calculators',
 } as const

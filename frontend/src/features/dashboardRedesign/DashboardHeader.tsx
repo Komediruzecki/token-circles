@@ -8,10 +8,12 @@ import {
   globalUtilityHostMounted,
   globalUtilityPanel,
 } from '../../core/globalUtilityStore'
+import { PAGES } from '../../core/pages.messages'
 import { usePeriod } from '../../core/periodStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { stepLabel } from '../../utils/period'
 import { getUnreadActivityCount } from './activityStore'
+import { DASHBOARD } from './dashboard.messages'
 import { DASHBOARD_FOCUSES, FOCUS_ITEMS } from './dashboardFocus'
 import styles from './DashboardHeader.module.css'
 import DashboardTagFilter from './DashboardTagFilter'
@@ -147,7 +149,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
       data-stuck={stickyPeriodBar() && stuck() ? 'true' : 'false'}
     >
       <div class={styles.titleWrap}>
-        <PageTitle>Dashboard</PageTitle>
+        <PageTitle>{PAGES.dashboard}</PageTitle>
       </div>
 
       <div class={styles.periodWrap} data-test-id="dashboard-period" data-tour="dashboard-period">
@@ -210,7 +212,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
           <div
             class={styles.focusList}
             role="tablist"
-            aria-label="Dashboard focus"
+            aria-label={DASHBOARD.views}
             data-test-id="dashboard-focus-list"
           >
             <For each={FOCUS_ITEMS}>

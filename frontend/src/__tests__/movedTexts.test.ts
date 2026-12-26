@@ -180,6 +180,7 @@ const MOVED = [
   'features/dashboardRedesign/BudgetOrbit.tsx',
   'features/dashboardRedesign/DashboardCard.tsx',
   'features/dashboardRedesign/dashboardFocus.ts',
+  'features/dashboardRedesign/DashboardHeader.tsx',
   'features/dashboardRedesign/DashboardRedesign.tsx',
   'features/dashboardRedesign/DashboardTagFilter.tsx',
   'features/dashboardRedesign/HeaderPanel.tsx',
@@ -190,6 +191,7 @@ const MOVED = [
   'features/dashboardRedesign/OverviewBadgeStrip.tsx',
   'features/dashboardRedesign/OverviewHero.tsx',
   'features/dashboardRedesign/ProgressView.tsx',
+  'features/dashboardRedesign/SearchPanel.tsx',
   'features/dashboardRedesign/SpendingView.tsx',
   'features/dashboardRedesign/SubscriptionsView.tsx',
   'features/dashboardRedesign/SummaryCard.tsx',
@@ -383,6 +385,8 @@ const STAYS: Record<string, readonly string[]> = {
     'Failed to load recurring items',
     'Subscriptions',
   ],
+  // Where the header counts as stuck to the top.
+  'features/dashboardRedesign/DashboardHeader.tsx': ['-{}px 0px 0px 0px'],
   // The parts of a row that answer a press themselves.
   'features/dashboardRedesign/SummaryCard.tsx': [
     '[data-info-tip], [data-summary-trace], [data-summary-parts]',

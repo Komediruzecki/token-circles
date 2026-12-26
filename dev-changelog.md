@@ -772,6 +772,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **Counterparties has moved** (`features/counterpartiesRedesign/counterparties.messages.ts`). Why one of them is in
   its group is a code now (`AutoReason`), and a failed read keeps its error, so both follow the language. "1
   one-offs hidden" is "1 one-off hidden".
+- **Search and Dashboard's header have moved** (`features/dashboardRedesign/search.messages.ts`). What finds a row
+  beside its own words ("loan debt mortgage") is a text too, for each language to have what is typed in it. An
+  account says its type in words: an investment account read "Ib account", and one of a type this version doesn't
+  know its id.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
