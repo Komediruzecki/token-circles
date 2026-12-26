@@ -367,7 +367,8 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **Safari's engine has its own order for a press.** `select()` in the frame a smooth scroll begins ends the scroll, so
   a question scrolls into view a frame after it opens (`lineForm/lines.ts`). Marked while a mouse button is down, a field
   gets its caret back after the click, and "15" went behind the day that stood there; a date is marked on the click
-  (`DateLine.tsx`). A finger marks nothing: the first key does.
+  (`DateLine.tsx`). The other button's press ends in a menu and no click, so there the day is marked at once, for Paste
+  to take its place. A finger marks nothing: the first key does.
 - **"Last day" says that it was the last day.** `DateLine` hands `last` to `onInput`. A recurring rule keeps it as
   `day_of_month` 31 and asks where the date alone can mean two things (`last_day`, `features/recurringForm.ts`). A
   monthly bill keeps its date's day alone, so there it is offered in a month of 31 days only (`everyMonth`). A recurring
