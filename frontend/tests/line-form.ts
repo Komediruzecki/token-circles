@@ -280,3 +280,7 @@ export async function sheetAtRest(sheet: Locator): Promise<void> {
 export async function noMotion(root: Root): Promise<void> {
   await pageOf(root).emulateMedia({ reducedMotion: 'reduce' })
 }
+
+/** What an amount says of itself, in words a reader hears: its currency's sign, then `words`. */
+export const amountSays = (words: string): RegExp =>
+  new RegExp(`^\\S{1,3} ${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)

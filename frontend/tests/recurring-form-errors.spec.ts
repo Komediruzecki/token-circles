@@ -23,7 +23,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
-import { choicesOf, choose, setAmount } from './line-form'
+import { amountSays, choicesOf, choose, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Recurring {
@@ -79,7 +79,7 @@ for (const mode of MODES) {
       await expect(descriptionField(page)).toHaveAccessibleDescription(
         'Describe the payment, like Rent or Salary.'
       )
-      await expect(amountField(page)).toHaveAccessibleDescription('Enter the amount.')
+      await expect(amountField(page)).toHaveAccessibleDescription(amountSays('Enter the amount.'))
       await expect(descriptionField(page)).toBeFocused()
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)

@@ -22,7 +22,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
-import { choose, setDay } from './line-form'
+import { amountSays, choose, setDay } from './line-form'
 import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -72,7 +72,7 @@ for (const mode of MODES) {
       await expect(tickerField(page)).toHaveAccessibleDescription('Enter the ticker symbol.')
       await expect(sharesField(page)).toHaveAccessibleDescription('Enter the number of shares.')
       await expect(priceField(page)).toHaveAccessibleDescription(
-        'Enter the price you paid per share.'
+        amountSays('Enter the price you paid per share.')
       )
       await expect(dateField(page)).toHaveAccessibleDescription(
         'Choose the date you bought the shares.'

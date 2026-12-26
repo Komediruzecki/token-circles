@@ -25,6 +25,7 @@ import {
 } from './test-helpers'
 import { tabInAnotherCurrency } from './form-errors-helpers'
 import {
+  amountSays,
   choicesOf,
   choose,
   newTag,
@@ -234,7 +235,9 @@ for (const mode of MODES) {
       await expect(description).toHaveAccessibleDescription(
         'Describe it in a few words, like Weekly groceries.'
       )
-      await expect(control(page, 'tx-amount')).toHaveAccessibleDescription('Enter the amount.')
+      await expect(control(page, 'tx-amount')).toHaveAccessibleDescription(
+        amountSays('Enter the amount.')
+      )
       await expect(control(page, 'tx-category')).toHaveAccessibleDescription(
         'Choose a category from the list.'
       )
@@ -345,7 +348,7 @@ for (const mode of MODES) {
       ]) {
         await setAmount(control(page, 'tx-amount'), amount!)
         await save(page)
-        await expect(control(page, 'tx-amount')).toHaveAccessibleDescription(message)
+        await expect(control(page, 'tx-amount')).toHaveAccessibleDescription(amountSays(message))
         await expect(control(page, 'tx-amount')).toBeFocused()
       }
       expect(writes).toEqual([])

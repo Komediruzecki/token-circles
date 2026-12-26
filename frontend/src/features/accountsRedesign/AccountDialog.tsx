@@ -10,6 +10,7 @@
 import { Show } from 'solid-js'
 import { ACCOUNT_NAME_MAX, ACCOUNT_TYPES, takesCreditLine } from '../../../../shared/accountSchema'
 import { shortSymbol } from '../../../../shared/i18n/format'
+import { belowWord, cardAhead } from '../../components/BelowZero'
 import {
   AccountMark,
   AmountMark,
@@ -24,7 +25,6 @@ import {
 } from '../../components/lineForm'
 import { ACCOUNT_TYPE_NAMES, knownAccountType, PLAIN_ACCOUNT } from '../../core/accountTypes'
 import { formatWholeCurrency, getLocalCurrency } from '../../core/api'
-import { readAmount } from '../../core/typedNumber'
 import { WORDS } from '../../core/words.messages'
 import { localToday } from '../../utils/period'
 import { isPropertyForm } from '../accountForm'
@@ -90,17 +90,6 @@ export default function AccountDialog(props: {
     ]
       .filter(Boolean)
       .join(' ')
-  /** The word for a balance below zero, where one is likely: on a card, and on an overdraft in use. */
-  const below = () => {
-    if (isCard()) return ACCOUNT_DIALOG.owed
-    const minus = (readAmount(values().balance) ?? 0) < 0
-    const overdraft = values().type === 'giro' && values().credit_limit !== ''
-    return minus || overdraft ? ACCOUNT_DIALOG.overdrawn : undefined
-  }
-  const ahead = () =>
-    isCard() && (readAmount(values().balance) ?? 0) > 0
-      ? ACCOUNT_DIALOG.cardAhead({ button: ACCOUNT_DIALOG.owed })
-      : undefined
 
   const startingDate = (label: string, info?: string) => (
     <DateLine
@@ -239,8 +228,8 @@ export default function AccountDialog(props: {
             sign={sign()}
             // A blank one is 0 on a new account.
             required={props.editing}
-            below={below()}
-            hint={ahead()}
+            below={belowWord(values().type, values().balance)}
+            hint={cardAhead(values().type, values().balance)}
             info={balanceInfo()}
             infoTestId="account-balance-info"
             testId="account-form-balance"

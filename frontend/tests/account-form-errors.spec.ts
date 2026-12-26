@@ -14,7 +14,7 @@
 import { expect, test } from '@playwright/test'
 import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
 import { tabInAnotherCurrency } from './form-errors-helpers'
-import { expectValue, setAmount } from './line-form'
+import { amountSays, expectValue, setAmount } from './line-form'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -226,7 +226,7 @@ for (const mode of MODES) {
 
         await expect(balanceField(page)).toHaveAttribute('aria-invalid', 'true')
         await expect(balanceField(page)).toHaveAccessibleDescription(
-          /^Enter the balance as a number, like 1250\.50\./
+          amountSays('Enter the balance as a number, like 1250.50.')
         )
         await expect(balanceField(page)).toBeFocused()
       }
