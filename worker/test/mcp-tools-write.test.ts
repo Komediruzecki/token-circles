@@ -154,7 +154,7 @@ describe('write tools', () => {
 
     /** What a call is told that names another one, whether the profile chose its own or never did. */
     const refusal = (code: string) =>
-      `This profile counts in ${code}. Leave currency out, or send ${code}. In the app's Settings another one can be chosen only while the profile has no accounts and no transactions. Nothing was added.`;
+      `This profile counts in ${code}. Leave currency out, or send ${code}. In the app's Settings another one can be chosen while the profile has no accounts and no transactions. Nothing was added.`;
 
     beforeEach(async () => {
       await env.DB.prepare("INSERT OR IGNORE INTO profiles (id, name, user_id) VALUES (?, 'M', ?)")

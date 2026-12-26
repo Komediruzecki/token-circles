@@ -29,9 +29,12 @@ An account's own `currency` is that same currency, and never a second one:
   never chose: that one counts in euros there until the app or an import stores one.
 - A restore takes every account a backup has. One that says another currency than its profile
   chose comes back in the profile's, with its balance as it was, and the answer names it in
-  `accounts_relabelled` (`shared/accountCurrency.ts`). Settings says so after the restore. In a
-  profile that never chose, the accounts say what they said. In a browser an account keeps the
-  currency of the profile it came from, so that it can go back.
+  `accounts_relabelled` (`shared/accountCurrency.ts`). Settings says so after the restore. On the
+  Worker a profile that never chose stays without a currency, and its accounts say what they said. A
+  browser has one for all its profiles: from an account's backup the first profile's, or euros when
+  that one never chose. There an account in its own profile's currency (euros for one that never
+  chose) keeps it, so that it can go back, and any other comes back in the browser's. A browser's own
+  backup brings its own, and one that names none changes no account.
 
 For legacy installations that have no persisted base-currency setting, the first
 explicit Settings choice adopts the existing numeric balances as that currency and
