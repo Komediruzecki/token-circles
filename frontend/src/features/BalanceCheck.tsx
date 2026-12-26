@@ -300,7 +300,7 @@ function createOpeningForm(
   })
 }
 
-/** A balance typed: in the account's currency, with the button that puts it below zero. */
+/** A balance typed: in the profile's currency, with the button that puts it below zero. */
 function BalanceField(props: {
   control: FieldControl
   type: string | undefined
