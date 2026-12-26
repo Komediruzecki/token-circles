@@ -5,8 +5,9 @@
  *
  * Every payee is invented.
  */
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { localDay, planExampleProfiles } from '../exampleSeed'
+import { EXAMPLE_SEED_VERSION, localDay, planExampleProfiles } from '../exampleSeed'
 import { getDB, seedDemoProfiles } from '../idb'
 import { routeApiRequest } from '../localApiRouter'
 import type { ExamplePlan } from '../exampleSeed'
@@ -52,6 +53,38 @@ describe.each(DAYS.map((day) => [localDay(day), day] as const))('on %s', (today,
       expect(plan.learned).toEqual([])
     }
   })
+})
+
+it('has them on every day of a month, also where subscriptions leave Shopping next to nothing', () => {
+  const without: string[] = []
+  for (let month = 0; month < 36; month++) {
+    for (const day of [
+      new Date(2027, month, 1),
+      new Date(2027, month, 15),
+      new Date(2027, month + 1, 0),
+    ]) {
+      const mid = planExampleProfiles(day)[1]
+      const today = localDay(day)
+      const spent = mid.transactions.filter(
+        (r) => r.type === 'expense' && r.date.startsWith(today.slice(0, 7))
+      )
+      const right =
+        spent.filter((r) => r.category === null && r.date <= today).length === 3 &&
+        spent.every((r) => r.amount > 0) &&
+        mid.learned.length === 2
+      if (!right) without.push(today)
+    }
+  }
+  expect(without).toEqual([])
+}, 60_000)
+
+/** What changes the data raises the version: a browser with an earlier one is offered "Refresh". */
+it('is version 6', () => {
+  const plan = JSON.stringify(planExampleProfiles(new Date(2026, 11, 22)))
+  expect({
+    version: EXAMPLE_SEED_VERSION,
+    data: createHash('sha256').update(plan).digest('hex').slice(0, 16),
+  }).toEqual({ version: 6, data: '789c1013bc54e344' })
 })
 
 describe('Example Mid Income in the browser', () => {
