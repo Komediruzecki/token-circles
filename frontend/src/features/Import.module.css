@@ -425,7 +425,7 @@
   align-items: center;
 }
 
-/* A Bank Imports rule: its fields side by side, each with its message under it. */
+/* A Bank imports rule: its fields side by side, each with its message under it. */
 .ruleRow {
   display: flex;
   flex-wrap: wrap;
@@ -712,7 +712,7 @@
   background: var(--card-bg);
 }
 
-/* Text input used in the Bank Imports rules editor. */
+/* Text input used in the Bank imports rules editor. */
 .ruleField {
   padding: 8px 12px;
   border: 1px solid var(--border-field);
@@ -1807,7 +1807,7 @@
   color: var(--success-text);
 }
 
-/* Recent Imports: an entry's line. The arrow is a column of its own, so where the line wraps (on
+/* Recent imports: an entry's line. The arrow is a column of its own, so where the line wraps (on
    a phone, its count went to a second line) it goes on under the name, not at the row's edge. */
 .logSummary {
   display: grid;
@@ -1838,7 +1838,7 @@ details[open] > .logSummary .logArrow {
   margin-left: 8px;
 }
 
-/* Recent Imports: the rows an import held back, by their row in the source. */
+/* Recent imports: the rows an import held back, by their row in the source. */
 .logRows {
   display: grid;
   gap: 2px;

@@ -20,7 +20,7 @@ const read = (path: string): string => readFileSync(join(SRC, path), 'utf8').rep
 
 const REWRITES: { where: string; file: string; old: string; now: string }[] = [
   {
-    where: 'a line in Recent Imports',
+    where: 'a line in Recent imports',
     file: 'features/Import.tsx',
     // Main set the counts in brackets after the moment, each count with its word.
     old: 'new Date(log.created_at).toLocaleString()',

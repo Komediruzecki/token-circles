@@ -7,7 +7,7 @@ import { runScheduledSheetSyncs } from '../src/import-sync';
 // import path with no human in front of it: nobody sees a preview, nobody clicks "Import", and a
 // mistake repeats every morning. These tests pin the whole contract — which sources it picks up,
 // that it never re-imports what it already has, that a broken sheet can't take the others down,
-// and that what it did lands in Recent Imports.
+// and that what it did lands in Recent imports.
 //
 // The sheets are served by a stubbed global fetch. `fetchGoogleSheetRows` builds a
 // docs.google.com CSV-export URL from the sheet id in the source's saved config, so the stub
@@ -308,7 +308,7 @@ describe('daily sheet sync — importing', () => {
     expect(await logsFor()).toHaveLength(1);
   });
 
-  it('re-running an unchanged sheet imports nothing and does not spam Recent Imports', async () => {
+  it('re-running an unchanged sheet imports nothing and does not spam Recent imports', async () => {
     await addSource({ sheetId: 'STEADY', body: csv(ROW_COFFEE, ROW_RENT) });
 
     await runScheduledSheetSyncs(DAILY_CRON, env);

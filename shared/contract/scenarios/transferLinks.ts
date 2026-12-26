@@ -280,7 +280,7 @@ export const transferLinks = [
       });
       expect(kept).toMatchObject({ imported: 3 });
       expect(kept.issues.map((issue: Json) => issue.message)).toEqual([
-        '3 of the 3 rows in a statement for Jar were in Checking already, with the same dates and amounts. If it belongs to Checking, delete this import under Recent Imports and import it there.',
+        '3 of the 3 rows in a statement for Jar were in Checking already, with the same dates and amounts. If it belongs to Checking, delete this import under Recent imports and import it there.',
       ]);
       expectMoney(expect, await balanceOf(api, expect, ids.Checking), 964.6, 'Checking');
       expectMoney(expect, await balanceOf(api, expect, ids.Jar), -35.4, 'Jar');

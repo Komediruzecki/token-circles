@@ -387,7 +387,7 @@ describe('a statement in another currency', () => {
     expect(one('onboarding-import-currency')?.textContent).toBe(USD_LINE)
     expect(one('onboarding-import-target')).toBeNull()
 
-    // The way on with it: Import, on Bank Imports, while setup waits.
+    // The way on with it: Import, on Bank imports, while setup waits.
     one('onboarding-import-open')!.click()
     await vi.waitFor(() => {
       expect(onboardingOpen()).toBe(false)

@@ -51,7 +51,7 @@ describe('the bank formats the import page sends', () => {
   const row = (bankId: string | null) =>
     ({ bankId }) as Parameters<typeof importedBankFormats>[1][number]
 
-  it("are the recognised statements' formats, each once, from the Bank Imports tab", () => {
+  it("are the recognised statements' formats, each once, from the Bank imports tab", () => {
     expect(
       importedBankFormats('bank-imports', [row('dkb'), row(null), row('dkb'), row('ing')])
     ).toEqual(['dkb', 'ing'])

@@ -70,7 +70,7 @@ const REVOLUT_HEADER =
   'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
 
 /**
- * A Revolut statement read the way the Bank Imports tab reads one (processFiles), sent the way the
+ * A Revolut statement read the way the Bank imports tab reads one (processFiles), sent the way the
  * Import page sends it: the rows, their lines, the account and bank each line's statement is of.
  */
 async function importRevolut(

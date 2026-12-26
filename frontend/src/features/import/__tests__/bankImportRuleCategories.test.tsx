@@ -1,5 +1,5 @@
 /**
- * The Bank Imports flow reads a statement's rows by the rules, given the categories of the profile
+ * The Bank imports flow reads a statement's rows by the rules, given the categories of the profile
  * it imports into, with the real flow and the local-first router behind it. A built-in rule only
  * offers its category until earlier rows bear it out (shared/filing), so the offers are read here.
  *
@@ -107,7 +107,7 @@ afterEach(() => {
   dispose = undefined
 })
 
-/** Drop the statement on the Bank Imports tab, process it and open the preview. */
+/** Drop the statement on the Bank imports tab, process it and open the preview. */
 async function previewStatement(): Promise<ImportFlow> {
   setPage('import')
   const { createImportFlow } = await import('../importFlow')
@@ -120,7 +120,7 @@ async function previewStatement(): Promise<ImportFlow> {
   await vi.waitFor(() => {
     expect(flow.bankAccounts().map((a) => a.name)).toContain('Test Giro')
   })
-  // What the file input on the Bank Imports tab hands the flow.
+  // What the file input on the Bank imports tab hands the flow.
   flow.handleBankFileSelect({ target: { files: [statement()], value: '' } } as unknown as Event)
   await vi.waitFor(() => {
     expect(flow.bankFiles().map((f) => f.bankId)).toEqual(['revolut'])

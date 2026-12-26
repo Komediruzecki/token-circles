@@ -37,7 +37,7 @@ export interface ProcessOptions {
   /**
    * The names of the categories the space being imported into has, so a built-in rule gives a
    * name it gave before where the space has it (TransformContext.categoryNames). Every caller
-   * that categorizes a statement for a space passes them: the Bank Imports tab and the Worker's
+   * that categorizes a statement for a space passes them: the Bank imports tab and the Worker's
    * /api/v1/import.
    */
   categoryNames?: readonly string[];

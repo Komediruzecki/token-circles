@@ -22,7 +22,7 @@ describe('markedAccountUsedAsCategoryNote', () => {
       '"Savings" is set to Account in the mapping step, but its 3 rows have Checking as their ' +
         'Means of Payment, so they came off Checking in the Savings category. Set Savings to ' +
         'Expense. To move the money into Savings instead, delete this import under Recent ' +
-        "Imports, change these rows' Type to Transfer, and import again."
+        "imports, change these rows' Type to Transfer, and import again."
     )
   })
 
@@ -52,7 +52,7 @@ describe('markedAccountUsedAsCategoryNote', () => {
     expect(note({ ...base, name: 'IB', rows: 1 })).toBe(
       '"IB" is set to Account in the mapping step, but its row has Checking as its Means of ' +
         'Payment, so it came off Checking in the IB category. Set IB to Expense. To move the ' +
-        "money into IB instead, delete this import under Recent Imports, change this row's Type " +
+        "money into IB instead, delete this import under Recent imports, change this row's Type " +
         'to Transfer, and import again.'
     )
   })
@@ -78,7 +78,7 @@ describe('markedAccountUsedAsCategoryNote', () => {
       '"Savings" is set to Account in the mapping step, but its 3 rows have Checking, Visa and ' +
         'Cash as their Means of Payment, so they came off Checking, Visa and Cash with no ' +
         'category. Set Savings to Expense. To move the money into Savings instead, delete this ' +
-        "import under Recent Imports, change these rows' Type to Transfer, and import again."
+        "import under Recent imports, change these rows' Type to Transfer, and import again."
     )
   })
 
@@ -87,7 +87,7 @@ describe('markedAccountUsedAsCategoryNote', () => {
       '"Savings" is set to Account in the mapping step, but its 3 rows have Cash as their Means ' +
         'of Payment. Cash is not an account, so they were left with no account, in the Savings ' +
         'category. Set Savings to Expense. To move the money into Savings instead, delete this ' +
-        "import under Recent Imports, change these rows' Type to Transfer, and import again."
+        "import under Recent imports, change these rows' Type to Transfer, and import again."
     )
     expect(
       note({ ...base, rows: 1, paidFrom: [], notAccounts: ['Cash'], categorised: false })
@@ -103,7 +103,7 @@ describe('markedAccountUsedAsCategoryNote', () => {
         'Wallet as their Means of Payment. The rows with Checking were booked to it, and the ' +
         'rest were left with no account because Cash and Wallet are not accounts. All of them ' +
         'are in the Savings category. Set Savings to Expense. To move the money into Savings ' +
-        "instead, delete this import under Recent Imports, change these rows' Type to " +
+        "instead, delete this import under Recent imports, change these rows' Type to " +
         'Transfer, and import again.'
     )
   })

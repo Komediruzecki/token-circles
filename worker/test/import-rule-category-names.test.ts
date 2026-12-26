@@ -10,7 +10,7 @@
  *
  * Two paths categorize a statement's rows by the rules, and both are run here with a made-up
  * Revolut statement:
- * - the app's Bank Imports tab, which runs the rules in the browser with the categories GET
+ * - the app's Bank imports tab, which runs the rules in the browser with the categories GET
  *   /api/categories returns for the profile, then sends the rows to POST /api/import/execute;
  * - the API's statement import, POST /api/v1/import, which runs them here.
  * Mirrors frontend/src/core/storage/__tests__/importFlow.ruleCategoryNames.test.ts.
@@ -149,7 +149,7 @@ const appHeaders = () => ({
 });
 
 /**
- * The Bank Imports tab, as the browser runs it on the Worker: the profile's categories as GET
+ * The Bank imports tab, as the browser runs it on the Worker: the profile's categories as GET
  * /api/categories gives them, the statement through the rules with those names, and the rows to
  * POST /api/import/execute.
  */
@@ -255,7 +255,7 @@ const OLD = {
   'KONZUM TEST STORE 0000': 'Groceries',
 };
 
-describe('worker import from the Bank Imports tab: a fresh profile', () => {
+describe('worker import from the Bank imports tab: a fresh profile', () => {
   it('files the rows under the default categories and offers no second name', async () => {
     await seedDefaults();
 
@@ -275,7 +275,7 @@ describe('worker import from the Bank Imports tab: a fresh profile', () => {
   });
 });
 
-describe('worker import from the Bank Imports tab: a profile made from the old rules', () => {
+describe('worker import from the Bank imports tab: a profile made from the old rules', () => {
   it('keeps filing each rule’s rows under its old name, ahead of the defaults', async () => {
     await seedDefaults();
     await addOldNames();
@@ -333,7 +333,7 @@ describe('worker import from the Bank Imports tab: a profile made from the old r
   });
 });
 
-describe('worker import from the Bank Imports tab: a category the file names itself', () => {
+describe('worker import from the Bank imports tab: a category the file names itself', () => {
   it('files under that name, even beside a name the rules gave before', async () => {
     // Only a rule remembers what it gave before. A sheet or CSV that says Salary means Salary.
     await seedDefaults();
@@ -385,7 +385,7 @@ describe('worker statement import (POST /api/v1/import)', () => {
 });
 
 describe('worker import: a restaurant', () => {
-  it('goes under the default Eating out from the Bank Imports tab, and no Restaurant is offered', async () => {
+  it('goes under the default Eating out from the Bank imports tab, and no Restaurant is offered', async () => {
     await seedDefaults();
 
     expect((await appImport(RESTAURANT_LINES, true)).new_categories).toEqual([]);

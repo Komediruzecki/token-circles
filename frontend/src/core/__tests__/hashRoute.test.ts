@@ -61,7 +61,7 @@ describe('resolvePageFromHash', () => {
     expect(resolve('#progress/9')).toBe('progress')
   })
 
-  it('selects Import for its Bank Imports tab (review M4)', () => {
+  it('selects Import for its Bank imports tab (review M4)', () => {
     // The day-2 mail and Getting started open `#import/bank`; the page reads the tab itself.
     expect(resolve('#import/bank')).toBe('import')
     expect(resolve('#import/bank?period=2026-10')).toBe('import')

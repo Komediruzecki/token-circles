@@ -45,10 +45,10 @@ async function expectWordsApart(heading: Locator) {
 }
 
 test.describe('import page', () => {
-  // The day-2 mail and Getting started open the Bank Imports tab (review M4); the sidebar's
+  // The day-2 mail and Getting started open the Bank imports tab (review M4); the sidebar's
   // #import opens the page on its first tab, as before. The page mounts once per session, so a
   // link followed while it is already open has to move the tab too.
-  test('#import/bank opens the Bank Imports tab, and #import the first tab (review M4)', async ({
+  test('#import/bank opens the Bank imports tab, and #import the first tab (review M4)', async ({
     page,
   }) => {
     await gotoServerless(page, 'import/bank', 'import-header')
@@ -105,7 +105,7 @@ test.describe('import page', () => {
 
   // Review of 19 Nov, round 4: "Map columns" read almost as one word. Fraunces has a narrow space,
   // and the headings' -0.01em letter spacing takes from it: 2.9 px at 15 px, under a fifth of an em.
-  // The wider space belongs to the face, so "Recent Imports", on the same page, has it too.
+  // The wider space belongs to the face, so "Recent imports", on the same page, has it too.
   test('the words of each heading on the Import page stand apart', async ({ page }) => {
     test.setTimeout(90000)
     await gotoServerless(page, 'import', 'import-header')
@@ -117,11 +117,11 @@ test.describe('import page', () => {
     await expect(mapColumns).toBeVisible()
     await expectWordsApart(mapColumns)
 
-    // Recent Imports shows once there is an import to list.
+    // Recent imports shows once there is an import to list.
     await page.getByTestId('import-continue-preview').click()
     await page.getByTestId('import-execute').click()
     await expect(page.getByTestId('import-result')).toContainText('Imported 3', { timeout: 15000 })
-    const recentImports = page.getByRole('heading', { name: 'Recent Imports' })
+    const recentImports = page.getByRole('heading', { name: 'Recent imports' })
     await expect(recentImports).toBeVisible({ timeout: 15000 })
     await expectWordsApart(recentImports)
   })

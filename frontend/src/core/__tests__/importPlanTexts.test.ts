@@ -286,7 +286,7 @@ describe('what an import says, in English', () => {
     expect(otherAccount()).toMatchInlineSnapshot(`
       [
         "5 of the 6 rows in a statement for Food are in Rent already, with the same dates and amounts. If it belongs to Rent, import it there instead.",
-        "5 of the 6 rows in a statement for Food were in Rent already, with the same dates and amounts. If it belongs to Rent, delete this import under Recent Imports and import it there.",
+        "5 of the 6 rows in a statement for Food were in Rent already, with the same dates and amounts. If it belongs to Rent, delete this import under Recent imports and import it there.",
       ]
     `)
   })
@@ -306,9 +306,9 @@ describe('what an import says, in English', () => {
         "Fun is not an account, so it will be left with no account and no category.",
         "Fun is not an account, so they will be left with no account and no category.",
         "Fun is not an account, so it was left with no account, in the Pets category.",
-        "To move the money into Pets instead, delete this import under Recent Imports, change this row's Type to Transfer, and import again.",
+        "To move the money into Pets instead, delete this import under Recent imports, change this row's Type to Transfer, and import again.",
         "Fun is not an account, so they were left with no account, in the Pets category.",
-        "To move the money into Pets instead, delete this import under Recent Imports, change these rows' Type to Transfer, and import again.",
+        "To move the money into Pets instead, delete this import under Recent imports, change these rows' Type to Transfer, and import again.",
         "Fun is not an account, so it was left with no account and no category.",
         "Fun is not an account, so they were left with no account and no category.",
         ""Pets" is set to Account in the mapping step, but its row has Fun and Car as its Means of Payment.",

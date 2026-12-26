@@ -1,5 +1,5 @@
 /**
- * What a Bank Imports rule needs before the editor saves it.
+ * What a Bank imports rule needs before the editor saves it.
  *
  * The rules live in this browser only (rulesStore.ts), so this is the one check there is: no
  * runtime sees them. A rule that was half filled in, a category with no keyword or a signature

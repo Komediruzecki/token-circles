@@ -1,5 +1,5 @@
 /**
- * The Bank Imports categorization + transfer rules editor. Rendered on the upload
+ * The Bank imports categorization + transfer rules editor. Rendered on the upload
  * tab, and on the preview step with a Recalculate button that re-runs the transform.
  * Shared by the Import page and the onboarding wizard via the ImportFlow controller.
  *

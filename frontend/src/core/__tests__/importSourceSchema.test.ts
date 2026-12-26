@@ -24,7 +24,7 @@ describe('the words', () => {
       published:
         'A "Publish to web" link can\'t be read. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead.',
       sheetUnreadable:
-        'Couldn\'t read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File Upload tab.',
+        'Couldn\'t read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File upload tab.',
       sheetEmpty:
         'That sheet has no header row to read. Check the link points at the tab with your transactions.',
       label: 'Give the source a name as text, or leave it blank.',

@@ -3,7 +3,7 @@
  *
  * A canonical transaction serializes to a row whose headers the app's import
  * `autoDetectMapping` maps 1:1 onto its FIELD_NAMES. Emitting this exact header
- * set means the Bank Imports tab can hand `{ headers, rows }` straight to the
+ * set means the Bank imports tab can hand `{ headers, rows }` straight to the
  * existing mapping → preview → execute flow with no backend changes.
  *
  * Header ↔ field alignment (see Import.tsx HEADER_VARIANTS):

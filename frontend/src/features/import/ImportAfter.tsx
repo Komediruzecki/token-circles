@@ -46,7 +46,7 @@ export interface AfterImport {
   scan: boolean
   /** The Google Sheet it read, to keep in Connected sources; null for any other import. */
   sheet: SheetToKeep | null
-  /** The id its transactions and its Recent Imports entry carry: deleting that entry clears it. */
+  /** The id its transactions and its Recent imports entry carry: deleting that entry clears it. */
   importId: string
   /** Rows of the source it left out that a Sync of the sheet brings in (importFlow.ts). */
   leftOut: number

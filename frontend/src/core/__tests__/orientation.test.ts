@@ -64,7 +64,7 @@ describe('import-year', () => {
       id: 'import-year',
       title: 'Import the rest of your year',
       reason: '4 of 12 months tracked. A month counts once it holds 3 entries.',
-      // The Bank Imports tab (review M4): the step is about a year from the bank.
+      // The Bank imports tab (review M4): the step is about a year from the bank.
       link: { hash: '#import/bank', label: 'Import' },
       article: 'bank-year',
     })

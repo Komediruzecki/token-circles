@@ -17,7 +17,7 @@
 import { sameJson } from '../../utils/sameJson'
 import type { CategoryRuleSet } from '../../../../shared/bankImport/types'
 
-/** DEFAULT_CATEGORY_RULES from the Bank Imports tab (5.3.0) through 5.17.3. */
+/** DEFAULT_CATEGORY_RULES from the Bank imports tab (5.3.0) through 5.17.3. */
 const CROATIAN_5_17_3: CategoryRuleSet = [
   {
     category: 'Groceries',

@@ -3,7 +3,7 @@
  *
  * GIVEN: A user is on the Import page
  * WHEN: The page loads
- * THEN: File Upload and Google Sheets sections are displayed stacked vertically
+ * THEN: File upload and Google Sheets sections are displayed stacked vertically
  *
  * GIVEN: A user wants to import from a CSV/Excel file
  * WHEN: They drag-and-drop or browse for a file
@@ -324,7 +324,7 @@ export default function Import() {
   })
 
   // A statement the setup wizard could not import by itself opens here, on the tab that reads it
-  // (importHandoff.ts): a bank the app knows on Bank Imports, any other table on File Upload,
+  // (importHandoff.ts): a bank the app knows on Bank imports, any other table on File upload,
   // which goes on to matching its columns.
   const pageActive = usePageActive('import')
   createEffect(() => {
@@ -340,7 +340,7 @@ export default function Import() {
     })
   })
 
-  // `#import/bank` opens the Bank Imports tab (shared/importRoute.ts): the day-2 mail and Getting
+  // `#import/bank` opens the Bank imports tab (shared/importRoute.ts): the day-2 mail and Getting
   // started link there. The page mounts once per session, so the address is read each time the
   // page is shown and on every change of it while shown. A statement handed over by setup picks
   // its own tab above, and a file being matched or previewed keeps its step.

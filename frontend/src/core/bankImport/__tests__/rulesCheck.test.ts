@@ -1,5 +1,5 @@
 /**
- * core/bankImport/rulesCheck.ts: what a Bank Imports rule needs before the editor saves it. Every
+ * core/bankImport/rulesCheck.ts: what a Bank imports rule needs before the editor saves it. Every
  * rule and every message.
  */
 import { describe, expect, it } from 'vitest'

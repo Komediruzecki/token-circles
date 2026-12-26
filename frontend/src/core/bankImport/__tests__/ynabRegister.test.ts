@@ -742,7 +742,7 @@ describe('review round 2: llms.txt', () => {
     expect(bullet).not.toContain('\u2014')
   })
 
-  // The importers by the names the Bank Imports tab lists them under (each adapter's label):
+  // The importers by the names the Bank imports tab lists them under (each adapter's label):
   // llms.txt said "ING" for the Dutch bank the importer calls "ING NL".
   it('names every bank importer as the app does, and counts them', async () => {
     const { readFileSync } = await import('node:fs')

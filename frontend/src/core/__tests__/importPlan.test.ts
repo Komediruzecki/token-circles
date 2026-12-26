@@ -1580,7 +1580,7 @@ describe('source records', () => {
       ])
       const after = run(rows, checking(3), [], { ...FILE, preview: false })
       expect(elsewhere(after).map((i) => i.message)).toEqual([
-        '3 of the 4 rows in a statement for Jar were in Checking already, with the same dates and amounts. If it belongs to Checking, delete this import under Recent Imports and import it there.',
+        '3 of the 4 rows in a statement for Jar were in Checking already, with the same dates and amounts. If it belongs to Checking, delete this import under Recent imports and import it there.',
       ])
     })
 

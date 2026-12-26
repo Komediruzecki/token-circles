@@ -1,7 +1,7 @@
 /**
  * The ingest endpoint routes through the bank adapters before it falls back to generic CSV.
  *
- * This is the property that makes the API accept the same files the Bank Imports tab accepts.
+ * This is the property that makes the API accept the same files the Bank imports tab accepts.
  * The generic path guesses a mapping from row 1's headers, so it can only read a file that is
  * already app-shaped. A real ERSTE export is none of those things: Windows-1250, semicolon-
  * delimited, a bank preamble above the header row, and debit/credit split across two columns

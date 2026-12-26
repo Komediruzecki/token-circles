@@ -1,7 +1,7 @@
 /**
  * A statement the setup wizard could not import by itself opens on the Import page
- * (import/importHandoff.ts): a table of any other kind on File Upload, read and on to matching its
- * columns, and a bank the app knows on Bank Imports. Run against the real local-first router on
+ * (import/importHandoff.ts): a table of any other kind on File upload, read and on to matching its
+ * columns, and a bank the app knows on Bank imports. Run against the real local-first router on
  * fake-indexeddb.
  */
 import { render } from 'solid-js/web'
@@ -65,7 +65,7 @@ async function mountImport(): Promise<void> {
   dispose = render(() => <Import />, host)
 }
 
-it('reads a table of any other kind on File Upload, on to matching its columns', async () => {
+it('reads a table of any other kind on File upload, on to matching its columns', async () => {
   handFileToImport(new File([UNKNOWN_TABLE], 'export.csv', { type: 'text/csv' }), 'file-upload')
   setPage('import')
   await mountImport()
@@ -79,7 +79,7 @@ it('reads a table of any other kind on File Upload, on to matching its columns',
   expect(handedImportFile()).toBeNull()
 })
 
-it('lists a bank statement on Bank Imports, whose rows only that tab shows', async () => {
+it('lists a bank statement on Bank imports, whose rows only that tab shows', async () => {
   handFileToImport(new File([REVOLUT], 'revolut.csv', { type: 'text/csv' }), 'bank-imports')
   setPage('import')
   await mountImport()
@@ -161,7 +161,7 @@ function handTheTable(): void {
   handFileToImport(new File([MATCHED_TABLE], 'export.csv', { type: 'text/csv' }), 'file-upload')
 }
 
-/** Import the statement on File Upload, matched as read, and wait for the page to say so. */
+/** Import the statement on File upload, matched as read, and wait for the page to say so. */
 async function importTheTable(): Promise<void> {
   await vi.waitFor(() => {
     expect(byTestId('import-continue-preview')).not.toBeNull()

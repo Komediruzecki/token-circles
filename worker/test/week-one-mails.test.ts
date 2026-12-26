@@ -238,7 +238,7 @@ describe('day 2', () => {
     expect(mail!.html).toMatch(
       /<a class="tc-btn" href="[^"]+\/#import\/bank"[^>]*>Import statements<\/a>/
     );
-    // The mail is about a year from the bank: its button and its picture open the Bank Imports
+    // The mail is about a year from the bank: its button and its picture open the Bank imports
     // tab (review M4), not the page's first tab, Google Sheets.
     expect(mail!.text).toContain('Import statements: http://localhost:3800/#import/bank');
     expect(mail!.html).toMatch(/<a href="[^"]+\/#import\/bank" style="display:block">/);

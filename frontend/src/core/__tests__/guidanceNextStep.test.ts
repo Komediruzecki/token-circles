@@ -69,7 +69,7 @@ describe('before a year is on file', () => {
       why: '7 of 12 months tracked. A month counts once it holds 3 entries.',
       // In Clear picture's view, the key figure says the months and the check how one counts.
       whyHere: '5 months to go.',
-      // Getting started's link: the Bank Imports tab (review M4).
+      // Getting started's link: the Bank imports tab (review M4).
       action: { kind: 'open', hash: '#import/bank', label: 'Open Import' },
       meter: { kind: 'cells', on: 7, left: '7 of 12 months on file', right: 'A year' },
       then: 'After this: sort the 30 entries without a category and build a one-month cushion.',

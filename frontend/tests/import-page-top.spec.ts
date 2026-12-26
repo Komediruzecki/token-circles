@@ -163,7 +163,7 @@ test('with a sheet saved, its Sync is on the first screen at 390 px, above the m
 
 // Review of 19 Nov, round 4: at 390 px the entry's line went on under the arrow at the row's
 // edge, "(12 imported)" starting left of the name above it.
-test('Recent Imports goes on under the name where its line wraps, at 390 px @smoke', async ({
+test('Recent imports goes on under the name where its line wraps, at 390 px @smoke', async ({
   page,
 }) => {
   test.setTimeout(90_000)

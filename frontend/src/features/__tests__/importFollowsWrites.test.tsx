@@ -212,7 +212,7 @@ const byText = (text: string) =>
     (b) => b.textContent?.trim() === text
   )
 const historyEntries = () =>
-  [...host.querySelectorAll('h2')].find((h) => h.textContent === 'Recent Imports')
+  [...host.querySelectorAll('h2')].find((h) => h.textContent === 'Recent imports')
     ? host.querySelectorAll('[data-test-id="import-log"]').length
     : 0
 
@@ -329,7 +329,7 @@ describe('writes made on the page', () => {
   })
 })
 
-/** Add a statement on the Bank Imports tab, then make a new account from its account picker. */
+/** Add a statement on the Bank imports tab, then make a new account from its account picker. */
 async function createAccountInPlace(name: string): Promise<HTMLSelectElement> {
   host.querySelector<HTMLButtonElement>('[data-test-id="import-tab-bank-imports"]')!.click()
   await settle()

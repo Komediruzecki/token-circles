@@ -8,7 +8,7 @@ const EN = {
     'A "Publish to web" link can\'t be read. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead.',
   // The answer for a sheet neither runtime could read: how to share it, or to bring it in as a file.
   sheetUnreadable:
-    'Couldn\'t read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File Upload tab.',
+    'Couldn\'t read that sheet. In Google Sheets, choose Share, set General access to "Anyone with the link", and paste that link instead. Or download the sheet as CSV and use the File upload tab.',
   // A sheet that was read, with nothing to map.
   sheetEmpty:
     'That sheet has no header row to read. Check the link points at the tab with your transactions.',

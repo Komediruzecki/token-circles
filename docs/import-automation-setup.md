@@ -18,7 +18,7 @@ Zero setup, no credentials — it reuses a saved source.
    sheet, resolves its saved **by-header** mapping against the current header row, and imports
    only new rows via the shared `executeImport` (dedup is automatic — re-syncing a growing ledger
    never creates duplicates and never disturbs earlier transactions). Each run that lands or skips
-   rows is recorded as **"Google Sheet (daily sync)"** in Recent Imports (and is undoable there).
+   rows is recorded as **"Google Sheet (daily sync)"** in Recent imports (and is undoable there).
    A sync has no preview, so a row that surely is a payment already in the app (same account and
    amount, at most 5 days apart, nothing in the person's categories speaking against it) joins
    that payment instead of coming in twice (`joins: "sure"`, shared/joinedLines.ts), and one that
@@ -68,12 +68,12 @@ If `EMAIL_INGEST_SECRET` or `EMAIL_INGEST_PROFILE_ID` is unset, email-in is disa
 
 The Worker reads CSV/XLSX attachments, auto-maps columns (Date + Amount required; Description,
 Category, Currency, Type used when present), imports with dedup, and logs **"Email import
-(<filename>)"** in Recent Imports.
+(<filename>)"** in Recent imports.
 
 ### Limits (v1)
 
 - Attachments must be **tabular CSV/XLSX with a header row**. Raw bank layouts that need
-  bank-specific parsing aren't auto-mapped here — use the manual **Bank Imports** tab for those.
+  bank-specific parsing aren't auto-mapped here — use the manual **Bank imports** tab for those.
 - Only attachments are read; the email body is ignored.
 - A message with no importable attachment is rejected (bounced), so a misconfigured forward is
   visible rather than silently dropped.
