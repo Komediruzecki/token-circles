@@ -41,7 +41,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
 - **Most titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
 - **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost, a holding, a profile or a transfer between profiles starts with its name or its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath.
-- **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press.
+- **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press. For a bill "15" is the next 15th, for a purchase the last one.
+- **A recurring transaction can keep to the last day of every month.** Press "Last day" under its next date, or turn it on when that date is one.
 - **"New" is the last choice in a list of categories.** Name it and it's there, without leaving the form.
 - **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.
 - **A buy of shares you already hold asks in the form whether to merge them.** The new average price stands beside the answer.
@@ -54,6 +55,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
 - **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
+- **An entry in another currency counts at the rate you give.** $100 at 0.92 counted as €100 until you worked out the €92 and typed it. The form does that now and says so, and an entry put back into your own currency counts as its amount.
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
 - **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so the form of an account, Balance check and the rows that wait at one have a button for it: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
 - **Entries no longer show through the heading of their day** when Transactions opens at a place far down the list.
