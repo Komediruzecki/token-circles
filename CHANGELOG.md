@@ -30,6 +30,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A new account made on a statement in Import has room for its words on a phone or a tablet.** "Opening balance (optional)" was cut off at its end.
 - **"Owed" and "Overdrawn" stay in sight in a balance check with a phone on its side.** With the keyboard up and a word under the balance, the button slid under the keys. It stands beside the balance now.
 - **The wait after too many attempts counts one second as one.** Its last second said "1 seconds".
+- **Undo on a remembered word is read aloud.** While you sort an import, a screen reader heard that the word was remembered, and nothing when you took it back.
 
 ## [6.2.1] — 2026-12-27
 

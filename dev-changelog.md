@@ -20,6 +20,10 @@ All notable changes to Token Circles are documented here. The format is based on
   and the account, what a plan doesn't hold, and test mails (`shared/*Answers.messages.ts`). A request the
   app never makes ("transaction_ids array is required"), a deployment that isn't set up, and what is wrong
   inside a backup's file stay in English.
+- **The review of an import's categories has moved** (`features/categoryReview/categoryReview.messages.ts`),
+  and with it the last of the Import page and setup. Why a category is offered is a sentence for each
+  reason (`reasonText.ts`), and what teaching a word did is read aloud in the page's language. Undo on a
+  taught word read the word once it was gone, which threw: nothing was read aloud. It takes the word first.
 
 ### "One month": an example month to turn, and two ways into one's own
 

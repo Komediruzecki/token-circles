@@ -88,9 +88,7 @@ In the way:
    and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
    `confirmLinkSignIn.ts`). And the questions setup and the circles ask, with About this space in
    Settings, where their answers are, and what is wrong with a profile's name
-   (`shared/profileSchema.ts`). And setup itself, but for the review of the categories
-   (`features/categoryReview/`) and why an account is refused (`shared/accountSchema.ts`), which it shows
-   of other parts. Getting started has moved with its steps (`shared/orientation.ts`), which the day-7
+   (`shared/profileSchema.ts`). And setup itself. Getting started has moved with its steps (`shared/orientation.ts`), which the day-7
    mail reads in English (`inMailLanguage`). And the smaller parts
    of the app's frame: the profiles menu, the buttons at
    the top right with the panels they open, the entries that wait on the device, and the note over the
@@ -114,10 +112,12 @@ In the way:
    And what an import says while it reads and once it ran, the button that starts it, and
    the summary a bank's statement opens on. The history keeps the name an import was given in English.
    And the guided tours: what each step says (`components/tourSteps.messages.ts`), and what a tour is called.
-   And the Import page, but for the review of the categories that the preview draws
-   (`features/categoryReview/`): the ways in, Map columns, the preview with what the import found, the
-   card it leaves, the imports and deleted rows so far, the saved sheets, and the editor of the bank
-   rules with why a set of them is refused (`shared/bankImport/rulesSpec.ts`).
+   And the Import page: the ways in, Map columns, the preview with what the import found, the review of
+   the categories (`features/categoryReview/`, which setup shows too), the card an import leaves, the
+   imports and deleted rows so far, the saved sheets, and the editor of the bank rules with why a set of
+   them is refused (`shared/bankImport/rulesSpec.ts`). What the preview says is wrong with a row keeps the
+   language it was read in until the preview is asked again, and names a column as the code does
+   ("amount_local").
    And the seven circles with their checks, their numbers and Your next step, on Progress and in
    Dashboard's Your next step, and the cards that compare, with Dashboard's savings rate; Dashboard's own
    card of the circles moves with Dashboard. What `benchmarks.json` says of its figures stays in English:
