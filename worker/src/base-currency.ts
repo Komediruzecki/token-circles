@@ -1,3 +1,4 @@
+import { UNCHOSEN_CURRENCY } from '../../shared/accountCurrency';
 import {
   baseCurrencyLocked,
   readCurrencyCode,
@@ -61,6 +62,26 @@ export async function resolveProfileBaseCurrency(
 
   if (persist) await persistBaseCurrency(DB, profileId, normalized, true);
   return normalized;
+}
+
+/**
+ * The currency for an account made over the MCP endpoint, `asked` being what the call names, if
+ * anything: the one its profile counts in, and another is refused. In the app the first currency
+ * somebody names becomes the one of every account and amount there is. A tool call is not that person
+ * looking at them, so it never chooses, and two calls at once can't choose two.
+ */
+export async function currencyForToolAccount(
+  DB: D1Database,
+  profileId: number,
+  asked: string | undefined
+): Promise<string> {
+  const currency = (await configuredBaseCurrency(DB, profileId)) ?? UNCHOSEN_CURRENCY;
+  if (asked === undefined || readCurrencyCode(asked) === currency) return currency;
+  // Of the choice in Settings only what is so in every profile: one in use can't make it any more.
+  throw new HttpError(
+    409,
+    `This profile counts in ${currency}. Leave currency out, or send ${currency}. In the app's Settings another one can be chosen only while the profile has no accounts and no transactions. Nothing was added.`
+  );
 }
 
 /**
