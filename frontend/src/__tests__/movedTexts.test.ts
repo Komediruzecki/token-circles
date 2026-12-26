@@ -265,9 +265,13 @@ const MOVED = [
   'features/TagDialog.tsx',
   'features/tagForm.ts',
   'features/transactionForm.ts',
+  'features/transactionsRedesign/BulkBar.tsx',
+  'features/transactionsRedesign/QueuedRows.tsx',
   'features/transactionsRedesign/ReceiptLine.tsx',
   'features/transactionsRedesign/RecurringDialog.tsx',
   'features/transactionsRedesign/TransactionDetailDrawer.tsx',
+  'features/transactionsRedesign/TransactionFilterSheet.tsx',
+  'features/transactionsRedesign/transactionGrouping.ts',
   'features/TransferReviews.tsx',
   'features/WaitingRows.tsx',
   'features/WeekOneMails.tsx',
@@ -400,6 +404,10 @@ const STAYS: Record<string, readonly string[]> = {
   'features/dashboardRedesign/SummaryCard.tsx': [
     '[data-info-tip], [data-summary-trace], [data-summary-parts]',
   ],
+  // Whose sign an entry without a category has.
+  'features/transactionsRedesign/QueuedRows.tsx': ['Uncategorized'],
+  // For the sheet of an entry, which has not moved yet.
+  'features/transactionsRedesign/transactionGrouping.ts': ['Forgiven loan'],
   // And where it counts as under the page's foot.
   'features/grossNet/AnswerParts.tsx': ['0px 0px -64px'],
   // Part of the id of what a person dismissed, which has to stay the same in every language.

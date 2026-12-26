@@ -8,7 +8,9 @@ import { formatNumber } from '../../../../shared/i18n/format'
 import { MENU_ICONS, menuIcon } from '../../components/menuIcon'
 import OverflowMenu from '../../components/OverflowMenu'
 import { tagColour } from '../../core/categoryColour'
+import { slots, withSlots } from '../../core/richText'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
@@ -260,6 +262,9 @@ export default function BulkBar(props: BulkBarProps) {
     ]
   }
 
+  /** The number of selected entries, in bold inside a sentence. */
+  const selected = () => <strong>{props.selectedCount}</strong>
+
   return (
     <Show when={props.selectedCount > 0 || props.mobileSelectMode}>
       <div
@@ -355,12 +360,12 @@ export default function BulkBar(props: BulkBarProps) {
           >
             <div class={shell.modalHeader}>
               <h3 id="bulk-category-heading" class={shell.modalTitle}>
-                Change category
+                {BULK.changeCategory}
               </h3>
               <button
                 type="button"
                 class={shell.modalClose}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 onClick={() => setShowCategoryModal(false)}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -376,26 +381,25 @@ export default function BulkBar(props: BulkBarProps) {
             </div>
             <div class={styles.drawerForm}>
               <span class={styles.inlineHint}>
-                Apply to <strong>{props.selectedCount}</strong> selected{' '}
-                {props.selectedCount === 1 ? 'entry' : 'entries'}.
+                {withSlots(BULK.applyTo(props.selectedCount, slots('count')), { count: selected })}
               </span>
               <div ref={categoryGroup} class={styles.fieldGroup} tabindex="-1">
                 <label class={styles.fieldLabel} for="bulk-cat-select">
-                  New category
+                  {BULK.newCategory}
                 </label>
                 <Show
                   when={props.categories.length > 0 || props.categoriesRead === 'ready'}
                   fallback={
                     <Show
                       when={props.categoriesRead === 'failed'}
-                      fallback={<span class={styles.inlineHint}>Loading categories...</span>}
+                      fallback={<span class={styles.inlineHint}>{BULK.loadingCategories}</span>}
                     >
                       <DidNotLoad
                         testId="bulk-categories"
                         onRetry={props.onRetryCategories}
                         focusTarget={() => categoryGroup}
                       >
-                        Your categories didn't load.
+                        {BULK.categoriesNotLoaded}
                       </DidNotLoad>
                     </Show>
                   }
@@ -406,8 +410,8 @@ export default function BulkBar(props: BulkBarProps) {
                     value={selectedCategoryId()}
                     onInput={(e) => setSelectedCategoryId(e.currentTarget.value)}
                   >
-                    <option value="">Select category...</option>
-                    <option value={NO_CATEGORY}>No category</option>
+                    <option value="">{BULK.selectCategory}</option>
+                    <option value={NO_CATEGORY}>{BULK.noCategory}</option>
                     <For each={props.categories}>
                       {(cat) => (
                         <option
@@ -428,7 +432,7 @@ export default function BulkBar(props: BulkBarProps) {
                 class={shell.btnSecondary}
                 onClick={() => setShowCategoryModal(false)}
               >
-                Cancel
+                {WORDS.cancel}
               </button>
               <button
                 type="button"
@@ -437,7 +441,7 @@ export default function BulkBar(props: BulkBarProps) {
                 disabled={selectedCategoryId() === ''}
                 onClick={handleApplyCategory}
               >
-                Apply
+                {BULK.apply}
               </button>
             </div>
           </div>
@@ -467,12 +471,12 @@ export default function BulkBar(props: BulkBarProps) {
           >
             <div class={shell.modalHeader}>
               <h3 id="bulk-type-heading" class={shell.modalTitle}>
-                Change type
+                {BULK.type}
               </h3>
               <button
                 type="button"
                 class={shell.modalClose}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 onClick={() => setShowTypeModal(false)}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -488,12 +492,11 @@ export default function BulkBar(props: BulkBarProps) {
             </div>
             <div class={styles.drawerForm}>
               <span class={styles.inlineHint}>
-                Apply to <strong>{props.selectedCount}</strong> selected{' '}
-                {props.selectedCount === 1 ? 'entry' : 'entries'}.
+                {withSlots(BULK.applyTo(props.selectedCount, slots('count')), { count: selected })}
               </span>
               <div class={styles.fieldGroup}>
                 <label class={styles.fieldLabel} for="bulk-type-select">
-                  New type
+                  {BULK.newType}
                 </label>
                 <select
                   id="bulk-type-select"
@@ -501,9 +504,9 @@ export default function BulkBar(props: BulkBarProps) {
                   value={selectedType()}
                   onInput={(e) => setSelectedType(e.currentTarget.value)}
                 >
-                  <option value="">Select type...</option>
-                  <option value="income">Income</option>
-                  <option value="expense">Expense</option>
+                  <option value="">{BULK.selectType}</option>
+                  <option value="income">{BULK.kind('income')}</option>
+                  <option value="expense">{BULK.kind('expense')}</option>
                 </select>
               </div>
             </div>
@@ -513,7 +516,7 @@ export default function BulkBar(props: BulkBarProps) {
                 class={shell.btnSecondary}
                 onClick={() => setShowTypeModal(false)}
               >
-                Cancel
+                {WORDS.cancel}
               </button>
               <button
                 type="button"
@@ -522,7 +525,7 @@ export default function BulkBar(props: BulkBarProps) {
                 disabled={selectedType() === ''}
                 onClick={handleApplyType}
               >
-                Apply
+                {BULK.apply}
               </button>
             </div>
           </div>
@@ -552,12 +555,12 @@ export default function BulkBar(props: BulkBarProps) {
           >
             <div class={shell.modalHeader}>
               <h3 id="bulk-tag-heading" class={shell.modalTitle}>
-                Tag transactions
+                {BULK.tagTitle}
               </h3>
               <button
                 type="button"
                 class={shell.modalClose}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 onClick={() => setShowTagModal(false)}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -574,19 +577,22 @@ export default function BulkBar(props: BulkBarProps) {
 
             <div class={styles.drawerForm}>
               <span class={styles.inlineHint}>
-                {tagMode() === 'add' ? 'Add' : 'Remove'} tags {tagMode() === 'add' ? 'to' : 'from'}{' '}
-                <strong>{props.selectedCount}</strong> selected{' '}
-                {props.selectedCount === 1 ? 'entry' : 'entries'}.
+                {withSlots(
+                  tagMode() === 'add'
+                    ? BULK.tagsTo(props.selectedCount, slots('count'))
+                    : BULK.tagsFrom(props.selectedCount, slots('count')),
+                  { count: selected }
+                )}
               </span>
 
-              <div class={styles.segType} role="group" aria-label="Tag action">
+              <div class={styles.segType} role="group" aria-label={BULK.tagAction}>
                 <button
                   type="button"
                   class={styles.segBtn}
                   classList={{ [styles.segBtnActive]: tagMode() === 'add' }}
                   onClick={() => setTagMode('add')}
                 >
-                  Add
+                  {BULK.add}
                 </button>
                 <button
                   type="button"
@@ -594,22 +600,18 @@ export default function BulkBar(props: BulkBarProps) {
                   classList={{ [styles.segBtnActive]: tagMode() === 'remove' }}
                   onClick={() => setTagMode('remove')}
                 >
-                  Remove
+                  {BULK.remove}
                 </button>
               </div>
 
               <div ref={tagsGroup} class={styles.fieldGroup} tabindex="-1">
-                <span class={styles.fieldLabel}>Tags</span>
+                <span class={styles.fieldLabel}>{BULK.tags}</span>
                 <Show
                   when={props.tags.length > 0}
                   fallback={
-                    <Switch
-                      fallback={
-                        <span class={styles.inlineHint}>No tags yet. Create one below.</span>
-                      }
-                    >
+                    <Switch fallback={<span class={styles.inlineHint}>{BULK.noTags}</span>}>
                       <Match when={props.tagsRead === 'waiting'}>
-                        <span class={styles.inlineHint}>Loading tags...</span>
+                        <span class={styles.inlineHint}>{BULK.loadingTags}</span>
                       </Match>
                       <Match when={props.tagsRead === 'failed'}>
                         <DidNotLoad
@@ -617,7 +619,7 @@ export default function BulkBar(props: BulkBarProps) {
                           onRetry={props.onRetryTags}
                           focusTarget={() => tagsGroup}
                         >
-                          Your tags didn't load.
+                          {BULK.tagsNotLoaded}
                         </DidNotLoad>
                       </Match>
                     </Switch>
@@ -652,8 +654,8 @@ export default function BulkBar(props: BulkBarProps) {
                   <input
                     class={styles.fieldControl}
                     type="text"
-                    placeholder="Create a new tag..."
-                    aria-label="New tag name"
+                    placeholder={BULK.createTag}
+                    aria-label={BULK.newTagName}
                     data-test-id="bulk-tag-new-input"
                     value={newTagName()}
                     onInput={(e) => setNewTagName(e.currentTarget.value)}
@@ -672,7 +674,7 @@ export default function BulkBar(props: BulkBarProps) {
                       void handleCreateNewTag()
                     }}
                   >
-                    Create
+                    {BULK.create}
                   </button>
                 </div>
               </Show>
@@ -684,7 +686,7 @@ export default function BulkBar(props: BulkBarProps) {
                 class={shell.btnSecondary}
                 onClick={() => setShowTagModal(false)}
               >
-                Cancel
+                {WORDS.cancel}
               </button>
               <button
                 type="button"
@@ -695,7 +697,11 @@ export default function BulkBar(props: BulkBarProps) {
                   void handleApplyTags()
                 }}
               >
-                {applyingTags() ? 'Applying...' : tagMode() === 'add' ? 'Add tags' : 'Remove tags'}
+                {applyingTags()
+                  ? BULK.applying
+                  : tagMode() === 'add'
+                    ? BULK.addTags
+                    : BULK.removeTags}
               </button>
             </div>
           </div>
@@ -730,7 +736,7 @@ export default function BulkBar(props: BulkBarProps) {
               <button
                 type="button"
                 class={shell.modalClose}
-                aria-label="Close"
+                aria-label={WORDS.close}
                 onClick={() => setShowLoanModal(false)}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -747,14 +753,14 @@ export default function BulkBar(props: BulkBarProps) {
 
             <div class={styles.drawerForm}>
               <span class={styles.inlineHint}>
-                Move <strong>{props.selectedCount}</strong> selected{' '}
-                {props.selectedCount === 1 ? 'entry' : 'entries'} into your loan category, keep them
-                out of totals and charts, and track them in Who owes whom.
+                {withSlots(BULK.lentAbout(props.selectedCount, slots('count')), {
+                  count: selected,
+                })}
               </span>
 
               <div class={styles.fieldGroup}>
                 <label class={styles.fieldLabel} for="bulk-loan-person-select">
-                  Person
+                  {BULK.person}
                 </label>
                 <select
                   id="bulk-loan-person-select"
@@ -763,7 +769,7 @@ export default function BulkBar(props: BulkBarProps) {
                   value={loanPersonChoice()}
                   onChange={(e) => setLoanPersonChoice(e.currentTarget.value)}
                 >
-                  <option value="">Not named yet</option>
+                  <option value="">{BULK.notNamed}</option>
                   <For each={props.people ?? []}>
                     {(person) => (
                       <option
@@ -774,21 +780,21 @@ export default function BulkBar(props: BulkBarProps) {
                       </option>
                     )}
                   </For>
-                  <option value="__new__">+ New person...</option>
+                  <option value="__new__">{BULK.newPerson}</option>
                 </select>
               </div>
 
               <Show when={loanPersonChoice() === '__new__' || (props.people ?? []).length === 0}>
                 <div class={styles.fieldGroup}>
                   <label class={styles.fieldLabel} for="bulk-loan-person-new">
-                    {loanPersonChoice() === '__new__' ? 'New person name' : 'Or type a person name'}
+                    {loanPersonChoice() === '__new__' ? BULK.newPersonName : BULK.typePerson}
                   </label>
                   <input
                     id="bulk-loan-person-new"
                     type="text"
                     class={styles.fieldControl}
                     data-test-id="bulk-loan-person-input"
-                    placeholder="e.g. Ana"
+                    placeholder={BULK.personExample}
                     value={loanNewPersonName()}
                     onInput={(e) => setLoanNewPersonName(e.currentTarget.value)}
                   />
@@ -797,7 +803,7 @@ export default function BulkBar(props: BulkBarProps) {
 
               <div class={styles.fieldGroup}>
                 <label class={styles.fieldLabel} for="bulk-loan-role-select">
-                  Role
+                  {BULK.role}
                 </label>
                 <select
                   id="bulk-loan-role-select"
@@ -806,10 +812,10 @@ export default function BulkBar(props: BulkBarProps) {
                   value={loanRoleChoice()}
                   onChange={(e) => setLoanRoleChoice(e.currentTarget.value)}
                 >
-                  <option value="">Assign automatically by date</option>
-                  <option value="lent">Lent</option>
-                  <option value="borrowed">Borrowed</option>
-                  <option value="repaid">Repaid</option>
+                  <option value="">{BULK.roleByDate}</option>
+                  <option value="lent">{BULK.roleOf('lent')}</option>
+                  <option value="borrowed">{BULK.roleOf('borrowed')}</option>
+                  <option value="repaid">{BULK.roleOf('repaid')}</option>
                 </select>
               </div>
             </div>
@@ -820,7 +826,7 @@ export default function BulkBar(props: BulkBarProps) {
                 class={shell.btnSecondary}
                 onClick={() => setShowLoanModal(false)}
               >
-                Cancel
+                {WORDS.cancel}
               </button>
               <button
                 type="button"
@@ -831,7 +837,7 @@ export default function BulkBar(props: BulkBarProps) {
                   void handleApplyMarkLoan()
                 }}
               >
-                {markingLoan() ? 'Saving...' : 'Mark as a loan'}
+                {markingLoan() ? BULK.saving : BULK.markAsLoan}
               </button>
             </div>
           </div>

@@ -96,6 +96,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
 - **Analytics and Counterparties count one as one.** "Top 1 category accounts for" your spending, where Analytics said "Top 1 categories account for", and "1 one-off hidden" for the shops, where it said "1 one-offs hidden".
 - **Search calls an investment account by its name.** It said "Ib account".
+- **Marking one entry as lent or borrowed speaks of one.** It said it would keep "them" out of your totals.
 - **The wait after too many attempts counts one second as one.** Its last second said "1 seconds".
 - **Undo on a remembered word is read aloud.** While you sort an import, a screen reader heard that the word was remembered, and nothing when you took it back.
 

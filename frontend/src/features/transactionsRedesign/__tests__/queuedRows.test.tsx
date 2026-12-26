@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setProfiles } from '../../../core/appStore'
 import * as queue from '../../../core/entryQueue'
 import { keepQuickList } from '../../../core/entryQueueWrites'
-import QueuedRows, { HEADING_OFFLINE, HEADING_ONLINE, HEADING_REFUSED } from '../QueuedRows'
+import QueuedRows from '../QueuedRows'
 import type * as StorageFactory from '../../../core/storage/storageFactory'
 import type { BaseQuery } from '../transactionPager'
 
@@ -150,7 +150,7 @@ describe('QueuedRows', () => {
     hold(waiting('k-1', 'Coffee', 1), waiting('k-2', 'Bakery', 2, { amount: 12.3 }))
     show()
 
-    expect(heading()).toBe(HEADING_OFFLINE)
+    expect(heading()).toBe('Waiting for a connection')
     expect(rows().map((row) => row.textContent)).toEqual([
       expect.stringContaining('Bakery'),
       expect.stringContaining('Coffee'),
@@ -173,7 +173,7 @@ describe('QueuedRows', () => {
     net.connection = 'online'
     hold(waiting('k-1', 'Coffee', 1))
     show()
-    expect(heading()).toBe(HEADING_ONLINE)
+    expect(heading()).toBe('Waiting to be sent')
     expect(rows()[0]!.getAttribute('aria-label')).toBe('Coffee, €4.50, waiting to be sent')
   })
 
@@ -240,14 +240,14 @@ describe('QueuedRows', () => {
     const reason = 'Choose one of your accounts from the list.'
     hold(waiting('k-1', 'Coffee', 1, { refused: reason }))
     show()
-    expect(heading()).toBe(HEADING_REFUSED)
+    expect(heading()).toBe('Not saved')
 
     localStorage.setItem(
       queue.entryItem(ACCOUNT, 'k-2'),
       JSON.stringify(waiting('k-2', 'Bakery', 2))
     )
     queue.refreshWaitingEntries()
-    expect(heading()).toBe(HEADING_OFFLINE)
+    expect(heading()).toBe('Waiting for a connection')
   })
 
   it('keeps a row, and the focus on it, while the list and the others change', () => {

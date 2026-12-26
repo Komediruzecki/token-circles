@@ -1,5 +1,5 @@
-/** The bar under the list while entries are selected (BulkBar.tsx), and its menu. */
-import { defineCopy, plural } from '../../../../shared/i18n/copy'
+/** The bar under the list while entries are selected (BulkBar.tsx), its menu and its dialogs. */
+import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
   region: 'Selected transactions',
@@ -15,6 +15,65 @@ const EN = {
   lent: 'Lent or borrowed',
   reconcile: 'Mark as reconciled',
   delete: 'Delete',
+
+  // Its dialogs. `{count}` is the number in bold.
+  applyTo: plural({
+    one: 'Apply to {count} selected entry.',
+    other: 'Apply to {count} selected entries.',
+  }),
+  apply: 'Apply',
+
+  changeCategory: 'Change category',
+  newCategory: 'New category',
+  loadingCategories: 'Loading categories...',
+  categoriesNotLoaded: "Your categories didn't load.",
+  selectCategory: 'Select category...',
+  /** A pick of its own: it takes the category off. */
+  noCategory: 'No category',
+
+  newType: 'New type',
+  selectType: 'Select type...',
+  kind: select({ income: 'Income', expense: 'Expense' }),
+
+  tagTitle: 'Tag transactions',
+  tagsTo: plural({
+    one: 'Add tags to {count} selected entry.',
+    other: 'Add tags to {count} selected entries.',
+  }),
+  tagsFrom: plural({
+    one: 'Remove tags from {count} selected entry.',
+    other: 'Remove tags from {count} selected entries.',
+  }),
+  tagAction: 'Tag action',
+  add: 'Add',
+  remove: 'Remove',
+  tags: 'Tags',
+  noTags: 'No tags yet. Create one below.',
+  loadingTags: 'Loading tags...',
+  tagsNotLoaded: "Your tags didn't load.",
+  createTag: 'Create a new tag...',
+  newTagName: 'New tag name',
+  create: 'Create',
+  applying: 'Applying...',
+  addTags: 'Add tags',
+  removeTags: 'Remove tags',
+
+  lentAbout: plural({
+    one: 'Move {count} selected entry into your loan category, keep it out of totals and charts, and track it in Who owes whom.',
+    other:
+      'Move {count} selected entries into your loan category, keep them out of totals and charts, and track them in Who owes whom.',
+  }),
+  person: 'Person',
+  notNamed: 'Not named yet',
+  newPerson: '+ New person...',
+  newPersonName: 'New person name',
+  typePerson: 'Or type a person name',
+  personExample: 'e.g. Ana',
+  role: 'Role',
+  roleByDate: 'Assign automatically by date',
+  roleOf: select({ lent: 'Lent', borrowed: 'Borrowed', repaid: 'Repaid' }),
+  saving: 'Saving...',
+  markAsLoan: 'Mark as a loan',
 } as const
 
 export type BulkBarMessages = typeof EN

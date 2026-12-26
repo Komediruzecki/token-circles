@@ -14,23 +14,16 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { FILTERS } from './transactionFilters.messages'
 import styles from './TransactionsRedesign.module.css'
 import { TOOLS } from './transactionTools.messages'
 import type { ReadState } from '../../components/Figure'
 import type { Category, Tag } from '../../types/models'
 
-const SHORT_ACCOUNT_TYPES: Record<string, string> = {
-  giro: 'Checking',
-  savings: 'Savings',
-  ib: 'Investment',
-  cash: 'Cash',
-  credit: 'Credit',
-}
-
 function shortAccountMeta(type?: string): string | undefined {
   if (!type) return undefined
   const known = knownAccountType(type)
-  return known ? SHORT_ACCOUNT_TYPES[known] : undefined
+  return known && known !== 'property' ? FILTERS.kind(known) : undefined
 }
 
 export interface TransactionFilterSheetProps {
@@ -127,14 +120,12 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
             <h2 id="tx-filter-sheet-title" class={styles.drawerTitle}>
               {TOOLS.filters}
             </h2>
-            <div class={styles.drawerSub}>
-              {props.matchCount} {props.matchCount === 1 ? 'entry matches' : 'entries match'}
-            </div>
+            <div class={styles.drawerSub}>{FILTERS.matches(props.matchCount)}</div>
           </div>
           <button
             type="button"
             class={styles.drawerClose}
-            aria-label="Close filters"
+            aria-label={FILTERS.close}
             data-test-id="tx-filter-sheet-close"
             onClick={() => {
               props.onClose()
@@ -162,7 +153,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
           >
             <div class={styles.pickerHead}>
               <span class={styles.fieldLabel}>
-                Categories
+                {FILTERS.categories}
                 <Show when={props.selectedCategories.length > 0}>
                   <span class={styles.pickerCount}>({props.selectedCategories.length})</span>
                 </Show>
@@ -175,14 +166,14 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                     props.onCategoriesChange([])
                   }}
                 >
-                  Clear
+                  {FILTERS.clear}
                 </button>
               </Show>
             </div>
             <div
               class={styles.pickerChipList}
               role="group"
-              aria-label="Filter by category"
+              aria-label={FILTERS.byCategory}
               data-test-id="filter-sheet-category-list"
             >
               <button
@@ -197,7 +188,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 <Show when={props.selectedCategories.length === 0}>
                   <CheckGlyph />
                 </Show>
-                <span>All categories</span>
+                <span>{FILTERS.allCategories}</span>
               </button>
               <For each={sortedCategories()}>
                 {(cat) => {
@@ -235,7 +226,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 onRetry={props.onRetryCategories}
                 focusTarget={() => categoriesGroup}
               >
-                Your categories didn't load.
+                {FILTERS.categoriesNotLoaded}
               </DidNotLoad>
             </Show>
           </div>
@@ -249,7 +240,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
           >
             <div class={styles.pickerHead}>
               <span class={styles.fieldLabel}>
-                Accounts
+                {FILTERS.accounts}
                 <Show when={props.selectedAccountIds.length > 0}>
                   <span class={styles.pickerCount}>({props.selectedAccountIds.length})</span>
                 </Show>
@@ -262,14 +253,14 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                     props.onAccountsChange([])
                   }}
                 >
-                  Clear
+                  {FILTERS.clear}
                 </button>
               </Show>
             </div>
             <div
               class={styles.pickerChipList}
               role="group"
-              aria-label="Filter by account"
+              aria-label={FILTERS.byAccount}
               data-test-id="filter-sheet-account-list"
             >
               <button
@@ -284,7 +275,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 <Show when={props.selectedAccountIds.length === 0}>
                   <CheckGlyph />
                 </Show>
-                <span>All accounts</span>
+                <span>{FILTERS.allAccounts}</span>
               </button>
               <For each={props.accounts}>
                 {(acc) => {
@@ -325,7 +316,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 onRetry={props.onRetryAccounts}
                 focusTarget={() => accountsGroup}
               >
-                Your accounts didn't load.
+                {FILTERS.accountsNotLoaded}
               </DidNotLoad>
             </Show>
           </div>
@@ -339,7 +330,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
           >
             <div class={styles.pickerHead}>
               <span class={styles.fieldLabel}>
-                Tags
+                {FILTERS.tags}
                 <Show when={props.selectedTags.length > 0}>
                   <span class={styles.pickerCount}>({props.selectedTags.length})</span>
                 </Show>
@@ -352,16 +343,16 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                     props.onTagsChange([])
                   }}
                 >
-                  Clear
+                  {FILTERS.clear}
                 </button>
               </Show>
             </div>
             <Show
               when={props.tags.length > 0}
               fallback={
-                <Switch fallback={<p class={styles.pickerEmpty}>No tags created yet.</p>}>
+                <Switch fallback={<p class={styles.pickerEmpty}>{FILTERS.noTags}</p>}>
                   <Match when={props.tagsRead === 'waiting'}>
-                    <p class={styles.pickerEmpty}>Loading tags...</p>
+                    <p class={styles.pickerEmpty}>{FILTERS.loadingTags}</p>
                   </Match>
                   <Match when={props.tagsRead === 'failed'}>
                     <DidNotLoad
@@ -369,7 +360,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                       onRetry={props.onRetryTags}
                       focusTarget={() => tagsGroup}
                     >
-                      Your tags didn't load.
+                      {FILTERS.tagsNotLoaded}
                     </DidNotLoad>
                   </Match>
                 </Switch>
@@ -378,7 +369,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
               <div
                 class={styles.pickerChipList}
                 role="group"
-                aria-label="Filter by tag"
+                aria-label={FILTERS.byTag}
                 data-test-id="filter-sheet-tag-list"
               >
                 <button
@@ -393,7 +384,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                   <Show when={props.selectedTags.length === 0}>
                     <CheckGlyph />
                   </Show>
-                  <span>All tags</span>
+                  <span>{FILTERS.allTags}</span>
                 </button>
                 <For each={props.tags}>
                   {(tag) => {
@@ -428,11 +419,11 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
 
           <div class={styles.filterToggle}>
             <div class={styles.toggleCopy}>
-              <span class={styles.toggleTitle}>Show reconciled</span>
+              <span class={styles.toggleTitle}>{FILTERS.reconciled}</span>
             </div>
             <Toggle
               checked={props.showReconciled}
-              aria-label="Show reconciled transactions"
+              aria-label={FILTERS.reconciledSwitch}
               data-test-id="filter-sheet-reconciled"
               onChange={() => {
                 props.onToggleReconciled()
@@ -450,7 +441,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
               props.onResetFilters()
             }}
           >
-            Reset filters
+            {FILTERS.reset}
           </button>
           <button
             type="button"
@@ -460,7 +451,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
               props.onClose()
             }}
           >
-            Show {props.matchCount} {props.matchCount === 1 ? 'entry' : 'entries'}
+            {FILTERS.show(props.matchCount)}
           </button>
         </div>
       </div>

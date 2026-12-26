@@ -32,6 +32,7 @@ import {
   transactionPageParams,
 } from '../../../../shared/transactionPage'
 import { getCategorySvg, iconSvgByKey } from '../../components/CategoryIcon'
+import { WAITING } from '../../components/waitingEntries.messages'
 import { entryStatus } from '../../components/waitingEntryStatus'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { getProfiles } from '../../core/appStore'
@@ -50,6 +51,7 @@ import { keyedRows } from '../../core/keyedRows'
 import { isTotalsOnly } from '../../core/profileAccess'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import own from './QueuedRows.module.css'
+import { LIST } from './transactionList.messages'
 import styles from './TransactionsRedesign.module.css'
 import type { Accessor } from 'solid-js'
 import type { PageLookups, PageRow } from '../../../../shared/transactionPage'
@@ -97,11 +99,6 @@ interface Shown {
   /** The account's name; undefined when no list has it, null when the entry names none. */
   account: string | null | undefined
 }
-
-export const HEADING_OFFLINE = 'Waiting for a connection'
-export const HEADING_ONLINE = 'Waiting to be sent'
-/** Over entries that were all refused: none of them goes before it is fixed. */
-export const HEADING_REFUSED = 'Not saved'
 
 /** `name` of `rows` with `id`, the profile's own, from the page or else from the kept copy. */
 function lookUp(
@@ -209,20 +206,21 @@ export default function QueuedRows(props: QueuedRowsProps) {
   const rows = keyedRows(shown, (item) => item.entry.key)
 
   const heading = () => {
-    if (shown().every((item) => item.entry.refused !== undefined)) return HEADING_REFUSED
-    return online() ? HEADING_ONLINE : HEADING_OFFLINE
+    // All of them refused: none goes before it is fixed.
+    if (shown().every((item) => item.entry.refused !== undefined)) return LIST.notSaved
+    return online() ? WAITING.toBeSent : WAITING.forConnection
   }
 
   const status = (entry: WaitingEntry) => entryStatus(entry, online())
 
   const categoryLabel = (item: Shown): string | undefined => {
-    if (item.row.type === 'transfer') return 'Transfer'
-    if (typeof item.row.category_id !== 'number') return 'Uncategorized'
+    if (item.row.type === 'transfer') return LIST.transfer
+    if (typeof item.row.category_id !== 'number') return LIST.noCategory
     return item.category?.name
   }
 
   const accountLabel = (item: Shown): string | undefined =>
-    item.account === null ? 'Unassigned' : item.account
+    item.account === null ? LIST.noAccount : item.account
 
   const glyph = (item: Shown, size: number) =>
     getCategorySvg(item.category?.name || 'Uncategorized', size, item.category?.icon ?? null)
@@ -235,11 +233,15 @@ export default function QueuedRows(props: QueuedRowsProps) {
     return `-${amount(item)}`
   }
 
-  const description = (item: Shown) => item.row.description || 'Untitled entry'
+  const description = (item: Shown) => item.row.description || LIST.untitled
   const date = (item: Shown) => formatDate(item.row.date, 'dayMonth')
   const label = (item: Shown) => {
     const said = status(item.entry)
-    return `${description(item)}, ${amount(item)}, ${said.charAt(0).toLowerCase()}${said.slice(1)}`
+    return LIST.waiting({
+      what: description(item),
+      amount: amount(item),
+      state: `${said.charAt(0).toLowerCase()}${said.slice(1)}`,
+    })
   }
 
   const stateGlyph = (item: Shown) => (

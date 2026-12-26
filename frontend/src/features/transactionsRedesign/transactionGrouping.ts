@@ -12,6 +12,7 @@ import { compareText } from '../../../../shared/i18n/format'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { txBaseValue } from '../../core/currency'
 import { isoDate, localToday, parseLocalDate } from '../../utils/period'
+import { LIST } from './transactionList.messages'
 import type { PageSummary } from '../../../../shared/transactionPage'
 import type { Category, Transaction } from '../../types/models'
 
@@ -72,9 +73,9 @@ export function yesterdayOf(todayIso: string): string {
 /** Human-friendly group heading for an ISO date (`YYYY-MM-DD`) using shared/dateFormat.ts. */
 export function dayGroupLabel(dateIso: string, todayIso: string = localToday()): string {
   const key = dateIso.slice(0, 10)
-  if (!key) return 'Undated'
-  if (key === todayIso) return `Today · ${formatDate(key, 'dayMonth')}`
-  if (key === yesterdayOf(todayIso)) return `Yesterday · ${formatDate(key, 'dayMonth')}`
+  if (!key) return LIST.undated
+  if (key === todayIso) return LIST.today({ date: formatDate(key, 'dayMonth') })
+  if (key === yesterdayOf(todayIso)) return LIST.yesterday({ date: formatDate(key, 'dayMonth') })
   const todayYear = todayIso.slice(0, 4)
   if (key.slice(0, 4) === todayYear) return formatDate(key, 'dayMonth')
   return formatDate(key, 'day')
@@ -133,7 +134,7 @@ export function dayGroupNetLabel(
   currency: string = getLocalCurrency()
 ): string {
   if (!group.hasIncomeOrExpense && group.transferCount > 0) {
-    return group.transferCount === 1 ? '1 transfer' : `${group.transferCount} transfers`
+    return LIST.transfers(group.transferCount)
   }
   return formatSignedMoney(group.dailyNet, currency)
 }
@@ -205,10 +206,10 @@ export function summaryMetrics(summary: PageSummary | null | undefined): PeriodM
   }
 }
 
-/** Readable account / transfer-flow label without arrow characters. */
-/** What a forgive row shows where other rows show their account. */
+/** What a forgive row shows where other rows show their account, as the entry's sheet has it. */
 export const FORGIVEN_LOAN_LABEL = 'Forgiven loan'
 
+/** Readable account / transfer-flow label without arrow characters. */
 export function accountFlowLabel(
   tx: Pick<Transaction, 'type' | 'account_id' | 'transfer_account_id' | 'means_of_payment'> &
     Pick<Partial<Transaction>, 'forgives_person_id'>,
@@ -216,7 +217,7 @@ export function accountFlowLabel(
 ): string {
   // A row that forgives the rest of a loan is spending on no account, and is kept off accounts:
   // "Unassigned" would ask for an account it cannot take.
-  if ((tx.forgives_person_id ?? null) !== null) return FORGIVEN_LOAN_LABEL
+  if ((tx.forgives_person_id ?? null) !== null) return LIST.forgiven
   const hasAccountId = typeof tx.account_id === 'number'
   const fromName =
     (hasAccountId ? accountsById.get(tx.account_id as number) : undefined) ||
@@ -227,13 +228,13 @@ export function accountFlowLabel(
       (typeof tx.transfer_account_id === 'number'
         ? accountsById.get(tx.transfer_account_id)
         : undefined) || ''
-    if (fromName && toName) return `${fromName} to ${toName}`
-    if (fromName) return `${fromName} transfer`
-    if (toName) return `To ${toName}`
-    return 'Transfer'
+    if (fromName && toName) return LIST.fromTo({ from: fromName, to: toName })
+    if (fromName) return LIST.from({ from: fromName })
+    if (toName) return LIST.to({ to: toName })
+    return LIST.transfer
   }
   if (!fromName && hasAccountId && accountsById.size === 0) return ''
-  return fromName || 'Unassigned'
+  return fromName || LIST.noAccount
 }
 
 /** Count of secondary filters active (used for the mobile Filters button badge). */
