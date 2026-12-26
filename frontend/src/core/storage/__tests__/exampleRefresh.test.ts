@@ -16,6 +16,7 @@ import {
   exampleEdits,
   getDB,
   refreshExampleProfiles,
+  resetExampleProfiles,
   seedDemoProfiles,
 } from '../idb'
 import { routeApiRequest } from '../localApiRouter'
@@ -41,6 +42,38 @@ beforeEach(async () => {
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
   await seedDemoProfiles()
 }, 120_000)
+
+describe('the currency of the examples', () => {
+  const said = async () => {
+    const db = await getDB()
+    const rows = await Promise.all(
+      (['accounts', 'transactions', 'account_anchors'] as const).map((store) => db.getAll(store))
+    )
+    return rows.map((all) => [...new Set((all as Row[]).map((row) => row.currency))])
+  }
+
+  it('is euros until one is chosen', async () => {
+    expect(await said()).toEqual([['EUR'], ['EUR'], ['EUR']])
+  })
+
+  // An account in another one is named by the next restore, "was in EUR": the app's own samples were.
+  it('is the one this browser counts in, for a refresh and for one example that comes back', async () => {
+    const db = await getDB()
+    await db.put('settings', { key: 'currency', value: 'USD' })
+    await refreshExampleProfiles()
+    expect(await said()).toEqual([['USD'], ['USD'], ['USD']])
+
+    // One that comes back brings its transfers to and from the others with it.
+    for (const id of (await profiles()).values()) await resetExampleProfiles(id)
+    expect(await said()).toEqual([['USD'], ['USD'], ['USD']])
+
+    const [first] = [...(await profiles()).values()]
+    await db.put('settings', { key: 'currency', value: 'CHF' })
+    await resetExampleProfiles(first!)
+    const accounts = (await db.getAllFromIndex('accounts', 'by_profile', first!)) as Row[]
+    expect([...new Set(accounts.map((row) => row.currency))]).toEqual(['CHF'])
+  })
+})
 
 describe('seed version', () => {
   it('records the version that seeded the examples, so they are not stale', async () => {
