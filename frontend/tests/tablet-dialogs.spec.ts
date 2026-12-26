@@ -96,6 +96,8 @@ for (const viewport of [
       for (const [name, route, open] of DIALOGS) {
         await openPage(page, route)
         await open(page)
+        // Off the dialog: an "i" that comes up under a resting mouse opens, and Escape shuts that first.
+        await page.mouse.move(1, 1)
         const dialog = page.locator(OPEN).last()
         await expect(dialog, name).toBeVisible({ timeout: 10_000 })
         // The sheet slides in; measure where it stops. What follows a scroll (a track's faded end)

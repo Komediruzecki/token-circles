@@ -82,10 +82,10 @@ describe("the add-transaction form's accounts", () => {
       const offered = choicesOf(host.querySelector<HTMLElement>('[data-test-id="tx-account"]')!)
       // The name, and what it is at the row's end.
       expect(offered.map((choice) => choice.label)).toEqual([
-        'EverydayGiro / checking',
-        'Old currentGiro / checking',
-        'VisaCredit card',
-        'Sock drawerOther account',
+        'Everyday Giro / checking',
+        'Old current Giro / checking',
+        'Visa Credit card',
+        'Sock drawer Other account',
       ])
     })
   })

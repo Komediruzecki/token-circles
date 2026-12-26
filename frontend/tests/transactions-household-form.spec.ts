@@ -30,11 +30,11 @@ async function asProfile<T>(
   return (await res.json()) as T
 }
 
-/** The ids a question of the form offers, "None" left out. */
+/** The ids a question of the form offers, no answer and "Uncategorized" left out. */
 async function offered(page: Page, testId: string): Promise<number[]> {
   return (await choicesOf(page.getByTestId('tx-modal'), testId))
     .map((choice) => choice.value)
-    .filter((v) => v !== '')
+    .filter((v) => v !== '' && v !== 'none')
     .map(Number)
 }
 

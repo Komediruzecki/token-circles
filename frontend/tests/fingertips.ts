@@ -112,7 +112,12 @@ export async function small(
 
         el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
         const box = el.getBoundingClientRect()
-        const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+        let x = box.left + box.width / 2
+        const y = box.top + box.height / 2
+        // A line that is one press, as a form's switch is, has its "i" standing on it. Where the "i"
+        // is at the line's middle, the finger's room is looked for beside it.
+        const info = document.elementFromPoint(x, y)?.closest('[data-info-tip]')
+        if (info && !el.contains(info) && box.width >= 4 * REACH) x += box.width / 4
         if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue
         const label = (el as HTMLInputElement).labels?.[0] ?? el.closest('label')
         const takes = (dx: number, dy: number) => {

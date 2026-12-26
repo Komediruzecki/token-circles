@@ -28,6 +28,7 @@ import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { removeToast, toasts } from '../../core/toastStore'
+import { UNCATEGORIZED } from '../transactionForm'
 import type { Transaction } from '../../types/models'
 
 // Personal (1) is active; Family (2) is ticked as well. Family's list comes first, and has a
@@ -156,9 +157,11 @@ async function openAddForm() {
 const question = (testId: string) =>
   host.querySelector<HTMLButtonElement>(`[data-test-id="${testId}"]`)!
 
-/** The ids a question of the form offers. */
+/** The ids a question of the form offers. "Uncategorized", the last category, has none. */
 const offered = (testId: string) =>
-  choicesOf(question(testId)).map((choice) => Number(choice.value))
+  choicesOf(question(testId))
+    .filter((choice) => choice.value !== UNCATEGORIZED)
+    .map((choice) => Number(choice.value))
 
 /** The drawer is on the page only while it is open. */
 const formIsOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
