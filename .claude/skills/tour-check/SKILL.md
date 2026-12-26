@@ -140,8 +140,9 @@ uploaded log.
 ## Architecture (where things live)
 
 - **Tours & steps**: `src/core/spotlightStore.ts` — `SPOTLIGHT_TOURS`, built through the
-  `step(key, page, title, description, placement)` helper, which produces the
-  `[data-tour="<key>"]` selector and sets `requiredPage`.
+  `step(anchor, page, placement)` helper, which produces the `[data-tour="<anchor>"]` selector
+  and sets `requiredPage`. What a step says is under its anchor in
+  `src/components/tourSteps.messages.ts`, which loads with the tour's own chunk.
 - **Engine**: `src/components/Spotlight.tsx` — resolves the target with a MutationObserver
   (~6s budget, so a lazy page chunk has time to mount), draws an SVG backdrop with a cutout
   plus a glow rect, and renders a `targetMissing` banner when the selector never resolves.

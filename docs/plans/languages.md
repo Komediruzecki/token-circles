@@ -113,6 +113,7 @@ In the way:
    An import's log keeps what it said in the language the import ran in.
    And what an import says while it reads and once it ran, the button that starts it, and
    the summary a bank's statement opens on. The history keeps the name an import was given in English.
+   And the guided tours: what each step says (`components/tourSteps.messages.ts`), and what a tour is called.
    And the Import page, but for the review of the categories that the preview draws
    (`features/categoryReview/`): the ways in, Map columns, the preview with what the import found, the
    card it leaves, the imports and deleted rows so far, the saved sheets, and the editor of the bank

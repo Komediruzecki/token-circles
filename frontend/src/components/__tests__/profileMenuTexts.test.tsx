@@ -271,14 +271,5 @@ describe('the buttons at the top right, word for word', () => {
   })
 })
 
-// Profiles' names and their initials, and the page tour's name, which has not moved.
-noPlainWordIsLeft(SCENES, [
-  'Flat',
-  'Studio',
-  'Cabin',
-  'Example Mid Income',
-  'Fl',
-  'F',
-  'EM',
-  'Budgets',
-])
+// Profiles' names and their initials.
+noPlainWordIsLeft(SCENES, ['Flat', 'Studio', 'Cabin', 'Example Mid Income', 'Fl', 'F', 'EM'])

@@ -228,8 +228,8 @@ const NAMED: readonly Scene[] = [
 ]
 const SCENES: readonly Scene[] = [...STEADY, ...NAMED]
 
-/** Names a person gave, and the tour's name, which core/spotlightStore.ts still says in English. */
-const THEIRS = ['Village', 'Yacht', 'Pot 1', 'Pot 2', 'Pot 3', 'Home', ': Retirement']
+/** Names a person gave. */
+const THEIRS = ['Village', 'Yacht', 'Pot 1', 'Pot 2', 'Pot 3', 'Home']
 
 setTheStage({ now: new Date('2026-12-25T09:00:00') })
 

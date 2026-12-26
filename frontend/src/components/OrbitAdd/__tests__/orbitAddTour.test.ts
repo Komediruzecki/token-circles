@@ -62,10 +62,11 @@ describe('the tour steps with the add button drawn', () => {
     ])
   })
 
-  it('keeps their titles and pages', () => {
+  it('keeps their pages, and the anchor they have their titles by', () => {
     for (const s of steps.filter((s) => HEADER_ADD_ANCHORS.includes(anchorOf(s.targetSelector)))) {
       const shown = addButtonStep(s)
-      expect([shown.title, shown.requiredPage]).toEqual([s.title, s.requiredPage])
+      expect(s.anchor).toBe(anchorOf(s.targetSelector))
+      expect([shown.anchor, shown.requiredPage]).toEqual([s.anchor, s.requiredPage])
     }
   })
 

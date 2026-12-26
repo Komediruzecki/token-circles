@@ -2,6 +2,7 @@
 import { defineCopy } from '../../../shared/i18n/copy'
 
 const EN = {
+  dashboard: 'Dashboard',
   budgets: 'Budgets',
   transactions: 'Transactions',
   categories: 'Categories',
@@ -11,9 +12,16 @@ const EN = {
   goals: 'Savings goals',
   analytics: 'Analytics',
   progress: 'Progress',
+  counterparties: 'Counterparties',
   compound: 'Compound interest',
   emergency: 'Emergency fund',
   grossNet: 'Gross to net',
+  bills: 'Bills',
+  portfolio: 'Portfolio',
+  settings: 'Settings',
+  importData: 'Import data',
+  // The pages that work something out, as one group.
+  calculators: 'Calculators',
 } as const
 
 export type PagesMessages = typeof EN

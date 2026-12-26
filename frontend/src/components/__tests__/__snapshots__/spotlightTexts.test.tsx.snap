@@ -1,0 +1,469 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > the buttons, and a step with nothing to point at 1`] = `
+{
+  "last": [
+    "Step 4 of 4",
+    "What if",
+    "Try a bit more each month or a one-off payment, and see how much sooner the loan is done and how much interest that saves.",
+    "End tour",
+    "Back",
+    "Finish",
+  ],
+  "notHere": [
+    "This step's feature isn't visible on the current page. Click Next to continue, or navigate to the relevant page and the highlight will appear.",
+    "Step 1 of 4",
+    "Loans",
+    "Every loan you are paying off: what is still owed, what goes out each month and which one ends next.",
+    "End tour",
+    "Back",
+    "Next",
+  ],
+}
+`;
+
+exports[`in English > what the tour of accounts says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Accounts",
+      "Manage your bank, savings, investment, and cash accounts in one view.",
+    ],
+    [
+      "Step 2 of 4",
+      "Balances",
+      "Total balance across all accounts, split into cash, savings and investments, and credit.",
+    ],
+    [
+      "Step 3 of 4",
+      "Your accounts",
+      "Accounts grouped by role with current balances and latest activity. Select any account to inspect its history.",
+    ],
+    [
+      "Step 4 of 4",
+      "Add an account",
+      "Create giro, savings, investment, or cash accounts with a starting balance and date.",
+    ],
+  ],
+  "nothingYet": [
+    "Add your first checking, savings, investment, cash, or credit account here to track balances and history.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of analytics says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Analytics",
+      "Deep-dive your spending with annual charts, a calendar heatmap, and a cash-flow diagram.",
+    ],
+    [
+      "Step 2 of 4",
+      "Category trends",
+      "Compare monthly income and expenses across the selected year and inspect category totals.",
+    ],
+    [
+      "Step 3 of 4",
+      "Spending heatmap",
+      "Daily spending intensity across the year. Darker cells mean higher spending, and clicking a day lists its entries.",
+    ],
+    [
+      "Step 4 of 4",
+      "Cash flow",
+      "Where the money of the period you picked came from and where it went. Press a row for its entries.",
+    ],
+  ],
+  "nothingYet": [
+    "Record or import transactions for this year to populate monthly trends, the daily spending heatmap, and the cash-flow diagram.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of bills says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 3",
+      "Bills",
+      "Track recurring bills and subscriptions with due dates and payment status.",
+    ],
+    [
+      "Step 2 of 3",
+      "Add a bill",
+      "Create a recurring bill or subscription with an amount, frequency, due date, and category.",
+    ],
+    [
+      "Step 3 of 3",
+      "Bills, subscriptions & calendar",
+      "Switch between regular bills, a subscriptions overview with monthly totals, and a due-date calendar.",
+    ],
+  ],
+  "nothingYet": [],
+}
+`;
+
+exports[`in English > what the tour of budgets says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Budgets",
+      "Zero-based budgeting: plan monthly category limits and track budgeted vs. actual spending.",
+    ],
+    [
+      "Step 2 of 4",
+      "Month",
+      "Move between months, or copy last month to start with your previous limits.",
+    ],
+    [
+      "Step 3 of 4",
+      "Summary",
+      "Income, allocated, spent, remaining, and unallocated totals across all categories.",
+    ],
+    [
+      "Step 4 of 4",
+      "Category allocations",
+      "Per-category monthly limits and spending pace bars. Edit any limit inline to recalculate your pace live.",
+    ],
+  ],
+  "nothingYet": [
+    "Add expense categories or build a starter plan from recent spending to set monthly category limits here.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of calculators says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 6",
+      "Compound interest",
+      "Model investment growth by adjusting principal, monthly contribution, rate, and years.",
+    ],
+    [
+      "Step 2 of 6",
+      "Emergency fund",
+      "Size an emergency fund based on your monthly expenses.",
+    ],
+    [
+      "Step 3 of 6",
+      "Rent vs buy",
+      "Compare renting against buying a home with detailed financial projections.",
+    ],
+    [
+      "Step 4 of 6",
+      "Gross to net",
+      "What reaches your account from a Croatian gross pay, or the gross a net takes.",
+    ],
+    [
+      "Step 5 of 6",
+      "Car costs",
+      "What your car costs you by the month, the kilometre and the year, with the value it loses.",
+    ],
+    [
+      "Step 6 of 6",
+      "Housing",
+      "Find affordable housing costs from your income, expenses, and savings goals.",
+    ],
+  ],
+  "nothingYet": [],
+}
+`;
+
+exports[`in English > what the tour of categories says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 3",
+      "Categories",
+      "Manage income and expense categories with colors, icons, and tax-deductible flags.",
+    ],
+    [
+      "Step 2 of 3",
+      "Add a category",
+      "Create a category with a name, color, icon, and type (income or expense).",
+    ],
+    [
+      "Step 3 of 3",
+      "Your categories",
+      "Each row shows the color, icon, name, type, spending, and linked monthly budget limit.",
+    ],
+  ],
+  "nothingYet": [
+    "Add your first income or expense category here to organize transactions and link monthly budget limits.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of counterparties says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 2",
+      "Counterparties",
+      "See who owes who, aggregated from the beneficiary and payor fields across your transactions.",
+    ],
+    [
+      "Step 2 of 2",
+      "Balances & table",
+      "Review net balances and activity across people, organizations, and shops, with a sortable directory below.",
+    ],
+  ],
+  "nothingYet": [
+    "Transactions with a beneficiary or payor appear here once recorded, grouped into people, organizations, and shops.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of dashboard says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Dashboard",
+      "Your financial command center: income, expenses, and net balance at a glance.",
+    ],
+    [
+      "Step 2 of 4",
+      "Time period",
+      "Switch timeframe with the period arrows or open the period picker. Charts update instantly.",
+    ],
+    [
+      "Step 3 of 4",
+      "Summary metrics",
+      "Net worth, income, expenses, and kept balance for the selected period. Pick a row to update the chart.",
+    ],
+    [
+      "Step 4 of 4",
+      "Charts",
+      "Your net worth over time and 12 months of income, expenses, and savings. Pick a metric in Summary to switch views, and hover for details.",
+    ],
+  ],
+  "nothingYet": [
+    "Your net worth, income, expenses, and savings appear here as soon as you add an account or transaction.",
+    "Your 12-month history and net worth trend plot here once you record transactions or account balances.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of goals says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 3",
+      "Savings goals",
+      "Set financial targets with deadlines and track progress toward each one.",
+    ],
+    [
+      "Step 2 of 3",
+      "Add a goal",
+      "Create a savings goal with a target amount, an optional deadline, and a starting balance.",
+    ],
+    [
+      "Step 3 of 3",
+      "Your goals",
+      "Each card shows the name, target, progress ring, and projected completion date.",
+    ],
+  ],
+  "nothingYet": [
+    "Add your first savings goal here to track progress rings, monthly contributions, and projected completion dates.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of import says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 2",
+      "Import data",
+      "Bring in transactions from a bank statement, CSV/XLSX file, pasted CSV, or Google Sheets.",
+    ],
+    [
+      "Step 2 of 2",
+      "Import methods",
+      "Pick a source (bank statement, file upload, pasted CSV, or Google Sheets URL), then map columns and preview before importing.",
+    ],
+  ],
+  "nothingYet": [],
+}
+`;
+
+exports[`in English > what the tour of loans says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Loans",
+      "Every loan you are paying off: what is still owed, what goes out each month and which one ends next.",
+    ],
+    [
+      "Step 2 of 4",
+      "Add a loan",
+      "Enter the amount borrowed, the rate, the term in months and when the first payment is due.",
+    ],
+    [
+      "Step 3 of 4",
+      "Your loans",
+      "Each card shows how much is repaid, what is still owed and when the loan is done. Open one to see it in full. The arrow on its edge shows its payments with today marked, and its three-dot menu adds an extra payment or lists every payment.",
+    ],
+    [
+      "Step 4 of 4",
+      "What if",
+      "Try a bit more each month or a one-off payment, and see how much sooner the loan is done and how much interest that saves.",
+    ],
+  ],
+  "nothingYet": [
+    "Add your first loan here to track payoff dates, remaining balance, and test extra payments with What if.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of portfolio says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 3",
+      "Portfolio",
+      "Track your stock and ETF holdings with live prices from Yahoo Finance.",
+    ],
+    [
+      "Step 2 of 3",
+      "Holdings",
+      "Ticker, shares, cost basis, current price, market value, and gain/loss for each holding.",
+    ],
+    [
+      "Step 3 of 3",
+      "Refresh prices",
+      "Pull the latest prices from Yahoo Finance; gain/loss recalculates live.",
+    ],
+  ],
+  "nothingYet": [
+    "Add your first stock, ETF, bond, or commodity holding here to track shares, cost basis, and live market value.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of progress says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Progress",
+      "Your seven circles, your years and your badges, all worked out from your own entries.",
+    ],
+    [
+      "Step 2 of 4",
+      "Your next step",
+      "The one step your circles point to now, with the reason in your own figures.",
+    ],
+    [
+      "Step 3 of 4",
+      "Your seven circles",
+      "From Clear picture out to More than enough, each with your own figure. Open one to see what it checks.",
+    ],
+    [
+      "Step 4 of 4",
+      "Prints",
+      "Twelve tracked months in a row make a print: your year drawn as a seal, petal by petal.",
+    ],
+  ],
+  "nothingYet": [],
+}
+`;
+
+exports[`in English > what the tour of retirement says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Retirement",
+      "Project your retirement savings and track progress toward your target.",
+    ],
+    [
+      "Step 2 of 4",
+      "Add a goal",
+      "Set your current age, target age, monthly contribution, and expected return.",
+    ],
+    [
+      "Step 3 of 4",
+      "Your assumptions",
+      "Every figure here is editable, and the chart redraws as you change it. What we could work out from your accounts and transactions is filled in already.",
+    ],
+    [
+      "Step 4 of 4",
+      "Your retirement goals",
+      "Each card shows the target, current savings, and progress toward dedicated retirement pots.",
+    ],
+  ],
+  "nothingYet": [
+    "Add dedicated retirement goals such as an early retirement fund or pension bridge to track them alongside your projection.",
+  ],
+}
+`;
+
+exports[`in English > what the tour of settings says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 5",
+      "Settings",
+      "Your preferences, your account, your profiles and your data.",
+    ],
+    [
+      "Step 2 of 5",
+      "Settings tabs",
+      "General: appearance, currency and reminders. Account: email, security and your plan. Household: profiles and sharing. Data: backups, exports, storage and API access. About: version and tours.",
+    ],
+    [
+      "Step 3 of 5",
+      "Currency",
+      "Set the display currency used throughout the app.",
+    ],
+    [
+      "Step 4 of 5",
+      "Theme",
+      "Choose one of four, or let this device decide between dark and light.",
+    ],
+    [
+      "Step 5 of 5",
+      "Storage mode",
+      "In Data: switch between your account (cloud) and this browser only.",
+    ],
+  ],
+  "nothingYet": [],
+}
+`;
+
+exports[`in English > what the tour of transactions says 1`] = `
+{
+  "filled": [
+    [
+      "Step 1 of 4",
+      "Transactions",
+      "View, add, edit, and delete every transaction in one place.",
+    ],
+    [
+      "Step 2 of 4",
+      "Add a transaction",
+      "Open the quick-add form here, or press Ctrl+Shift+T from anywhere.",
+    ],
+    [
+      "Step 3 of 4",
+      "Smart filters",
+      "Filter by category, account, tags, type, or reconciled status, or search descriptions and counterparties.",
+    ],
+    [
+      "Step 4 of 4",
+      "Transaction table",
+      "Entries grouped by date with category icons, account flow, and amounts. Select entries to reveal bulk actions.",
+    ],
+  ],
+  "nothingYet": [
+    "Your transactions appear here grouped by date once you add an entry or import a bank statement.",
+  ],
+}
+`;

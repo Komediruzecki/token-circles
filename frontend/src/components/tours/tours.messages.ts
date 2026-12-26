@@ -1,7 +1,7 @@
 /**
  * Tours: the path of guided tours, the money basics beside it, and the words in the basics' pictures
  * (TourSelectionModal.tsx, TourPath.tsx, MoneyBasics.tsx, TourArt.tsx). The tours' own names are in
- * core/spotlightStore.ts.
+ * core/pages.messages.ts.
  */
 import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
