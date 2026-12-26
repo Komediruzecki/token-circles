@@ -93,6 +93,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A profile shows the currency its first account gave it.** After a look at a profile in another currency, its amounts said that one until you reloaded the page, and a statement was refused in the account just made for it.
 - **Example data is in the currency you chose.** Refreshed, its accounts and entries came back in euros.
 - **The wait after too many attempts counts one second as one.** Its last second said "1 seconds".
+- **Undo on a remembered word is read aloud.** While you sort an import, a screen reader heard that the word was remembered, and nothing when you took it back.
 
 ## [6.1.0] — 2026-12-25
 

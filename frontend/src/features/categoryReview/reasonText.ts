@@ -1,11 +1,15 @@
 /** Why a category is offered or a row was filed (shared/filing/decide.ts), in a few words. */
 import { foldText } from '../../../../shared/filing/words'
+import { formatNumber } from '../../../../shared/i18n/format'
+import { REVIEW } from './categoryReview.messages'
 import type { FilingReason } from '../../../../shared/filing/decide'
 
-const rowsOf = (count: number): string => `${count} earlier ${count === 1 ? 'row' : 'rows'}`
-
-const share = (agreeing: number, of: number): string =>
-  agreeing === of ? rowsOf(of) : `${agreeing} of ${rowsOf(of)}`
+const share = (agreeing: number, of: number): string => {
+  const n = formatNumber(of)
+  return agreeing === of
+    ? REVIEW.earlierRows(of, { n })
+    : REVIEW.someEarlierRows(of, { some: formatNumber(agreeing), n })
+}
 
 /** The words as the row itself spells them: the reader drops their marks and capitals. */
 export function spelled(words: string, text: string): string {
@@ -20,22 +24,22 @@ export function spelled(words: string, text: string): string {
 export function reasonText(reason: FilingReason, text = ''): string {
   switch (reason.by) {
     case 'history': {
-      const said = share(reason.agreeing, reason.of)
-      return reason.words ? `“${spelled(reason.words, text)}”: ${said}` : said
+      const rows = share(reason.agreeing, reason.of)
+      return reason.words ? REVIEW.wordInRows({ word: spelled(reason.words, text), rows }) : rows
     }
     case 'keyword': {
-      const keyword = reason.keyword.replace(/^\[|\]$/g, '')
-      if (!keyword) return 'Your import rules'
-      if (reason.own) return `Your word “${keyword}”`
+      const word = reason.keyword.replace(/^\[|\]$/g, '')
+      if (!word) return REVIEW.yourRules
+      if (reason.own) return REVIEW.yourWord({ word })
       return reason.rows === 0
-        ? `“${keyword}” in the text`
-        : `“${keyword}”: ${share(reason.right, reason.rows)}`
+        ? REVIEW.inText({ word })
+        : REVIEW.wordInRows({ word, rows: share(reason.right, reason.rows) })
     }
     case 'words':
-      return `“${spelled(reason.word, text)}” in earlier rows`
+      return REVIEW.inEarlierRows({ word: spelled(reason.word, text) })
     case 'remembered':
-      return reason.match === 'word' ? `Your word “${reason.text}”` : 'Your choice for this payee'
+      return reason.match === 'word' ? REVIEW.yourWord({ word: reason.text }) : REVIEW.yourChoice
     case 'refund':
-      return `Refund: ${reason.rows} ${reason.rows === 1 ? 'purchase' : 'purchases'} there`
+      return REVIEW.refund(reason.rows, { n: formatNumber(reason.rows) })
   }
 }

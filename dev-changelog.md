@@ -724,6 +724,10 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   and the account, what a plan doesn't hold, and test mails (`shared/*Answers.messages.ts`). A request the
   app never makes ("transaction_ids array is required"), a deployment that isn't set up, and what is wrong
   inside a backup's file stay in English.
+- **The review of an import's categories has moved** (`features/categoryReview/categoryReview.messages.ts`),
+  and with it the last of the Import page and setup. Why a category is offered is a sentence for each
+  reason (`reasonText.ts`), and what teaching a word did is read aloud in the page's language. Undo on a
+  taught word read the word once it was gone, which threw: nothing was read aloud. It takes the word first.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

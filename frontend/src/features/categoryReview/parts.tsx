@@ -5,6 +5,7 @@ import { foldText } from '../../../../shared/filing/words'
 import { compareText, formatNumber } from '../../../../shared/i18n/format'
 import CategoryIcon from '../../components/CategoryIcon'
 import { formatCurrency } from '../../core/api'
+import { REVIEW } from './categoryReview.messages'
 import styles from './CategoryReview.module.css'
 import { choiceOf, keyOfCategory, totalsOf } from './review'
 import type { Accessor } from 'solid-js'
@@ -44,9 +45,6 @@ export function Glyph(props: { name: keyof typeof ICONS; size?: number; class?: 
     </svg>
   )
 }
-
-export const plural = (count: number, one: string): string =>
-  `${formatNumber(count)} ${count === 1 ? one : `${one}s`}`
 
 const signed = (amount: number, currency: string, type: ReviewPayee['type']): string =>
   `${type === 'income' ? '+' : '-'}${formatCurrency(Math.abs(amount), currency as Currency)}`
@@ -93,7 +91,7 @@ export function PayeeRows(props: { payee: ReviewPayee; most?: number }) {
         )}
       </For>
       <Show when={more() > 0}>
-        <li class={styles.moreRows}>{formatNumber(more())} more</li>
+        <li class={styles.moreRows}>{REVIEW.moreRows({ n: formatNumber(more()) })}</li>
       </Show>
     </ul>
   )
@@ -129,7 +127,7 @@ export function offerOptions(
     options.push({
       key: `given|${given}`,
       name: given,
-      label: `Keep ${given}`,
+      label: REVIEW.keep({ name: given }),
       icon: null,
       choice: { name: given },
       offer: null,
@@ -176,7 +174,7 @@ export function otherOptions(
 }
 
 export const otherTypeLabel = (payee: ReviewPayee): string =>
-  payee.type === 'expense' ? 'Income categories' : 'Expense categories'
+  payee.type === 'expense' ? REVIEW.incomeCategories : REVIEW.expenseCategories
 
 export function OptionIcon(props: { option: Pick<PickOption, 'name' | 'icon'>; size?: number }) {
   return <CategoryIcon name={props.option.name} icon={props.option.icon} size={props.size ?? 16} />
@@ -229,7 +227,7 @@ export function PickField(props: {
 }) {
   const [naming, setNaming] = createSignal(false)
   let field!: HTMLInputElement
-  const label = () => (naming() ? 'Name of the new category' : 'Find a category')
+  const label = () => (naming() ? REVIEW.newName : REVIEW.find)
   const add = () => {
     const name = props.picker.newName()
     if (name !== null) props.onPick({ name })
@@ -269,8 +267,8 @@ export function PickField(props: {
         />
       </label>
       <button type="button" class={styles.btn} data-test-id="category-new" onClick={add}>
-        <Show when={props.picker.newName()} fallback="New category">
-          {(name) => <span class={styles.newName}>Add “{name()}”</span>}
+        <Show when={props.picker.newName()} fallback={REVIEW.newCategory}>
+          {(name) => <span class={styles.newName}>{REVIEW.add({ name: name() })}</span>}
         </Show>
       </button>
     </div>

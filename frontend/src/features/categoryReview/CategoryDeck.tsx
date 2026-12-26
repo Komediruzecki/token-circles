@@ -7,8 +7,11 @@
  */
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { formatNumber } from '../../../../shared/i18n/format'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { REVIEW } from './categoryReview.messages'
 import styles from './CategoryReview.module.css'
 import {
   createPicker,
@@ -18,7 +21,6 @@ import {
   otherTypeLabel,
   PayeeRows,
   PickField,
-  plural,
   rawText,
   shutOnEscape,
 } from './parts'
@@ -115,7 +117,7 @@ export function CategoryDeck(props: {
           class={styles.deck}
           role="dialog"
           aria-modal="true"
-          aria-label="Go through"
+          aria-label={REVIEW.goThrough}
           tabindex="-1"
           data-test-id="category-deck"
           on:keydown={onKeyDown}
@@ -128,12 +130,15 @@ export function CategoryDeck(props: {
               />
             </span>
             <span class={styles.step} data-test-id="category-deck-step" role="status">
-              {Math.min(at() + 1, order.length)} of {order.length}
+              {REVIEW.step({
+                n: formatNumber(Math.min(at() + 1, order.length)),
+                total: formatNumber(order.length),
+              })}
             </span>
             <button
               type="button"
               class={styles.iconBtn}
-              aria-label="Close"
+              aria-label={WORDS.close}
               data-test-id="category-deck-close"
               onClick={() => {
                 props.onClose()
@@ -150,8 +155,8 @@ export function CategoryDeck(props: {
               <div class={styles.deckEnd} data-test-id="category-deck-end">
                 <h2 class={styles.deckName}>
                   {skipped() === 0
-                    ? 'Nothing left to sort'
-                    : `${plural(skipped(), 'payee')} skipped`}
+                    ? REVIEW.nothingLeft
+                    : REVIEW.skipped(skipped(), { n: formatNumber(skipped()) })}
                 </h2>
                 <button
                   type="button"
@@ -172,7 +177,7 @@ export function CategoryDeck(props: {
                     data-test-id="category-deck-back"
                     onClick={back}
                   >
-                    Back
+                    {REVIEW.back}
                   </button>
                   <button
                     type="button"
@@ -182,7 +187,7 @@ export function CategoryDeck(props: {
                       props.onClose()
                     }}
                   >
-                    Show the list
+                    {REVIEW.showList}
                   </button>
                 </div>
               </div>
@@ -210,7 +215,7 @@ export function CategoryDeck(props: {
                     data-test-id="category-deck-back"
                     onClick={back}
                   >
-                    Back
+                    {REVIEW.back}
                   </button>
                   <button
                     type="button"
@@ -220,7 +225,7 @@ export function CategoryDeck(props: {
                       go(at() + 1)
                     }}
                   >
-                    Skip
+                    {REVIEW.skip}
                   </button>
                 </div>
               </>

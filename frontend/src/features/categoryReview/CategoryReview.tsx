@@ -26,6 +26,7 @@ import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { CategoryDeck } from './CategoryDeck'
+import { REVIEW } from './categoryReview.messages'
 import styles from './CategoryReview.module.css'
 import {
   Glyph,
@@ -33,7 +34,6 @@ import {
   offerOptions,
   OptionIcon,
   optionOf,
-  plural,
   rawText,
   rowCount,
   shutOnEscape,
@@ -66,6 +66,17 @@ interface CategoryReviewProps {
   end: DeckEnd
 }
 
+const rowsText = (payees: readonly ReviewPayee[]): string => {
+  const rows = rowCount(payees)
+  return REVIEW.rows(rows, { n: formatNumber(rows) })
+}
+
+const payeesAndRows = (payees: readonly ReviewPayee[]): string =>
+  REVIEW.payeesAndRows({
+    payees: REVIEW.payees(payees.length, { n: formatNumber(payees.length) }),
+    rows: rowsText(payees),
+  })
+
 /** Nothing at all while every row has its category from the file. */
 export function CategoryReview(props: CategoryReviewProps) {
   return (
@@ -85,7 +96,8 @@ function ReviewSection(props: CategoryReviewProps) {
   const [filedOpen, setFiledOpen] = createSignal(false)
   const [most, setMost] = createSignal(PAGE)
   /** What teaching a word did, said once to a screen reader. */
-  const [said, setSaid] = createSignal('')
+  const [said, setSaid] = createSignal<() => string>(() => '')
+  const announce = (says: () => string) => setSaid(() => says)
   let section!: HTMLElement
   let findField: HTMLInputElement | undefined
   const rowButtons = new Map<string, HTMLButtonElement>()
@@ -193,13 +205,12 @@ function ReviewSection(props: CategoryReviewProps) {
 
   const title = () =>
     left().length === 0
-      ? 'Nothing left to sort'
+      ? REVIEW.nothingLeft
       : props.first
-        ? `${plural(left().length, 'payee')} to sort`
-        : 'Needs a category'
+        ? REVIEW.toSort(left().length, { n: formatNumber(left().length) })
+        : REVIEW.needsCategory
   const count = () => {
-    const rows = plural(rowCount(left()), 'row')
-    return props.first ? rows : `${plural(left().length, 'payee')}, ${rows}`
+    return props.first ? rowsText(left()) : payeesAndRows(left())
   }
 
   /** A payee in the open list: its offers, or what was picked for it. */
@@ -244,7 +255,7 @@ function ReviewSection(props: CategoryReviewProps) {
                 review={review}
                 payee={payee}
                 categories={props.categories}
-                announce={setSaid}
+                announce={announce}
               />
             }
             onUndo={() => {
@@ -262,7 +273,7 @@ function ReviewSection(props: CategoryReviewProps) {
     <section
       ref={section}
       class={styles.review}
-      aria-label="Categories"
+      aria-label={REVIEW.categories}
       data-test-id="category-review"
       on:keydown={onKeyDown}
     >
@@ -272,7 +283,7 @@ function ReviewSection(props: CategoryReviewProps) {
         aria-live="polite"
         data-test-id="category-review-said"
       >
-        {said()}
+        {said()()}
       </span>
       <div class={styles.columns} classList={{ [styles.wide]: wide() && shown() !== null }}>
         <div class={styles.stack}>
@@ -286,9 +297,9 @@ function ReviewSection(props: CategoryReviewProps) {
                     </h2>
                     <InfoTip
                       overhang
-                      label="About sorting"
+                      label={REVIEW.about}
                       testId="category-review-info"
-                      text="A payee you leave open comes in without a category and waits in Transactions. Later imports learn from what you pick here."
+                      text={REVIEW.info}
                     />
                   </InfoTipRow>
                   <Show when={left().length > 0}>
@@ -320,7 +331,7 @@ function ReviewSection(props: CategoryReviewProps) {
                       data-test-id="category-review-go-through"
                       onClick={() => setDeck(true)}
                     >
-                      Go through {formatNumber(left().length)}
+                      {REVIEW.goThroughN({ n: formatNumber(left().length) })}
                     </button>
                   </Show>
                 </Show>
@@ -339,11 +350,13 @@ function ReviewSection(props: CategoryReviewProps) {
                             onClick={pickGroup}
                           >
                             <Glyph name="check" />
-                            File {plural(review.group().length, 'payee')}
+                            {REVIEW.filePayees(review.group().length, {
+                              n: formatNumber(review.group().length),
+                            })}
                           </button>
                           <Show when={review.hidden() > 0}>
                             <span class={styles.meta}>
-                              then {formatNumber(review.hidden())} more
+                              {REVIEW.thenMore({ n: formatNumber(review.hidden()) })}
                             </span>
                           </Show>
                         </li>
@@ -352,19 +365,23 @@ function ReviewSection(props: CategoryReviewProps) {
                         {(press) => (
                           <li class={styles.press}>
                             <span class={styles.meta} role="status">
-                              Filed {plural(press().count, 'payee')} together
+                              {REVIEW.filedTogether(press().count, {
+                                n: formatNumber(press().count),
+                              })}
                             </span>
                             <button
                               type="button"
                               class={styles.linkBtn}
-                              aria-label={`Undo ${plural(press().count, 'payee')}`}
+                              aria-label={REVIEW.undoPayees(press().count, {
+                                n: formatNumber(press().count),
+                              })}
                               data-test-id="category-review-undo-group"
                               onClick={() => {
                                 press().undo()
                                 focusRow(payee)
                               }}
                             >
-                              Undo all
+                              {REVIEW.undoAll}
                             </button>
                           </li>
                         )}
@@ -383,7 +400,7 @@ function ReviewSection(props: CategoryReviewProps) {
                   data-test-id="category-review-more"
                   onClick={() => setMost(most() + PAGE)}
                 >
-                  Show {Math.min(PAGE, review.others().length - most())} more
+                  {REVIEW.showMore({ n: Math.min(PAGE, review.others().length - most()) })}
                 </button>
               </Show>
             </div>
@@ -400,11 +417,8 @@ function ReviewSection(props: CategoryReviewProps) {
                 onClick={() => setFiledOpen(!filedOpen())}
               >
                 <span class={styles.headText}>
-                  <span class={styles.title}>Filed</span>
-                  <span class={styles.meta}>
-                    {plural(review.filed().length, 'payee')},{' '}
-                    {plural(rowCount(review.filed()), 'row')}
-                  </span>
+                  <span class={styles.title}>{REVIEW.filed}</span>
+                  <span class={styles.meta}>{payeesAndRows(review.filed())}</span>
                 </span>
                 <Glyph name="chevron" size={18} class={filedOpen() ? styles.up : undefined} />
               </button>
@@ -419,7 +433,7 @@ function ReviewSection(props: CategoryReviewProps) {
                             review={review}
                             payee={payee}
                             categories={props.categories}
-                            announce={setSaid}
+                            announce={announce}
                           />
                         }
                         option={(() => {
@@ -510,8 +524,8 @@ interface PayeeRowProps {
 const whyOf = (payee: ReviewPayee): string => {
   const first = payee.rows[0]!
   const reason = payee.offers[0]?.reason
-  const parts = [payee.rows.length > 1 ? plural(payee.rows.length, 'row') : '']
-  if (payee.given) parts.push(`${payee.given} on the sheet`)
+  const parts = [payee.rows.length > 1 ? rowsText([payee]) : '']
+  if (payee.given) parts.push(REVIEW.onTheSheet({ name: payee.given }))
   if (reason) parts.push(reasonText(reason, first.description))
   else {
     // Nothing is known of it: when it was, and the bank's own text, are what a person knows it by.
@@ -553,7 +567,7 @@ function LikelyPayee(props: PayeeRowProps & { categories: readonly PickableCateg
       <button
         type="button"
         class={`${styles.chip} ${styles.chipOn}`}
-        aria-label={`${option().name}, change the category for ${props.payee.payee}`}
+        aria-label={REVIEW.change({ category: option().name, payee: props.payee.payee })}
         data-test-id="category-review-change"
         onClick={() => {
           props.onOpen()
@@ -573,7 +587,7 @@ function OpenPayee(
     onPick: (choice: CategoryChoice) => void
   }
 ) {
-  const more = () => (props.options.length > 0 ? 'Another category' : 'Choose a category')
+  const some = () => props.options.length > 0
   return (
     <li
       class={styles.payee}
@@ -581,7 +595,11 @@ function OpenPayee(
       data-test-id="category-review-payee"
     >
       <PayeeLine {...props} />
-      <div class={styles.chips} role="group" aria-label={`Category for ${props.payee.payee}`}>
+      <div
+        class={styles.chips}
+        role="group"
+        aria-label={REVIEW.categoryFor({ payee: props.payee.payee })}
+      >
         <For each={props.options}>
           {(option, at) => (
             <button
@@ -606,15 +624,19 @@ function OpenPayee(
         <button
           type="button"
           class={styles.chip}
-          classList={{ [styles.chipMore]: props.options.length > 0 }}
+          classList={{ [styles.chipMore]: some() }}
           data-test-id="category-review-all"
-          aria-label={`${more()} for ${props.payee.payee}`}
+          aria-label={
+            some()
+              ? REVIEW.anotherFor({ payee: props.payee.payee })
+              : REVIEW.chooseFor({ payee: props.payee.payee })
+          }
           onClick={() => {
             props.onOpen()
           }}
         >
           <Glyph name="grid" />
-          {more()}
+          {some() ? REVIEW.another : REVIEW.choose}
         </button>
       </div>
     </li>
@@ -657,19 +679,19 @@ function DonePayee(
       <button
         type="button"
         class={styles.linkBtn}
-        aria-label={`Undo ${props.payee.payee}`}
+        aria-label={REVIEW.undoPayee({ payee: props.payee.payee })}
         data-test-id="category-review-undo"
         onClick={() => {
           props.onUndo()
         }}
       >
-        Undo
+        {REVIEW.undo}
       </button>
       <div class={styles.doneWord}>
         <Show when={props.byWord}>
           {(word) => (
             <span class={styles.wordNote} data-test-id="category-review-by-word">
-              By “{spelled(word(), props.payee.rows[0]!.description)}”
+              {REVIEW.byWord({ word: spelled(word(), props.payee.rows[0]!.description) })}
             </span>
           )}
         </Show>
