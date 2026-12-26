@@ -14,6 +14,7 @@ import {
   KindTrack,
   LineForm,
   LineIcon,
+  lineStyles,
   SeveralLine,
   SwitchLine,
   TextLine,
@@ -1244,6 +1245,34 @@ describe('the other kinds of line', () => {
     expect(track.getAttribute('aria-invalid')).toBe('true')
     press(focused(), 'ArrowRight')
     expect(track.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  it('four kinds stand two by two, three in a row', () => {
+    const across = (kinds: readonly string[]) => {
+      const asks = createForm({
+        initial: { kind: kinds[0]! },
+        send: () => Promise.resolve(),
+        failure: 'Not saved.',
+      })
+      const undraw = render(
+        () => (
+          <KindTrack
+            form={asks}
+            name="kind"
+            label="Type"
+            kinds={kinds.map((value) => ({ value, label: value }))}
+            value={asks.values.kind}
+            onChoose={(kind) => asks.set('kind', kind)}
+          />
+        ),
+        host
+      )
+      const pairs = asked(host, 'Type').parentElement!.classList.contains(lineStyles.twoByTwo!)
+      undraw()
+      return pairs
+    }
+    expect(across(['expense', 'income', 'transfer'])).toBe(false)
+    expect(across(['lend', 'borrow', 'paid back', 'pay back'])).toBe(true)
   })
 
   it('a fact offers what can be done about it once, keeps the focus, and says when it failed', async () => {
