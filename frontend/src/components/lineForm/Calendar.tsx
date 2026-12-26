@@ -26,12 +26,18 @@ const CELLS = 42
 export interface CalendarProps {
   /** The day chosen, YYYY-MM-DD, or ''. */
   value: string
-  onChoose: (day: string) => void
+  /** `last` when it was chosen as the month's last day, whichever that is. */
+  onChoose: (day: string, last?: boolean) => void
   /**
    * Which days it offers at its foot: ahead for what falls due, behind for what happened, far for what takes
    * months or years.
    */
   looks: 'ahead' | 'behind' | 'far'
+  /**
+   * It comes again on the same day of every month, and nothing but the day says which. The last day of a
+   * month of 30 is only its 30th then, so that one is offered as "Last day" in a month of 31 alone.
+   */
+  everyMonth?: boolean
   id: string
   labelledBy: string
   testId?: string
@@ -40,7 +46,11 @@ export interface CalendarProps {
 const monthOf = (day: string) => day.slice(0, 7)
 
 /** The days most people mean: the next 1st and 15th and the month's end, today and yesterday, or in a year. */
-export function quickDays(today: string, looks: CalendarProps['looks']) {
+export function quickDays(
+  today: string,
+  looks: CalendarProps['looks'],
+  everyMonth = false
+): { day: string; name: string; last?: boolean }[] {
   if (looks === 'far')
     return [
       { day: addCalendarMonths(today, 6), name: LINE.halfYear },
@@ -55,13 +65,16 @@ export function quickDays(today: string, looks: CalendarProps['looks']) {
     return here > today ? here : `${shiftMonth(monthOf(today), 1)}-${two}`
   }
   const [year, month] = today.split('-').map(Number)
-  const last = `${monthOf(today)}-${String(daysInMonth(year!, month!)).padStart(2, '0')}`
+  const days = daysInMonth(year!, month!)
+  const last = `${monthOf(today)}-${days}`
   return [
     now,
     ...[next(1), next(15)]
       .sort()
       .map((date) => ({ day: date, name: formatDate(date, 'dayMonth') })),
-    ...(last === today ? [] : [{ day: last, name: LINE.lastDay }]),
+    ...(last === today || (everyMonth && days < 31)
+      ? []
+      : [{ day: last, name: LINE.lastDay, last: true }]),
   ]
 }
 
@@ -224,13 +237,13 @@ export default function Calendar(props: CalendarProps) {
         </For>
       </div>
       <div class={styles.quick}>
-        <For each={quickDays(today, props.looks)}>
+        <For each={quickDays(today, props.looks, props.everyMonth)}>
           {(quick) => (
             <button
               type="button"
               class={styles.pick}
               onClick={() => {
-                props.onChoose(quick.day)
+                props.onChoose(quick.day, quick.last)
               }}
             >
               {quick.name}

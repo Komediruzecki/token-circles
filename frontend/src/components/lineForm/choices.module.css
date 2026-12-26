@@ -30,6 +30,11 @@
   border-color: var(--action);
   outline: 1px solid var(--action);
 }
+@media (pointer: coarse) {
+  .find {
+    height: 44px;
+  }
+}
 
 .nothing {
   margin: 0;

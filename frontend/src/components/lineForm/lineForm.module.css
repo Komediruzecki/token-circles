@@ -462,13 +462,18 @@
 
 /* What kind of thing it is, before the line begins. */
 .kinds {
-  display: flex;
   margin: 2px 0 12px;
 }
-.kinds > button {
+.kinds > :first-child {
+  display: flex;
+}
+.kinds > :first-child > button {
   flex: 1 1 0;
   min-width: max-content;
   text-align: center;
+}
+.kinds > .error {
+  padding: 8px 0 0;
 }
 
 /* The questions a form can go without, under the line until they are wanted. */

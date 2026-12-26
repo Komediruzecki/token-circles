@@ -241,6 +241,17 @@ describe('adding a housing expense', () => {
     })
   })
 
+  it('takes 29 February without a year, whichever year it is', async () => {
+    await openDialog()
+    type(field('Name'), 'Flat')
+    type(field('Monthly amount'), '40')
+    type(field('Due date'), '29 feb')
+    submit()
+    await vi.waitFor(async () => {
+      expect(await housings()).toEqual([expect.objectContaining({ due_date: '02-29' })])
+    })
+  })
+
   it('says a refusal of the day or the month at the one question that asks for both', async () => {
     await openDialog()
     type(field('Name'), 'Flat')
