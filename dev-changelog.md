@@ -415,11 +415,18 @@ none` as a declaration without a value, so in the build every date row kept its 
 
 - **The form sends `amount_local` where it follows from the answers** (`localOf`, `features/transactionForm.ts`): the
   amount at the rate for a new entry, and for an edit whose currency or rate changed, the amount itself for one put into
-  the base currency. One typed goes before either. Left out, both runtimes took the amount as it stood for a new entry and
-  kept the old one for an edit, so a dollar entry changed to euros still moved its account by the old sum.
+  the base currency and for one in another whose rate nobody gave. One typed goes before either. Left out, both runtimes
+  took the amount as it stood for a new entry and kept the old one for an edit, so a dollar entry changed to euros still
+  moved its account by the old sum.
 - **The rate goes with its currency** (`rateToSend`). An edit into a third currency with no rate typed is sent as a new
   entry is stored, at 1: left out, both runtimes kept the old currency's rate. With what it came to typed and no rate, the
   rate is the one that makes it so, and a later change of the amount moves along with it.
+- **A sum that is meant says so** (`keepsLocalAmount` in an edit's body, read by `checkTransactionEdit`, never stored). A
+  field sent with the value its row has is no change, and a new amount takes the local amount along: €100 put into $108.70
+  with the €100 typed was stored as €108.70. A row sent back whole without the word is read as before, and so is an edit
+  from an older app.
+- **A new entry in another currency without a rate names its sum too.** Without one the browser's list and figures took a
+  rate of their own for it (`convertToBase`), while the form and the account took the amount.
 - **What the question says is what will be stored** (`countsAs`): the body the form would send, and where that leaves the
   sum to the runtimes, their own step (`editedLocalAmount`).
 - **A copy keeps the rate of its entry, and a sum typed for it** (`copiedValues`). It was sent at a rate of 1.

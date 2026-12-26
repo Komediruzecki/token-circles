@@ -199,7 +199,7 @@ function keepsItsRate(values: TransactionFormValues, opened: Transaction): boole
  * that is blank what another currency or rate makes of it. An entry put into the person's own
  * currency comes to its amount, one in another to its amount at the rate, or to its amount again while
  * nobody knows the rate. Undefined leaves it to the runtimes, which move a stored one along with the
- * amount (shared/transactionSchema.ts, editedLocalAmount) and take the amount itself for a new one.
+ * amount (shared/transactionSchema.ts, editedLocalAmount).
  */
 function localOf(values: TransactionFormValues, opened: Transaction | null) {
   const typed = amountOf(values.amount_local)
@@ -210,7 +210,7 @@ function localOf(values: TransactionFormValues, opened: Transaction | null) {
   const amount = amountOf(values.amount, opened?.amount)
   if (currency === base) return was === base ? undefined : amount
   if (opened && currency === was && keepsItsRate(values, opened)) return undefined
-  return atItsRate(values, opened) ?? (opened && currency !== was ? amount : undefined)
+  return atItsRate(values, opened) ?? (currency !== was ? amount : undefined)
 }
 
 export interface CountsAs {
@@ -251,6 +251,7 @@ export function transactionBody(
   opened: Transaction | null = null
 ): Record<string, unknown> {
   const transfer = values.type === 'transfer'
+  const local = localOf(values, opened)
   return {
     type: values.type,
     description: values.description.trim(),
@@ -262,7 +263,9 @@ export function transactionBody(
     account_id: values.account_id ?? undefined,
     beneficiary: values.beneficiary,
     payor: values.payor,
-    amount_local: localOf(values, opened),
+    amount_local: local,
+    // Also when it is the one the row has: a new amount would take that along.
+    keepsLocalAmount: opened !== null && local !== undefined ? true : undefined,
     exchange_rate: rateToSend(values, opened),
     notes: values.notes,
     person_id: transfer ? null : values.person_id,

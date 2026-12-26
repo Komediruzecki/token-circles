@@ -320,6 +320,77 @@ describe('an edit', () => {
     }
   )
 
+  it('whose rate is cleared keeps the sum it was saved with', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    type(byTestId('tx-exchange-rate'), '')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Saved as €92.00.')
+    type(byTestId('tx-description'), 'Hotel, two nights')
+    await hotel({ description: 'Hotel, two nights', exchange_rate: 0.92, amount_local: 92 })
+  })
+
+  // The sum it has already is no change to it, and both runtimes worked it out anew for the amount.
+  it('of another amount keeps the sum it had, when that is what is typed', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    type(byTestId('tx-amount'), '105')
+    type(byTestId('tx-amount-local'), '92')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('')
+    await hotel({ amount: 105, exchange_rate: 0.92, amount_local: 92 })
+  })
+
+  it.each([
+    [
+      'what it came to',
+      async () => {
+        type(byTestId('tx-amount-local'), '82.40')
+      },
+    ],
+    [
+      'the rate that makes it so',
+      async () => {
+        type(byTestId('tx-exchange-rate'), '0.824')
+        expect(saidOf(byTestId('tx-amount-local'))).toBe('Comes to €82.40 at this rate.')
+      },
+    ],
+  ])('in euros put into dollars keeps the euros, by %s', async (_by, answer) => {
+    await mountPage()
+    await editRow('Weekly groceries')
+    byTestId('line-add-currency').click()
+    give(byTestId('tx-currency'), 'USD')
+    type(byTestId('tx-amount'), '100')
+    await answer()
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(PLAIN)).toMatchObject({
+        currency: 'USD',
+        amount: 100,
+        exchange_rate: 0.824,
+        amount_local: 82.4,
+      })
+    })
+  })
+
+  it('in one’s own currency says no second sum, also where its rate is not 1', async () => {
+    await (
+      await getDB()
+    ).put('transactions', { ...(await stored(FX)), currency: 'EUR', amount_local: 100 } as never)
+    await mountPage()
+    await editRow('Hotel')
+    expect(byTestId('tx-exchange-rate').value).toBe('0.92')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('')
+  })
+
+  it('of a row that names no currency leaves what it counts as', async () => {
+    await (
+      await getDB()
+    ).put('transactions', { ...(await stored(FX)), currency: null, exchange_rate: 1 } as never)
+    await mountPage()
+    await editRow('Hotel')
+    type(byTestId('tx-description'), 'Hotel, two nights')
+    await hotel({ description: 'Hotel, two nights', amount: 100, amount_local: 92 })
+  })
+
   it('put into a third currency with what it came to has the rate that makes it so', async () => {
     await mountPage()
     await editRow('Hotel')
@@ -471,6 +542,20 @@ describe('a copy of an entry in another currency', () => {
     await duplicate()
     expect(saidOf(byTestId('tx-amount-local'))).toBe('Comes to €92.00 at this rate.')
     await copied({ currency: 'USD', amount: 100, exchange_rate: 0.92, amount_local: 92 })
+  })
+
+  // Dollars changed to euros kept the sum in dollars once.
+  it('in one’s own currency counts as its amount, whatever the first was saved as', async () => {
+    await (
+      await getDB()
+    ).put('transactions', { ...(await stored(FX)), currency: 'EUR', exchange_rate: 1 } as never)
+    await duplicate()
+    save()
+    await vi.waitFor(async () => {
+      const row = await storedBy('Hotel, again')
+      expect(row).toMatchObject({ currency: 'EUR', amount: 100 })
+      expect(row!.amount_local ?? row!.amount).toBe(100)
+    })
   })
 
   it('counts as what was typed for the first', async () => {
@@ -741,6 +826,25 @@ describe('a new entry the form refuses', () => {
     expect(saidOf(byTestId('tx-amount'))).toBe(message)
     expect(document.activeElement).toBe(byTestId('tx-amount'))
     expect(await storedBy('Market run')).toBeUndefined()
+  })
+
+  // Left out, this browser's list took a rate of its own for it, and the account took the amount.
+  it('in another currency without a rate is saved as the sum it says it counts as', async () => {
+    await mountPage()
+    await openAddFormWithAccount()
+    fillExpense('Sample market', '20')
+    byTestId('line-add-currency').click()
+    give(byTestId('tx-currency'), 'GBP')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Counts as €20.00 until you enter it.')
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Sample market')).toMatchObject({
+        currency: 'GBP',
+        amount: 20,
+        exchange_rate: 1,
+        amount_local: 20,
+      })
+    })
   })
 
   it('in another currency counts as its amount at the rate typed', async () => {

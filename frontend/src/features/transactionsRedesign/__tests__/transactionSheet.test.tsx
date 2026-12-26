@@ -299,6 +299,22 @@ describe('one that can only be looked at', () => {
       .map(said)
     expect(live.filter((name) => !/^(Close|How much money|Matched)/.test(name))).toEqual([])
   })
+  it('says what it is saved as, and nothing about a rate where no sum was saved', () => {
+    const shown = (amount_local: number | null) => {
+      const tx = { ...INCOME, currency: 'USD', amount: 100, amount_local, exchange_rate: 0.92 }
+      const { txForm } = mountSheet({
+        mode: 'readonly',
+        readOnlyReason: "This is another profile's entry.",
+        transaction: tx as Transaction,
+      })
+      txForm.reset(transactionValues(tx as Transaction))
+      const text = document.body.textContent
+      disposers.pop()?.()
+      return text
+    }
+    expect(shown(92)).toContain('Saved as €92.00.')
+    expect(shown(null)).not.toMatch(/Saved as|Comes to|Counts as/)
+  })
 })
 
 describe('its choices, until they are read', () => {

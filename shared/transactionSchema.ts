@@ -339,6 +339,10 @@ export function checkTransactionCreate(
  * row it leaves behind is checked as a whole, unchanged fields included: the balances are
  * reversed and applied again from it. A transfer made into anything else loses its destination.
  *
+ * A body that names a local amount and says `keepsLocalAmount` means that one, also when the row has
+ * it already: the Transactions form does, where a person typed what a new amount came to. Without it
+ * the body is a row sent back whole, and its local amount follows a new amount.
+ *
  * `stored` is the row as either runtime holds it, or the body a form opened with.
  */
 export function checkTransactionEdit(
@@ -352,6 +356,11 @@ export function checkTransactionEdit(
   for (const field of EDIT_FIELDS) {
     const raw = record[field];
     if (raw !== undefined && !holds(field, raw, row[field], defaults)) changed[field] = raw;
+  }
+  // The local amount the row has is no change to it, and a new amount would take it along
+  // (editedLocalAmount). Said to be meant, it is the one the row is to have.
+  if (record.keepsLocalAmount === true && changed.amount !== undefined) {
+    changed.amount_local = record.amount_local;
   }
   const read = readFields(changed, EDIT_FIELDS, defaults, true);
   const patch = read.value as TransactionEdit;
