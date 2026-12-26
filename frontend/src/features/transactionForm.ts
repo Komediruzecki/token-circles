@@ -15,8 +15,13 @@
  * An edit checks only what it changes, against the row it opened (decision 2), as the runtimes do:
  * a row an import stored with an amount of three decimals can still have its description changed.
  */
+import { FORGIVE_MESSAGES } from '../../../shared/peopleForgive'
 import { fieldErrorsOf } from '../../../shared/refusal'
-import { checkTransactionCreate, checkTransactionEdit } from '../../../shared/transactionSchema'
+import {
+  checkTransactionCreate,
+  checkTransactionEdit,
+  editedLocalAmount,
+} from '../../../shared/transactionSchema'
 import { getLocalCurrency } from '../core/api'
 import {
   readAmount,
@@ -117,6 +122,16 @@ export function transactionValues(row: Transaction): TransactionFormValues {
   }
 }
 
+/** A new entry like a stored one: in another currency it counts as much as that does. */
+export function copiedValues(row: Transaction): TransactionFormValues {
+  const values = transactionValues(row)
+  const local = row.amount_local
+  const foreign = values.currency !== getLocalCurrency()
+  return foreign && typeof local === 'number' && local !== countsAs(values, null)?.amount
+    ? { ...values, amount_local: writeAmount(local) }
+    : values
+}
+
 /**
  * A new entry from what the quick entry had when the person asked for more fields
  * (core/transactionDraft.ts), over `blank`, the values a new entry opens with. The note is the
@@ -159,6 +174,21 @@ function atItsRate(values: TransactionFormValues, opened: Transaction | null): n
   return Math.round(amount * rate * 100) / 100
 }
 
+/** The rate to send. Left blank it is worked out from both amounts, once what it came to is typed. */
+function rateToSend(values: TransactionFormValues, opened: Transaction | null) {
+  const typed = rateOf(values.exchange_rate)
+  if (typed !== undefined) return typed
+  const amount = amountOf(values.amount, opened?.amount)
+  const local = amountOf(values.amount_local)
+  if (typeof amount === 'number' && typeof local === 'number' && amount > 0 && local > 0) {
+    return Number((local / amount).toPrecision(8))
+  }
+  // Left out, an edit keeps the row's rate, and that is another currency's now.
+  return opened !== null && currencyOf(values) !== currencyOf(opened) ? 1 : undefined
+}
+
+const currencyOf = (of: { currency?: string | null }) => of.currency || getLocalCurrency()
+
 /** Whether the rate is the one an edit opened with, as the form wrote it. */
 function keepsItsRate(values: TransactionFormValues, opened: Transaction): boolean {
   return values.exchange_rate === writeQuantity(opened.exchange_rate ?? 1)
@@ -167,25 +197,52 @@ function keepsItsRate(values: TransactionFormValues, opened: Transaction): boole
 /**
  * The amount in the person's own currency, which is what moves the balance: the one typed, or while
  * that is blank what another currency or rate makes of it. An entry put into the person's own
- * currency comes to its amount, one in another to its amount at the rate. Undefined leaves it to the
- * runtimes, which move a stored one along with the amount (shared/transactionSchema.ts,
- * editedLocalAmount) and take the amount itself for a new one.
+ * currency comes to its amount, one in another to its amount at the rate, or to its amount again while
+ * nobody knows the rate. Undefined leaves it to the runtimes, which move a stored one along with the
+ * amount (shared/transactionSchema.ts, editedLocalAmount) and take the amount itself for a new one.
  */
 function localOf(values: TransactionFormValues, opened: Transaction | null) {
   const typed = amountOf(values.amount_local)
   if (typed !== undefined) return typed
   const base = getLocalCurrency()
-  const currency = values.currency || base
-  const was = opened ? opened.currency || base : base
-  if (currency === base) return was === base ? undefined : amountOf(values.amount, opened?.amount)
+  const currency = currencyOf(values)
+  const was = opened ? currencyOf(opened) : base
+  const amount = amountOf(values.amount, opened?.amount)
+  if (currency === base) return was === base ? undefined : amount
   if (opened && currency === was && keepsItsRate(values, opened)) return undefined
-  return atItsRate(values, opened) ?? undefined
+  return atItsRate(values, opened) ?? (opened && currency !== was ? amount : undefined)
+}
+
+export interface CountsAs {
+  /** In the person's own currency. */
+  amount: number
+  /** It is saved so, its rate makes it so, or nobody knows its rate and it counts as it stands. */
+  as: 'saved' | 'rated' | 'itself'
+}
+
+/** What these values count as once they are saved, by the steps the runtimes take. Null with no amount. */
+export function countsAs(
+  values: TransactionFormValues,
+  opened: Transaction | null
+): CountsAs | null {
+  const body = transactionBody(values, opened)
+  const { amount } = body
+  if (typeof amount !== 'number') return null
+  let local = body.amount_local
+  if (local === undefined && opened !== null) {
+    if (amount === opened.amount && typeof opened.amount_local === 'number') {
+      return { amount: opened.amount_local, as: 'saved' }
+    }
+    local = editedLocalAmount(opened, { amount, exchange_rate: body.exchange_rate })
+  }
+  if (typeof local !== 'number') return { amount, as: 'itself' }
+  return { amount: local, as: local === atItsRate(values, opened) ? 'rated' : 'itself' }
 }
 
 /**
  * The body for these values: every field the form shows, so an edit can clear one. A blank exchange
- * rate is left out rather than sent blank, and so is a blank local amount that nothing follows from
- * (`localOf`): the edit form opens with none, and sent blank it would clear the row's. A category goes
+ * rate that nothing follows from (`rateToSend`) is left out rather than sent blank, and so is a blank
+ * local amount (`localOf`): the edit form opens with none, and sent blank it would clear the row's. A category goes
  * only with income and expenses, a destination only with a transfer. `opened` is the row an edit
  * opened: its amount goes back as stored while the field still shows it as it opened.
  */
@@ -206,7 +263,7 @@ export function transactionBody(
     beneficiary: values.beneficiary,
     payor: values.payor,
     amount_local: localOf(values, opened),
-    exchange_rate: rateOf(values.exchange_rate),
+    exchange_rate: rateToSend(values, opened),
     notes: values.notes,
     person_id: transfer ? null : values.person_id,
     loan_role: transfer ? null : values.loan_role,
@@ -248,10 +305,17 @@ export function checkTransactionForm(
   const M = TRANSACTION_FORM
   if (!values.description.trim()) fields.description = M.description
   if (!values.date.trim()) fields.date = M.date
+  const forgives = (opened?.forgives_person_id ?? null) !== null
+  if (forgives && values.type !== 'expense') {
+    // The runtimes keep it an expense, on no account: what another type needs is not asked for.
+    delete fields.account_id
+    delete fields.transfer_account_id
+    fields.type = FORGIVE_MESSAGES.rowForgives
+    return fields
+  }
   if (values.type !== 'transfer') {
     if (values.category_id === null) fields.category_id = M.category
-    // A row that forgives a loan is on no account and the runtimes keep it off one.
-    if (values.account_id === null && (opened?.forgives_person_id ?? null) === null) {
+    if (values.account_id === null && !forgives) {
       fields.account_id = values.type === 'income' ? M.accountIncome : M.accountExpense
     }
   }

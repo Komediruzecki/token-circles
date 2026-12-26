@@ -131,7 +131,8 @@ export interface Form<T extends FormValues> {
 
 const FOCUSABLE =
   'input:not([type="hidden"]):not([disabled]), select:not([disabled]), ' +
-  'textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  // Of a group moved through with the arrows, the one that Tab reaches.
+  'textarea:not([disabled]), button:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
 
 /** The entries that actually say something. */
 function messages(errors: Readonly<Record<string, string | undefined>>): [string, string][] {

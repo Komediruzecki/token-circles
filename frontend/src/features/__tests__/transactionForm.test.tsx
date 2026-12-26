@@ -296,6 +296,62 @@ describe('an edit', () => {
     })
   })
 
+  /** Waits until the hotel is saved so, and says what its balance moves by. */
+  const hotel = async (saved: Row): Promise<void> => {
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(FX)).toMatchObject(saved)
+    })
+  }
+
+  // The rate it has is the old currency's: kept, the pounds counted as so many dollars.
+  it.each([
+    ['100', '€100.00', 100],
+    ['200', '€200.00', 200],
+  ])(
+    'put into a third currency with no rate counts as its amount, as it says: %s',
+    async (amount, says, counts) => {
+      await mountPage()
+      await editRow('Hotel')
+      give(byTestId('tx-currency'), 'GBP')
+      if (amount !== '100') type(byTestId('tx-amount'), amount)
+      expect(saidOf(byTestId('tx-amount-local'))).toBe(`Counts as ${says} until you enter it.`)
+      await hotel({ currency: 'GBP', amount: counts, exchange_rate: 1, amount_local: counts })
+    }
+  )
+
+  it('put into a third currency with what it came to has the rate that makes it so', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    give(byTestId('tx-currency'), 'GBP')
+    type(byTestId('tx-amount-local'), '117.50')
+    await hotel({ currency: 'GBP', amount: 100, exchange_rate: 1.175, amount_local: 117.5 })
+  })
+
+  it('of another amount says what that comes to, before it is saved so', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Saved as €92.00.')
+    type(byTestId('tx-amount'), '200')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Comes to €184.00 at this rate.')
+    // On the way to 0.95 it is no rate yet.
+    type(byTestId('tx-exchange-rate'), '0')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Counts as €200.00 until you enter it.')
+    type(byTestId('tx-exchange-rate'), '0.92')
+    await hotel({ amount: 200, exchange_rate: 0.92, amount_local: 184 })
+  })
+
+  it('keeps its rate when its own currency is chosen again, and no sum typed for another', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    type(byTestId('tx-exchange-rate'), '0.9')
+    give(byTestId('tx-currency'), 'USD')
+    expect(byTestId('tx-exchange-rate').value).toBe('0.9')
+    type(byTestId('tx-amount-local'), '91.15')
+    give(byTestId('tx-currency'), 'EUR')
+    await hotel({ currency: 'EUR', amount: 100, exchange_rate: 1, amount_local: 100 })
+  })
+
   it('says under the type why it cannot be another', async () => {
     await (
       await getDB()
@@ -308,13 +364,22 @@ describe('an edit', () => {
     } as never)
     await mountPage()
     await editRow('Sample forgiven')
-    give(byTestId('tx-type-selector'), 'income')
-    give(byTestId('tx-category'), String(SALARY))
+    const type = byTestId('tx-type-selector')
+    give(type, 'income')
     save()
     await vi.waitFor(() => {
-      expect(saidOf(byTestId('tx-type-selector'))).toBe(FORGIVE_MESSAGES.rowForgives)
+      expect(saidOf(type)).toBe(FORGIVE_MESSAGES.rowForgives)
     })
-    expect(byTestId('tx-type-selector').contains(document.activeElement)).toBe(true)
+    // On the one that is chosen, where the arrows lead on from.
+    expect(document.activeElement?.textContent).toBe('Income')
+    // Nothing is asked for that such an entry has no question for: the account of a transfer.
+    give(type, 'transfer')
+    save()
+    await flush()
+    expect(saidOf(type)).toBe(FORGIVE_MESSAGES.rowForgives)
+    expect(byTestId('tx-modal').textContent).not.toContain('Choose the account')
+    give(type, 'expense')
+    expect(saidOf(type)).toBe('')
     expect(await stored(PLAIN)).toMatchObject({ type: 'expense' })
   })
 
@@ -384,6 +449,40 @@ function fillExpense(description = 'Market run', amount = '23.50'): void {
  * With the categories unread, the form called every entry Uncategorized, and a lent one moved out
  * of its loan category: any save asked "Move out of loans?", and a yes cleared the person.
  */
+describe('a copy of an entry in another currency', () => {
+  const duplicate = async () => {
+    await mountPage()
+    await editRow('Hotel')
+    byTestId('tx-drawer-more').click()
+    byTestId('tx-duplicate-btn').click()
+    await vi.waitFor(() => {
+      expect(byTestId('tx-modal').textContent).toContain('Duplicate transaction')
+    })
+    type(byTestId('tx-description'), 'Hotel, again')
+  }
+  const copied = async (saved: Row) => {
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Hotel, again')).toMatchObject(saved)
+    })
+  }
+
+  it('counts as much as the first, at its rate', async () => {
+    await duplicate()
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Comes to €92.00 at this rate.')
+    await copied({ currency: 'USD', amount: 100, exchange_rate: 0.92, amount_local: 92 })
+  })
+
+  it('counts as what was typed for the first', async () => {
+    await (
+      await getDB()
+    ).put('transactions', { ...(await stored(FX)), amount_local: 93.1 } as never)
+    await duplicate()
+    expect(byTestId('tx-amount-local').value).toBe('93.1')
+    await copied({ amount: 100, exchange_rate: 0.92, amount_local: 93.1 })
+  })
+})
+
 describe('an edit whose categories did not load', () => {
   const LENDING = 13
   const LENT = 44
@@ -660,6 +759,19 @@ describe('a new entry the form refuses', () => {
         amount_local: 18.4,
       })
     })
+  })
+
+  it('takes a day alone for the last one there was, not for one to come', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-28T10:00:00'))
+      await mountPage()
+      await openAddFormWithAccount()
+      type(byTestId('tx-date'), '30')
+      expect(valueOf(byTestId('tx-date'))).toBe('2026-11-30')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('asks for the date it happened', async () => {

@@ -96,6 +96,7 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
   blankTransaction,
   checkTransactionForm,
+  copiedValues,
   draftValues,
   inLoanCategory,
   savedMessage,
@@ -869,7 +870,7 @@ export default function TransactionsRedesign() {
     setDrawerTx(null)
     setCopiedRow((tx.profile_id ?? activeId()) === activeId() ? tx : null)
     openedRow = null
-    txForm.reset({ ...transactionValues(tx), exchange_rate: '1' })
+    txForm.reset(copiedValues(tx))
     setFormTags(tx.tags ?? [])
     formTagIdsAtOpen = []
     setDrawerReconciled(false)
