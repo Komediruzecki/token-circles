@@ -309,6 +309,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
             label={BILL_EDITOR.due}
             icon={<LineIcon name="date" />}
             looks="ahead"
+            everyMonth={values().frequency === 'monthly'}
             hint={dateWarning() ?? undefined}
             testId="bill-form-date"
             value={values().due_date}

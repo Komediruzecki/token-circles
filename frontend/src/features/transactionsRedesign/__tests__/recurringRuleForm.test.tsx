@@ -22,6 +22,7 @@ import {
   give,
   saidOf,
   shownOf,
+  type,
   valueOf,
 } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
@@ -425,6 +426,46 @@ describe('editing a recurring transaction', () => {
     })
   })
 
+  it('asks on the last day of a short month whether it is every month’s last', async () => {
+    const lastDay = () =>
+      dialog()!.querySelector<HTMLElement>('[data-test-id="recurring-form-last-day"]')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2027, 1, 10, 12))
+    try {
+      await openAdd()
+      type(field('Description'), 'Sample Rent')
+      type(field('Amount'), '850')
+      give(field('Account'), String(GIRO))
+      expect(lastDay()).toBeNull()
+
+      // The 28th picked as a day is the 28th of every month, unless one says otherwise.
+      give(field('Next date'), '2027-02-28')
+      expect(lastDay()!.getAttribute('aria-checked')).toBe('false')
+      // "Last day" says otherwise, also of the day that is picked already.
+      field('Next date').click()
+      button('Last day').click()
+      expect(valueOf(field('Next date'))).toBe('2027-02-28')
+      expect(lastDay()!.getAttribute('aria-checked')).toBe('true')
+
+      // It is a question of a monthly one, on such a day.
+      give(field('Repeats'), 'yearly')
+      expect(lastDay()).toBeNull()
+      give(field('Repeats'), 'monthly')
+      give(field('Next date'), '2027-03-31')
+      expect(lastDay()).toBeNull()
+      give(field('Next date'), '2027-04-30')
+      expect(lastDay()!.getAttribute('aria-checked')).toBe('true')
+      submit()
+      await vi.waitFor(async () => {
+        expect(await rules()).toEqual([
+          expect.objectContaining({ day_of_month: 31, next_date: '2027-04-30' }),
+        ])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('asks for a category of its own type, and for none of money that only moves', async () => {
     await openAdd()
     expect(choicesOf(field('Category')).map((category) => category.label)).toEqual([
@@ -582,19 +623,38 @@ describe('on a View only profile', () => {
 })
 
 describe('the body the dialog sends', () => {
+  const values = {
+    description: 'Sample Gym',
+    amount: '30',
+    type: 'expense',
+    frequency: 'monthly',
+    next_date: '2026-03-05',
+    last_day: false,
+    account_id: String(GIRO),
+    transfer_account_id: String(SAVINGS),
+    category_id: '',
+    notes: '',
+  }
+
+  it.each([
+    // What is stored, the next date and the switch, and the day it keeps to.
+    ['a new one', null, '2027-02-28', false, 28],
+    ['a new one on every last day', null, '2027-02-28', true, 31],
+    ['a new one, the switch left on by a day before', null, '2027-02-15', true, 15],
+    ['one on the 30th, its date clamped', 30, '2027-02-28', false, 30],
+    ['one on the 30th, now every last day', 30, '2027-02-28', true, 31],
+    ['one on every last day', 31, '2027-02-28', true, 31],
+    ['one on every last day, now this day', 31, '2027-02-28', false, 28],
+    ['one an older version stored without a day', undefined, '2027-02-28', false, null],
+  ])('says the day of the month of %s', (_, day_of_month, next_date, last_day, day) => {
+    const stored =
+      day_of_month === null ? null : { amount: 30, frequency: 'monthly', next_date, day_of_month }
+    const body = recurringBody({ ...values, next_date, last_day }, stored as never)
+    expect(body.day_of_month).toBe(day)
+  })
+
   it('names a second account only for a transfer', () => {
     // A look at Transfer leaves the hidden "To account" with a value; it is not sent.
-    const values = {
-      description: 'Sample Gym',
-      amount: '30',
-      type: 'expense',
-      frequency: 'monthly',
-      next_date: '2026-03-05',
-      account_id: String(GIRO),
-      transfer_account_id: String(SAVINGS),
-      category_id: '',
-      notes: '',
-    }
     expect(recurringBody(values)).toMatchObject({ account_id: GIRO, transfer_account_id: null })
     expect(recurringBody({ ...values, type: 'transfer' })).toMatchObject({
       account_id: GIRO,

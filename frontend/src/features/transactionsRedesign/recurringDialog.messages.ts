@@ -18,6 +18,7 @@ const EN = {
   monthly: 'Monthly',
   yearly: 'Yearly',
   nextDate: 'Next date',
+  lastDay: 'Last day of every month',
   category: 'Category',
   newCategory: 'Name of the new category',
   account: 'Account',

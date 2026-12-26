@@ -16,13 +16,15 @@
  *
  * The day of the month is not asked: it is the next date's. It is saved with a monthly one, so that one
  * due on the 31st goes back to the 31st after a short month (shared/calendarMonths.ts), and left as it is
- * stored until its next date is changed.
+ * stored until its next date is changed. The last day of a month of 30 or fewer can mean two things, its
+ * 30th or the month's end, so there the form asks (`last_day`); "Last day" in the calendar says it.
  *
  * An edit checks only what it changes, as the runtimes do: a rule an older version stored (no
  * description, a type or a frequency the form does not offer, another profile's account) opens
  * with that select blank and can still have its amount changed.
  */
 import { createSignal } from 'solid-js'
+import { daysInMonth } from '../../../shared/calendarMonths'
 import { calendarDay } from '../../../shared/dateFormat'
 import { checkRecurringCreate, checkRecurringEdit } from '../../../shared/recurringSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
@@ -42,6 +44,8 @@ export interface RecurringFormValues {
   /** daily, weekly, monthly or yearly. */
   frequency: string
   next_date: string
+  /** It keeps to every month's last day. Asked, and sent, only while the next date `endsShortMonth`. */
+  last_day: boolean
   /** An account's id, or '' for none. */
   account_id: string
   /** A transfer's destination account's id, or ''. */
@@ -86,6 +90,7 @@ const blank = (): RecurringFormValues => ({
   type: 'expense',
   frequency: 'monthly',
   next_date: localToday(),
+  last_day: false,
   account_id: '',
   transfer_account_id: '',
   category_id: '',
@@ -99,10 +104,26 @@ const idOf = (value: string): number | null => (value ? Number(value) : null)
 type Stored = Pick<ListedRule, 'amount'> &
   Partial<Pick<ListedRule, 'day_of_month' | 'next_date' | 'frequency'>>
 
+/** The day a rule keeps to that falls on every month's last. */
+const LAST = 31
+
+/** Whether a monthly one's next date is the last day of a month that has no 31st. */
+export function endsShortMonth(values: { frequency: string; next_date: string }): boolean {
+  const date = calendarDay(values.next_date)
+  if (values.frequency !== 'monthly' || date === null) return false
+  return date.day < LAST && date.day === daysInMonth(date.year, date.month)
+}
+
 /** The day of the month a monthly one keeps to. */
 function dayOf(values: RecurringFormValues, stored: Stored | null): number | null {
-  if (stored && values.next_date === stored.next_date && values.frequency === stored.frequency)
-    return stored.day_of_month ?? null
+  const asked = endsShortMonth(values)
+  if (asked && values.last_day) return LAST
+  const untouched =
+    stored !== null &&
+    values.next_date === stored.next_date &&
+    values.frequency === stored.frequency
+  // One that kept to every month's last day, turned off, keeps to this day.
+  if (untouched && !(asked && stored.day_of_month === LAST)) return stored.day_of_month ?? null
   return values.frequency === 'monthly' ? (calendarDay(values.next_date)?.day ?? null) : null
 }
 
@@ -172,6 +193,7 @@ export function createRecurringForm(): RecurringForm {
       type: rule.type,
       frequency: rule.frequency,
       next_date: rule.next_date || localToday(),
+      last_day: rule.day_of_month === LAST,
       account_id: text(rule.account_id),
       transfer_account_id: text(rule.transfer_account_id),
       category_id: text(rule.category_id),
