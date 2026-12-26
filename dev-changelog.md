@@ -746,6 +746,9 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   calendar and the wheel of Bills (`billsCalendar.messages.ts`, `billsWheel.messages.ts`). The calendar
   writes the name of its month itself, where it showed the one in the answer. The colours a category can
   have are known by an id (`CATEGORY_COLORS`), and named in `shared/categoryColors.messages.ts`.
+- **What a period is called, and Add transaction, have moved** (`utils/period.messages.ts`,
+  `components/periodPicker.messages.ts` and `components/quickEntry.messages.ts`). The ring of Add transaction
+  is measured by its three questions in the page's language.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

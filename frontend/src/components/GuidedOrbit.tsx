@@ -29,6 +29,7 @@ import { quickEntrySave } from '../core/quickEntryLists'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import CategoryDot from './CategoryDot'
@@ -36,6 +37,7 @@ import { reducedMotion } from './dividerMotion'
 import styles from './GuidedOrbit.module.css'
 import { fitOrb } from './orbFit'
 import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
+import { QUICK_ENTRY } from './quickEntry.messages'
 import type { QuickAccount, QuickCategory, QuickEntryList } from '../core/quickEntryLists'
 import type { Line, OrbFit } from './orbFit'
 
@@ -64,7 +66,7 @@ function CategoriesDidNotLoad(props: {
   })
   return (
     <div class={styles.empty} data-test-id="orbit-categories-error">
-      Your categories didn't load.
+      {QUICK_ENTRY.categoriesNotLoaded}
       <button
         ref={retry}
         type="button"
@@ -73,7 +75,7 @@ function CategoriesDidNotLoad(props: {
           props.onRetry()
         }}
       >
-        Try again
+        {WORDS.tryAgain}
       </button>
     </div>
   )
@@ -113,7 +115,7 @@ const AMOUNT_SIZES = [20, 16, 14, 12] as const
 const AMOUNT_GAUGE_PX = AMOUNT_SIZES[0]
 const innerOf = (size: number) => size / 2 - RING_INSET - ARC_STROKE / 2
 const sizeOf = (inner: number) => 2 * (inner + RING_INSET + ARC_STROKE / 2)
-const STEP_QUESTION = ['HOW MUCH?', 'CATEGORY', 'CONFIRM'] as const
+const ASKS = ['amount', 'category', 'confirm'] as const
 
 export function GuidedOrbit(props: GuidedOrbitProps) {
   const [step, setStep] = createSignal(1)
@@ -275,7 +277,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       if (!accountsCurrent) props.accounts.reload()
       setCategoryId(null)
       goTo(2)
-      toast("That category isn't in this profile anymore. Pick one again.", 'error')
+      toast(QUICK_ENTRY.categoryGone, 'error')
       return
     }
     // The category stands; only the accounts are another profile's. Read them again and stay on
@@ -283,10 +285,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     if (!accountsCurrent) {
       props.accounts.reload()
       setAccountPick(null)
-      toast(
-        "That account isn't in this profile anymore. Check the account and add it again.",
-        'error'
-      )
+      toast(QUICK_ENTRY.accountGone, 'error')
       return
     }
     setSubmitting(true)
@@ -334,7 +333,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     } catch (err) {
       console.error('Guided orbit create failed:', err)
       // A refused entry says what to change, in the API's words.
-      toast(plainMessage(err, "Couldn't save the entry. Try again."), 'error')
+      toast(plainMessage(err, QUICK_ENTRY.notSaved), 'error')
     } finally {
       sheetGone()
       setSubmitting(false)
@@ -346,9 +345,9 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
    * right edge stays and its left one springs to its place, so the next press is where the last one was.
    */
   const mainWords = () => {
-    if (step() < STEPS) return 'Next'
-    if (saved()) return 'Added'
-    return submitting() ? 'Adding…' : `Add ${money(amount())}`
+    if (step() < STEPS) return WORDS.next
+    if (saved()) return QUICK_ENTRY.added
+    return submitting() ? QUICK_ENTRY.adding : QUICK_ENTRY.add({ amount: money(amount()) })
   }
   let mainButton: HTMLButtonElement | undefined
   let mainWidth = 0
@@ -469,8 +468,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     gauge.textContent = ''
     // The widest of the three questions, so the amount keeps one size from step to step.
     const asks: Line = { width: 0, height: 0 }
-    for (const question of STEP_QUESTION) {
-      askGauge.textContent = question
+    for (const asked of ASKS) {
+      askGauge.textContent = QUICK_ENTRY.asks(asked)
       const line = lineOf(askGauge)
       asks.width = Math.max(asks.width, line.width)
       asks.height = Math.max(asks.height, line.height)
@@ -534,13 +533,18 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
         class={styles.sheet}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
-        aria-label="Add transaction"
+        aria-label={QUICK_ENTRY.title}
         data-way={way()}
         style={{ '--ring': `${ringSize()}px` }}
       >
         <div class={styles.head}>
-          <h2 class={styles.heading}>Add transaction</h2>
-          <button class={styles.close} onClick={props.onClose} aria-label="Close" type="button">
+          <h2 class={styles.heading}>{QUICK_ENTRY.title}</h2>
+          <button
+            class={styles.close}
+            onClick={props.onClose}
+            aria-label={WORDS.close}
+            type="button"
+          >
             <svg
               width="22"
               height="22"
@@ -594,7 +598,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             style={{ gap: `${ORB_GAP}px` }}
           >
             <span ref={askLine} class={styles.ringStep}>
-              {STEP_QUESTION[step() - 1]}
+              {QUICK_ENTRY.asks(ASKS[step() - 1]!)}
             </span>
             <span
               ref={amountLine}
@@ -635,7 +639,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                 aria-pressed={type() === 'expense'}
                 onClick={() => setType('expense')}
               >
-                Expense
+                {QUICK_ENTRY.expense}
               </button>
               <button
                 type="button"
@@ -644,7 +648,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                 aria-pressed={type() === 'income'}
                 onClick={() => setType('income')}
               >
-                Income
+                {QUICK_ENTRY.income}
               </button>
             </div>
             <div class={styles.keypad}>
@@ -663,7 +667,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                       // Pressed from the keyboard, a key has no finger for its ring to leave.
                       if (e.detail > 0 && amountStr() !== before) feedRing(e.currentTarget)
                     }}
-                    aria-label={k === '⌫' ? 'Delete' : k}
+                    aria-label={k === '⌫' ? QUICK_ENTRY.delete : k}
                   >
                     <Show when={k === '⌫'} fallback={k}>
                       <svg
@@ -701,7 +705,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             <Switch>
               <Match when={props.categories.status() === 'loading'}>
                 <p class={styles.empty} data-test-id="orbit-categories-loading">
-                  Loading your categories…
+                  {QUICK_ENTRY.loadingCategories}
                 </p>
               </Match>
               <Match when={props.categories.status() === 'error'}>
@@ -737,7 +741,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
               </For>
               <Show when={poolCats().length === 0}>
                 <p class={styles.empty} data-test-id="orbit-categories-empty">
-                  No {type()} categories yet. Add one on the Categories page.
+                  {QUICK_ENTRY.noCategories(type())}
                 </p>
               </Show>
             </div>
@@ -755,7 +759,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                   goTo(2)
                 }}
               >
-                <span class={styles.sumK}>Category</span>
+                <span class={styles.sumK}>{QUICK_ENTRY.category}</span>
                 <span class={styles.sumV}>
                   <CategoryDot color={category()?.color} />
                   <span class={styles.catName}>{category()?.name}</span>
@@ -775,7 +779,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                   props.accounts.status() !== 'error' && accounts().length <= 1 ? 'true' : undefined
                 }
               >
-                <span class={styles.sumK}>Account</span>
+                <span class={styles.sumK}>{QUICK_ENTRY.account}</span>
                 <span class={styles.sumV}>
                   {/* One of several: a tap goes to the next. */}
                   <Show when={accounts().length > 1}>
@@ -794,10 +798,12 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                     </svg>
                   </Show>
                   <span class={styles.catName}>
-                    <Switch fallback={account()?.name ?? 'None'}>
-                      <Match when={props.accounts.status() === 'loading'}>Loading…</Match>
+                    <Switch fallback={account()?.name ?? QUICK_ENTRY.noAccount}>
+                      <Match when={props.accounts.status() === 'loading'}>
+                        {QUICK_ENTRY.loadingAccounts}
+                      </Match>
                       <Match when={props.accounts.status() === 'error'}>
-                        Didn't load. Tap to try again.
+                        {QUICK_ENTRY.accountsNotLoaded}
                       </Match>
                     </Switch>
                   </span>
@@ -806,7 +812,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
               {/* A label, so the field is named by the word beside it and a tap anywhere on the
                   row lands in it. */}
               <label class={`${styles.sumRow} ${styles.dateRow}`}>
-                <span class={styles.sumK}>Date</span>
+                <span class={styles.sumK}>{QUICK_ENTRY.date}</span>
                 <span class={styles.sumV} aria-hidden="true">
                   {formatDate(date())}
                 </span>
@@ -814,7 +820,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                 <input
                   class={styles.dateInput}
                   type="date"
-                  aria-label="Date"
+                  aria-label={QUICK_ENTRY.date}
                   value={date()}
                   onChange={(e) => setDate(e.currentTarget.value || todayIso())}
                   onClick={(e) => {
@@ -823,11 +829,11 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                 />
               </label>
               <label class={styles.sumRow}>
-                <span class={styles.sumK}>Note</span>
+                <span class={styles.sumK}>{QUICK_ENTRY.note}</span>
                 <input
                   class={styles.noteInput}
                   type="text"
-                  placeholder="Add a note"
+                  placeholder={QUICK_ENTRY.addNote}
                   value={note()}
                   onInput={(e) => setNote(e.currentTarget.value)}
                 />
@@ -839,7 +845,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
         {/* nav */}
         <div class={styles.nav}>
           <button class={styles.navBack} onClick={back} type="button">
-            {step() === 1 ? 'Cancel' : 'Back'}
+            {step() === 1 ? WORDS.cancel : QUICK_ENTRY.back}
           </button>
           <button
             ref={mainButton}
@@ -862,7 +868,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
           data-test-id="orbit-more-fields"
           onClick={openFullForm}
         >
-          Transfer or more fields
+          {QUICK_ENTRY.more}
         </button>
       </div>
     </div>

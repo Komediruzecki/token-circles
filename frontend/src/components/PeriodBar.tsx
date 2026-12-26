@@ -9,6 +9,7 @@ import { stickyPeriodBar } from '../core/uiPrefs'
 import { periodPills, stepLabel } from '../utils/period'
 import styles from './PeriodBar.module.css'
 import PeriodOrbit from './PeriodOrbit'
+import { PERIOD_PICKER } from './periodPicker.messages'
 import type { PeriodPreset } from '../utils/period'
 
 /*
@@ -168,7 +169,7 @@ export default function PeriodBar(props: Props) {
           same gap as the pills inside them, and the split is invisible.
         */}
         <Show when={props.showPills !== false}>
-          <div class={styles.pills} role="group" aria-label="Quick periods">
+          <div class={styles.pills} role="group" aria-label={PERIOD_PICKER.quick}>
             <For each={pills().row}>{(pill) => <Pill pill={pill} />}</For>
           </div>
           <div class={styles.pillsTrailing}>

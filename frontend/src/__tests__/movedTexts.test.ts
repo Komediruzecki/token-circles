@@ -59,6 +59,7 @@ const MOVED = [
   'components/guidance/SpaceQuestions.tsx',
   'components/guidance/stepAnswer.ts',
   'components/guidance/WorkingOut.tsx',
+  'components/GuidedOrbit.tsx',
   'components/HomeScreenNotice.tsx',
   'components/HouseholdManager.tsx',
   'components/InstallAppButton.tsx',
@@ -74,6 +75,8 @@ const MOVED = [
   'components/PageFailure.tsx',
   'components/PasskeyNudge.tsx',
   'components/PasskeySettings.tsx',
+  'components/PeriodBar.tsx',
+  'components/PeriodOrbit.tsx',
   'components/ProfileModal.tsx',
   'components/ReauthDialog.tsx',
   'components/ResendVerification.tsx',
@@ -242,6 +245,7 @@ const MOVED = [
   'features/TransferReviews.tsx',
   'features/WaitingRows.tsx',
   'features/WeekOneMails.tsx',
+  'utils/period.ts',
   'utils/reportSpan.ts',
   // What both runtimes say.
   '../../shared/accountSchema.ts',
@@ -311,6 +315,9 @@ const MOVED = [
 const STAYS: Record<string, readonly string[]> = {
   // The word to type, which the server checks for, and an example of an address.
   'components/AccountDeletion.tsx': ['delete', 'you@example.com'],
+  // What an entry without a name is saved as, and a style.
+  'components/GuidedOrbit.tsx': ['Quick entry'],
+  'components/PeriodBar.tsx': ['-{}px 0px 0px 0px'],
   // The report of a crash, for whoever reads it on GitHub, and a style.
   'components/ErrorBoundary.tsx': [
     '[{}] Unhandled: {}',

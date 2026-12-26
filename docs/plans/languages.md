@@ -136,6 +136,9 @@ In the way:
    said once a bill is paid or unpaid again (`features/billPayment.messages.ts`), its calendar and its
    wheel, and what the colours of a category are called. The list with its short due words, a bill's form and
    Mark paid move with the four looks.
+   And what a period is called, with the bar and the picker that say so (`utils/period.messages.ts`,
+   `components/periodPicker.messages.ts`), and Add transaction, one question at a time
+   (`components/quickEntry.messages.ts`).
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).

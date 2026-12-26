@@ -8,6 +8,7 @@
  * URL hash. No SolidJS in here — see `core/periodStore.ts` for the reactive glue.
  */
 import { formatDate, monthName } from '../../../shared/dateFormat'
+import { PERIOD } from './period.messages'
 
 export type PeriodMode = 'month' | 'range' | 'year'
 
@@ -61,19 +62,33 @@ export function periodPills(now: Date = new Date()): PeriodPill[] {
       id: 'thisMonth',
       label: thisName,
       short: monthName(now),
-      title: `This month (${thisName})`,
+      title: PERIOD.thisMonth({ month: thisName }),
     },
     {
       id: 'lastMonth',
       label: lastName,
       short: monthName(previous),
-      title: `Last month (${lastName})`,
+      title: PERIOD.lastMonth({ month: lastName }),
     },
-    { id: 'ytd', label: 'Year to date', short: 'YTD', title: 'Year to date' },
-    { id: 'last30', label: 'Last 30 days', short: '30D', title: 'Last 30 days' },
-    { id: 'last90', label: 'Last 90 days', short: '90D', title: 'Last 90 days' },
-    { id: 'all', label: 'All time', short: 'All', title: 'All time' },
+    ...(['ytd', 'last30', 'last90', 'all'] as const).map((id) => {
+      const name = presetName(id)
+      return { id, label: name, short: PERIOD.short(id), title: name }
+    }),
   ]
+}
+
+/** The pills that say what they are, where the first two say a month. */
+function presetName(id: 'ytd' | 'last30' | 'last90' | 'all'): string {
+  switch (id) {
+    case 'ytd':
+      return PERIOD.yearToDate
+    case 'last30':
+      return PERIOD.last30
+    case 'last90':
+      return PERIOD.last90
+    case 'all':
+      return PERIOD.all
+  }
 }
 
 const pad2 = (n: number): string => (n < 10 ? `0${n}` : `${n}`)
@@ -187,7 +202,7 @@ export function yearPill(
   now: Date = new Date()
 ): { label: string; title: string } | null {
   if (year === now.getFullYear()) return null
-  return { label: `${year}`, title: `All of ${year}, January to December` }
+  return { label: `${year}`, title: PERIOD.allOfYear({ year: `${year}` }) }
 }
 
 /** Build a period from a quick-pill. `custom` is not a pill and returns the default. */
@@ -296,7 +311,7 @@ function formatRange(from: string, to: string): string {
 export function monthSpanLabel(window: { from: string; to: string }): string {
   const first = formatDate(window.from, 'monthLong')
   const last = formatDate(window.to, 'monthLong')
-  return first === last ? first : `${first} to ${last}`
+  return first === last ? first : PERIOD.months({ first, last })
 }
 
 /** Human label: "July 2026", "2026", "Year to date", "12 Jun – 5 Jul 2026". */
@@ -307,15 +322,12 @@ export function label(p: Period, now: Date = new Date()): string {
   // range
   switch (p.preset) {
     case 'ytd':
-      return 'Year to date'
     case 'last30':
-      return 'Last 30 days'
     case 'last90':
-      return 'Last 90 days'
     case 'all':
-      return 'All time'
+      return presetName(p.preset)
     default:
-      return p.from && p.to ? formatRange(p.from, p.to) : 'Custom range'
+      return p.from && p.to ? formatRange(p.from, p.to) : PERIOD.custom
   }
 }
 
@@ -353,7 +365,7 @@ export function shift(p: Period, dir: -1 | 1, now: Date = new Date()): Period {
 /** What the header arrows say they do: "Previous month", "Next year", "Previous period". */
 export function stepLabel(p: Period, dir: -1 | 1): string {
   const unit = p.mode === 'month' ? 'month' : stepsByYear(p) ? 'year' : 'period'
-  return `${dir === -1 ? 'Previous' : 'Next'} ${unit}`
+  return dir === -1 ? PERIOD.previous(unit) : PERIOD.next(unit)
 }
 
 // ── Comparison ───────────────────────────────────────────────────────────────

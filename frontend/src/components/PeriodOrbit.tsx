@@ -10,10 +10,13 @@ import { Portal } from 'solid-js/web'
 import { formatDate, monthNames } from '../../../shared/dateFormat'
 import { setOrbitOpen, usePeriod } from '../core/periodStore'
 import { useSheetViewport } from '../core/visualViewport'
+import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
 import { isoDate, monthPeriod, periodPills, yearPeriod, yearPill } from '../utils/period'
+import { PERIOD } from '../utils/period.messages'
 import { weekdayColumn, weekdayNames } from '../utils/weekStart'
 import styles from './PeriodOrbit.module.css'
+import { PERIOD_PICKER } from './periodPicker.messages'
 import type { Period } from '../utils/period'
 
 interface Props {
@@ -208,20 +211,20 @@ export default function PeriodOrbit(props: Props) {
           class={styles.panel}
           role="dialog"
           aria-modal="true"
-          aria-label="Choose period"
+          aria-label={PERIOD_PICKER.name}
           onClick={(e) => {
             e.stopPropagation()
           }}
         >
           <div class={styles.header}>
-            <h2 class={styles.title}>Jump to period</h2>
+            <h2 class={styles.title}>{PERIOD_PICKER.title}</h2>
             <button
               type="button"
               class={styles.close}
               onClick={() => {
                 props.onClose()
               }}
-              aria-label="Close"
+              aria-label={WORDS.close}
             >
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" />
@@ -293,7 +296,7 @@ export default function PeriodOrbit(props: Props) {
                   onClick={() => {
                     setWorkYear((y) => y - 1)
                   }}
-                  aria-label="Previous year"
+                  aria-label={PERIOD.previous('year')}
                 >
                   ‹
                 </button>
@@ -304,7 +307,7 @@ export default function PeriodOrbit(props: Props) {
                   onClick={() => {
                     setWorkYear((y) => y + 1)
                   }}
-                  aria-label="Next year"
+                  aria-label={PERIOD.next('year')}
                 >
                   ›
                 </button>
@@ -321,14 +324,14 @@ export default function PeriodOrbit(props: Props) {
                   onClick={() => {
                     stepViewMonth(-1)
                   }}
-                  aria-label="Previous month"
+                  aria-label={PERIOD.previous('month')}
                 >
                   ‹
                 </button>
                 <span class={styles.calNavLabel}>
                   {rangeStart()
                     ? `${rangeStart()}${rangeEnd() ? `  →  ${rangeEnd()}` : '  →  …'}`
-                    : 'Pick a start day'}
+                    : PERIOD_PICKER.pickStart}
                 </span>
                 <button
                   type="button"
@@ -336,7 +339,7 @@ export default function PeriodOrbit(props: Props) {
                   onClick={() => {
                     stepViewMonth(1)
                   }}
-                  aria-label="Next month"
+                  aria-label={PERIOD.next('month')}
                 >
                   ›
                 </button>
@@ -387,12 +390,12 @@ export default function PeriodOrbit(props: Props) {
                   applyRange()
                 }}
               >
-                Apply range
+                {PERIOD_PICKER.apply}
               </button>
             </div>
           </Show>
 
-          <div class={styles.pills} role="group" aria-label="Quick periods">
+          <div class={styles.pills} role="group" aria-label={PERIOD_PICKER.quick}>
             <For each={periodPills()}>
               {(pill) => (
                 <>
@@ -454,9 +457,9 @@ export default function PeriodOrbit(props: Props) {
                 setShowRange((v) => !v)
               }}
             >
-              {showRange() ? '← Month ring' : 'Custom range →'}
+              {showRange() ? PERIOD_PICKER.toMonths : PERIOD_PICKER.toRange}
             </button>
-            <span class={styles.hint}>←/→ month · ↑/↓ year · Enter apply · Esc close</span>
+            <span class={styles.hint}>{PERIOD_PICKER.keys}</span>
           </div>
         </div>
       </div>
