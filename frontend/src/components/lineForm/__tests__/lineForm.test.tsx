@@ -437,6 +437,19 @@ describe('a choice pressed with a finger', () => {
     expect(at()).toBe('amount')
   })
 
+  it('does not land over another question pressed meanwhile', () => {
+    mount({ initial: { name: 'Rent', amount: '12' } })
+    const press = (kind: string) => host.dispatchEvent(new Event(kind, { bubbles: true }))
+    asked(host, 'Repeats').click()
+    options()[0]!.click()
+    press('pointerdown')
+    asked(host, 'Category').click()
+    press('pointerup')
+    expect(open()).toBe('category')
+    landed()
+    expect(open(), 'not the due date, which is next').toBe('category')
+  })
+
   it('leaves it to the end of its landing under a mouse', () => {
     dispose = render(Pair, host)
     asked(host, 'Category').click()
@@ -864,6 +877,29 @@ describe('a sheet lower than its questions', () => {
     expect(seen(more)).toBe(50)
     expect(seen(line('name'))).toBe(-250)
     expect(seen(kinds), 'the switch over the questions').toBe(-250)
+    sheet.scrollTop = 0
+  })
+
+  it('stands where it stood as one list goes and the next comes', () => {
+    /** Between the two there is little to scroll: Safari lays the sheet out there, and it goes to its start. */
+    let between = () => {}
+    mount({
+      initial: { due: '2026-12-20' },
+      get categories() {
+        between()
+        return CATEGORIES
+      },
+    })
+    lowSheet(host, () => 300)
+    const sheet = host.parentElement!
+    asked(host, 'Due date').click()
+    sheet.scrollTop = 250
+    between = () => {
+      sheet.scrollTop = 0
+    }
+    asked(host, 'Category').click()
+    expect(open()).toBe('category')
+    expect(sheet.scrollTop).toBe(250)
     sheet.scrollTop = 0
   })
 

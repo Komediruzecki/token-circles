@@ -415,7 +415,8 @@ none` as a declaration without a value, so in the build every date row kept its 
   (`hold` and `release` in `lines.ts`): a second quick tap landed on whatever had slid under the finger.
 - **A scroll to a question is looked at again once all stands still.** A list that shuts leaves the sheet shorter than
   how far down it stood. It goes to its end at once now, and all that stands in it slides there together, the switch
-  over the questions too. Where Safari still stops a scroll short, the question is brought back, unless the person has
+  over the questions too. With one list gone and the next not drawn yet, Safari took it to its start, and the form
+  jumped: it stands where it stood. Where Safari still stops a scroll short, the question is brought back, unless the person has
   pressed, scrolled or used a key since (`settle` and `put`).
 
 ### A loan and what goes with it on the line

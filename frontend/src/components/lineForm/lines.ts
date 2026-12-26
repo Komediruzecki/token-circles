@@ -201,11 +201,12 @@ export function createLines(under?: { of: string; lines: Lines }): Lines {
     const held = ringOf()
     const from = held?.hasAttribute('data-on') ? before.get(lineOf(held) as HTMLElement) : undefined
     change()
-    // What has gone can leave the sheet too short for how far down it stood. It goes to its end here, or the
-    // browser takes it there while things slide, and Safari then ends a scroll that is on its way.
-    const end = box ? Math.max(0, box.scrollHeight - box.clientHeight) : 0
-    if (box && down > end) box.scrollTop = end
-    const back = Math.max(0, down - end)
+    // It stands where it stood: with one list gone and the next not drawn yet, Safari has taken it to its start.
+    // What has gone can leave it too short for that. It goes to its end here, or the browser takes it there
+    // while things slide, and Safari then ends a scroll that is on its way.
+    const stands = box ? Math.min(down, Math.max(0, box.scrollHeight - box.clientHeight)) : 0
+    if (box && box.scrollTop !== stands) box.scrollTop = stands
+    const back = down - stands
     const slides: Animation[] = []
     if (reducedMotion()) return slides
     /** How far down from its place each still stands, px. */
