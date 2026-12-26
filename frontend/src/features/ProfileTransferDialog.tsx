@@ -65,6 +65,7 @@ export default function ProfileTransferDialog(props: {
       submitTestId="cross-transfer-submit"
     >
       <LineForm
+        start
         more={[
           {
             name: 'description',

@@ -237,6 +237,10 @@ row once there is an answer.
   goes into `more`: a button under the line until it is pressed or has an answer.
 - Start with what is likely filled in (today, the usual account) and leave the rest blank. "None" is an
   answer of its own, last in its list, not a blank.
+- `start={!editing()}` on the `LineForm`: a new form begins at its first question without an answer, a form for
+  what is there already begins nowhere. The types ask for it. An iPhone shows its keyboard only for a field that
+  takes the focus within the tap itself, so open the dialog in the press's own handler, before any `await` or
+  change of page (`tests/first-question-phone.spec.ts` has a keyboard as strict).
 - An answer chosen from a list leads to the next question without one. Nothing else moves by itself.
 - One question for one thing a person knows. A due month and a due day are one day, and what either is
   refused for is said there (`housingForm.ts`). A second window that asks something after Add belongs on

@@ -53,6 +53,7 @@ function mount(initial: Partial<Values> = {}): void {
     return (
       <form {...form.attrs}>
         <LineForm
+          start={false}
           more={[
             {
               name: 'rates',

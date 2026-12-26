@@ -59,6 +59,7 @@ export default function HoldingDialog(props: { form: HoldingForm }): JSX.Element
       submitTestId="portfolio-modal-submit"
     >
       <LineForm
+        start={!editing()}
         more={[
           {
             name: 'notes',

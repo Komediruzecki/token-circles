@@ -270,7 +270,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
           value={values().type}
           onChoose={(kind: BillKind) => props.form.set('type', kind)}
         />
-        <LineForm>
+        <LineForm start={!props.editing}>
           <TextLine
             form={props.form}
             name="name"

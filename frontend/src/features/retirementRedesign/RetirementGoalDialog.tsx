@@ -42,6 +42,7 @@ export default function RetirementGoalDialog(props: {
       submitTestId="retirement-modal-submit"
     >
       <LineForm
+        start={!editing()}
         more={[
           {
             name: 'deadline',

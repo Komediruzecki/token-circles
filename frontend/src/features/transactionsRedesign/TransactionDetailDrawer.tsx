@@ -593,7 +593,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
             props.onChooseType(type)
           }}
         />
-        <LineForm more={more()}>
+        <LineForm start={!saved()} more={more()}>
           <TextLine
             form={form()}
             name="description"

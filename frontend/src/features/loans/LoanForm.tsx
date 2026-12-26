@@ -222,7 +222,7 @@ export default function LoanForm(props: Props) {
             ? values().rate_periods.length > 0
               ? 'rate_periods.0.rate'
               : 'interest_rate'
-            : undefined
+            : !loan
         }
         more={[
           ...(form.periods() === 'failed' ? [] : [rates()]),

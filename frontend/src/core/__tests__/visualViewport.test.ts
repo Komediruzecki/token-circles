@@ -1,5 +1,5 @@
 import { createRoot, createSignal } from 'solid-js'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { takeHashParam } from '../hashRoute'
 import { useSheetViewport } from '../visualViewport'
 
@@ -38,6 +38,33 @@ describe('useSheetViewport', () => {
     expect(document.documentElement.style.overflow).toBe('')
 
     disposeRoot()
+  })
+
+  it('marks a view too low for a head and a foot, which a keyboard leaves and fingers zooming in do not', () => {
+    const view = Object.assign(new EventTarget(), { height: 390, offsetTop: 0, scale: 1 })
+    vi.stubGlobal('visualViewport', view)
+    const low = () => document.documentElement.hasAttribute('data-low-view')
+    const [open, setOpen] = createSignal(true)
+    const disposeRoot = createRoot((dispose) => {
+      useSheetViewport(open)
+      return dispose
+    })
+    const turn = (to: Partial<typeof view>) => {
+      Object.assign(view, to)
+      view.dispatchEvent(new Event('resize'))
+    }
+    expect(low()).toBe(false)
+    turn({ height: 150 })
+    expect(low()).toBe(true)
+    turn({ height: 390 })
+    expect(low()).toBe(false)
+    turn({ height: 150, scale: 2.6 })
+    expect(low()).toBe(false)
+    turn({ height: 150, scale: 1 })
+    setOpen(false)
+    expect(low()).toBe(false)
+    disposeRoot()
+    vi.unstubAllGlobals()
   })
 })
 

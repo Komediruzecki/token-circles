@@ -195,7 +195,7 @@ export default function AccountDialog(props: {
       savingLabel={props.editing ? undefined : WORDS.adding}
       submitTestId="account-form-submit"
     >
-      <LineForm more={more()}>
+      <LineForm start={!props.editing} more={more()}>
         <TextLine
           form={props.form}
           name="name"

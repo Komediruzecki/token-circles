@@ -79,6 +79,7 @@ export default function ExtraPaymentDialog(props: {
       returnTo={() => props.returnTo?.()}
     >
       <LineForm
+        start={!saved()}
         more={[
           {
             name: 'note',

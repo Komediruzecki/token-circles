@@ -30,7 +30,7 @@ export default function SheetSourceDialog(props: {
       submitTestId="source-save"
       returnTo={() => props.returnTo()}
     >
-      <LineForm>
+      <LineForm start>
         <TextLine
           form={props.form}
           name="url"

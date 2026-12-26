@@ -58,22 +58,29 @@ const several = (line: MoreLine | MoreOf): line is MoreOf => 'add' in line
 const once = (line: MoreLine | MoreOf): line is MoreLine => !several(line)
 
 /** Stands after the questions, so that they are there once this goes to one of them. */
-function Start(props: { at: string }) {
+function Start(props: { at: string | true }) {
   const lines = useLines()
   onMount(() => {
-    lines.begin(props.at)
+    lines.begin(props.at === true ? undefined : props.at)
   })
   return null
 }
 
-export default function LineForm(props: {
-  children: JSX.Element
-  more?: readonly (MoreLine | MoreOf)[]
-  /** The question that opens with the form: one to choose at, before there is anything to type. */
-  start?: string
-  /** The question these stand under. */
-  of?: string
-}) {
+/** The questions of a form say whether it is for something new; those under a question say which one. */
+type Of =
+  | {
+      /**
+       * True for something new: the form begins at its first question without an answer, on a phone with the
+       * keyboard for it. A name begins there and opens it: one to choose at, before there is anything to type.
+       */
+      start: string | boolean
+      of?: undefined
+    }
+  | { of: string; start?: undefined }
+
+export default function LineForm(
+  props: { children: JSX.Element; more?: readonly (MoreLine | MoreOf)[] } & Of
+) {
   const around = useContext(LinesContext)
   const of = untrack(() => props.of)
   const lines = createLines(of !== undefined && around ? { of, lines: around } : undefined)
@@ -132,6 +139,23 @@ export default function LineForm(props: {
     for (const end of ENDS) window.removeEventListener(end, release, true)
   })
 
+  // The keyboard came up and the sheet is lower: the question one is at stays in sight.
+  if (of === undefined)
+    onMount(() => {
+      const view = window.visualViewport
+      if (!view) return
+      let was = view.height
+      const keep = () => {
+        const lower = view.height < was
+        was = view.height
+        if (lower) lines.keep()
+      }
+      view.addEventListener('resize', keep)
+      onCleanup(() => {
+        view.removeEventListener('resize', keep)
+      })
+    })
+
   let path!: HTMLDivElement
   const add = (line: MoreLine | MoreOf, chip: HTMLElement) => {
     if (several(line) && line.waits) return
@@ -186,7 +210,7 @@ export default function LineForm(props: {
         }}
       >
         {props.children}
-        {untrack(() => (props.start === undefined ? null : <Start at={props.start} />))}
+        {untrack(() => (props.start ? <Start at={props.start} /> : null))}
         <For each={shown()}>
           {(name) =>
             untrack(() =>
