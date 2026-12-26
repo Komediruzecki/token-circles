@@ -43,7 +43,7 @@ import FreeAlternativesRow from '../freeAlternatives/FreeAlternativesRow'
 import { LoanLazyPart } from '../loans/LoanLazyPart'
 import { makeCategory } from '../newCategory'
 import { BILL_EDITOR } from './billEditor.messages'
-import styles from './BillsRedesign.module.css'
+import styles from './BillEditorDialog.module.css'
 import { payeeWordsOff, payeeWordsOffLine } from './PayeeWordsOff'
 import type { BillForm, BillKind } from '../billForm'
 import type { BillPaymentFields } from '../billPayment'
@@ -251,7 +251,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
           <FreeAlternativesInSheet
             alternatives={alternatives}
             name={props.subscription?.name ?? ''}
-            listClass={styles.editorAlternatives}
+            listClass={styles.alternatives}
             onClose={props.onClose}
           >
             {content()}

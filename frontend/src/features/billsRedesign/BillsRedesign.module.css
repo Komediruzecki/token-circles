@@ -865,14 +865,6 @@
   white-space: nowrap;
 }
 
-/* The free alternatives in the editor's place (FreeAlternativesInSheet): its form scrolls between its head
-   and its foot, and what stands in for it scrolls whole. */
-.editorAlternatives {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 20px 24px 24px;
-}
-
 /* =====================================================================
    Responsive Breakpoints (1120px Split Collapse / 768px & 360px Mobile)
    ===================================================================== */

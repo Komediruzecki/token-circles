@@ -60,7 +60,10 @@
   margin: 0;
 }
 
+/* Over the body, which the lower edge of a finger's 44 px reaches into. */
 .head {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   align-items: center;
