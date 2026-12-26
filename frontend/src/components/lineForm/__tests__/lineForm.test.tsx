@@ -730,6 +730,83 @@ describe('choices', () => {
     expect(focused()).toBe(asked(host, 'Category'))
   })
 
+  it('take a new one along that is typed but not added, when the form is sent', async () => {
+    let made = (_answer: { value: string } | { refused: string }) => {}
+    const make = vi.fn(
+      (_name: string) =>
+        new Promise<{ value: string } | { refused: string }>((resolve) => (made = resolve))
+    )
+    mount({
+      initial: { name: 'Example Water', due: '2026-12-15', category: 'Housing' },
+      add: { ask: 'Name of the category', make, testId: 'new' },
+    })
+    const send = () => {
+      host.querySelector('form')!.requestSubmit()
+    }
+    const field = () => host.querySelector<HTMLInputElement>('[data-test-id="new-name"]')!
+    asked(host, 'Category').click()
+    host.querySelector<HTMLElement>('[data-test-id="new"]')!.click()
+    type(field(), 'Trips')
+    send()
+    made({ refused: 'You already have a category called "Trips".' })
+    await vi.waitFor(() => {
+      expect(saidOf(field())).toBe('You already have a category called "Trips".')
+    })
+    expect(sent, 'not with the category it had').toEqual([])
+
+    type(field(), 'Garden')
+    expect(saidOf(field()), 'said of the name before').toBe('')
+    // Pressed twice, before it is made.
+    send()
+    send()
+    made({ value: 'Garden' })
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+    expect(sent[0]!.category).toBe('Garden')
+    expect(make.mock.calls).toEqual([['Trips'], ['Garden']])
+  })
+
+  it('send the form with a new one only as often as it is sent', async () => {
+    const make = vi.fn(async (name: string) =>
+      name === 'Trips' ? { refused: 'You have that one.' } : { value: name }
+    )
+    mount({
+      initial: { name: 'Example Water', due: '2026-12-15', category: 'Housing' },
+      add: { ask: 'Name of the category', make, testId: 'new' },
+    })
+    const field = () => host.querySelector<HTMLInputElement>('[data-test-id="new-name"]')!
+    asked(host, 'Category').click()
+    host.querySelector<HTMLElement>('[data-test-id="new"]')!.click()
+    type(field(), 'Trips')
+    const send = new Event('submit', { bubbles: true, cancelable: true })
+    host.querySelector('form')!.dispatchEvent(send)
+    expect(send.defaultPrevented, 'or the browser sends it, and the page loads anew').toBe(true)
+    await vi.waitFor(() => {
+      expect(saidOf(field())).toBe('You have that one.')
+    })
+    type(field(), 'Garden')
+    host.querySelector<HTMLElement>('[data-test-id="new-save"]')!.click()
+    await vi.waitFor(() => {
+      expect(form.values.category).toBe('Garden')
+    })
+    expect(sent, 'Add adds, and Save saves').toEqual([])
+  })
+
+  it('are left as they were when a new one was asked for and not named', async () => {
+    mount({
+      initial: { name: 'Example Water', due: '2026-12-15', category: 'Housing' },
+      add: { ask: 'Name of the category', make: vi.fn(), testId: 'new' },
+    })
+    asked(host, 'Category').click()
+    host.querySelector<HTMLElement>('[data-test-id="new"]')!.click()
+    host.querySelector('form')!.requestSubmit()
+    await vi.waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+    expect(sent[0]!.category).toBe('Housing')
+  })
+
   it('keep the focus when the page makes its list anew on every read', () => {
     mount({ initial: { name: 'a', amount: '1', due: '2026-12-15', category: 'Housing' } })
     asked(host, 'Repeats').click()

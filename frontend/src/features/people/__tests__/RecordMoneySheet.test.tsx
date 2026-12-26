@@ -14,7 +14,7 @@ vi.mock('../../../core/api', async (importOriginal) => {
   return { ...actual, showToast: vi.fn() }
 })
 
-import { choicesOf, give, saidOf, valueOf } from '../../../components/lineForm/testing'
+import { choicesOf, give, saidOf, type, valueOf } from '../../../components/lineForm/testing'
 import { api, showToast } from '../../../core/api'
 import { localToday } from '../../../utils/period'
 import RecordMoneySheet from '../RecordMoneySheet'
@@ -190,6 +190,21 @@ describe('what happened', () => {
     // They owe you dollars and no account has any.
     draw([open('USD', 50)], [ACCOUNTS[0]!])
     expect(valueOf(at('currency-input'))).toBe('USD')
+    dispose!()
+
+    // Dollars from a dollar account are nothing to ask about, whatever the profile counts in.
+    draw([open('USD', 50)])
+    expect(valueOf(at('account-select'))).toBe('11')
+    expect(isAsked('currency')).toBe(false)
+    expect(at('amount-input').closest('[data-line]')!.textContent).toContain('$')
+  })
+
+  it('reads a day as one that has been', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T09:00:00') })
+    draw([open('EUR', 50)])
+    type(at('date-input'), '28')
+    expect(valueOf(at('date-input'))).toBe('2026-11-28')
+    vi.useRealTimers()
   })
 })
 
@@ -256,12 +271,15 @@ describe('saving', () => {
   it.each([
     ['amount-input', '0', 'Enter an amount greater than 0.'],
     ['date-input', '', 'Enter a date.'],
+    ['date-input', '32 dec', 'Enter a real date, written like 2026-03-31.'],
   ])('says what is missing at its field, and sends nothing: %s', async (id, value, says) => {
     draw([open('EUR', 50)])
     put(id, value)
+    const field = at(id)
+    // A press on Save takes the focus from it.
+    field.blur()
     await save()
 
-    const field = at(id)
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(field)
     expect(saidOf(field)).toBe(says)

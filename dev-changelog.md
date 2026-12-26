@@ -480,6 +480,8 @@ none` as a declaration without a value, so in the build every date row kept its 
   started on the first of the list, so one press on the button was enough to give rows to somebody nobody had chosen.
 - **Somebody new is named at the end of the list** and sent with the rows (`person_name`), so nobody is made by a dialog
   that is cancelled. A name that is on the list picks that person (`personNameKey`).
+- **A new name that is typed is an answer, added or not** (`NewOne`, `components/lineForm/Choices.tsx`). Save makes it
+  first and then sends the form. It was dropped, and the entry went to what had been chosen before.
 - **What refuses a new choice can be a function** (`NewChoice`, `components/lineForm/Choices.tsx`), read as it is drawn,
   so that it follows the language.
 - **Four kinds stand two by two** (`KindTrack`): in one row they don't fit a phone.

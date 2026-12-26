@@ -7,7 +7,7 @@ import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
 import { ChoiceLine, FormDialog, LineForm, LineIcon, TextLine } from '../../components/lineForm'
 import { api, showToast } from '../../core/api'
-import { isAnswerLost } from '../../core/apiError'
+import { ApiError, isAnswerLost } from '../../core/apiError'
 import { changedFields } from '../../core/changedFields'
 import { WORDS } from '../../core/words.messages'
 import { PEOPLE } from './people.messages'
@@ -38,8 +38,8 @@ export default function PersonDialog(props: PersonDialogProps): JSX.Element {
   // Read once: a list read again behind it changes nothing here.
   const { person, from } = props
   const linked = person ? person.linked_profile_id : from?.linkedProfileId
-  /** Sent before with no answer, so nobody knows whether they have what was typed. */
-  let sent = false
+  /** What was sent and not answered, so nobody knows whether they have it. */
+  const inDoubt = new Set<string>()
 
   const form = createForm({
     initial: {
@@ -65,10 +65,20 @@ export default function PersonDialog(props: PersonDialogProps): JSX.Element {
         linked_profile_id: person.linked_profile_id ?? null,
       }
       // Only what changed, so an older tab cannot write its old values back (core/changedFields).
-      const patch = sent ? typed : changedFields(opened, typed)
-      sent = true
-      if (Object.keys(patch).length > 0) {
-        await api.updatePerson(person.id, patch as Parameters<typeof api.updatePerson>[1])
+      const changed = changedFields(opened, typed)
+      const patch = Object.fromEntries(
+        Object.entries(typed).filter(([field]) => field in changed || inDoubt.has(field))
+      )
+      const fields = Object.keys(patch)
+      if (fields.length > 0) {
+        try {
+          await api.updatePerson(person.id, patch as Parameters<typeof api.updatePerson>[1])
+        } catch (error) {
+          // Refused, nothing was written.
+          const refused = error instanceof ApiError && error.status >= 400 && error.status < 500
+          if (!refused) for (const field of fields) inDoubt.add(field)
+          throw error
+        }
       }
       showToast(PEOPLE.personChanged({ name: typed.name }), 'success')
     },

@@ -49,7 +49,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An extra payment asks for the day you pay it.** It says which payment that day goes with, where it used to list every payment of the loan. Its calendar offers the next due dates.
 - **A retirement goal is asked for on the line as well, and starts with your age.** The plan knows it from your birth month.
 - **Add a sheet opens in a window of its own.** It asks for the link and a name, and your saved sheets stay in view behind it. How to share a sheet stands beside the link.
-- **Who owes whom asks on a line as well**, for money that moved, a person, whose loan rows are, and who is merged into whom. What happened is four buttons at the top, and the currency is asked only when it isn't your account's.
+- **Who owes whom asks on a line as well**, for money that moved, a person, whose loan rows are, and who is merged into whom. What happened stands at the top, a button for each thing it can be, and the currency is asked only when it isn't your account's.
 - **Nobody is picked for you when you assign loan rows or merge two people.** Both lists used to start on the first name. Somebody new is the last choice when you assign: type the name there.
 - **Forgiving the rest can make its category.** "New" is the last choice in the list. With no spending category yet, it used to send you to Categories.
 - **A new account asks for one balance, what's on it today.** Its bank, starting date, limit and rate are there when you want them.

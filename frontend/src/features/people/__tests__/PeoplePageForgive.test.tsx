@@ -285,6 +285,7 @@ describe('PeoplePage: Forgive the rest', () => {
     await openForgive()
     const sheet = q('forgive-modal')!
     expect(sheet.getAttribute('role')).toBe('dialog')
+    expect(sheet.querySelector('[role="option"] svg'), "a category's picture").not.toBeNull()
     // It is named by what it does and whom it is about, and says how much.
     const heard = sheet
       .getAttribute('aria-labelledby')!

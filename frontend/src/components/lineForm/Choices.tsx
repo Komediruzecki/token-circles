@@ -405,11 +405,26 @@ function NewOne(props: { add: NewChoice; onMade: (choice: Choice) => void; onCan
   const [busy, setBusy] = createSignal(false)
   const [refused, setRefused] = createSignal<() => string>()
   let here = true
+  /** The form that was sent with a name typed here: it goes on once the new one is made. */
+  let waiting: HTMLFormElement | null = null
+  // A name that is typed is an answer, added or not. On the window, to be there before the form's own submit.
+  const sent = (event: Event) => {
+    if (event.target !== field.form || name().trim() === '') return
+    event.preventDefault()
+    event.stopPropagation()
+    waiting = field.form
+    void make()
+  }
+  const stop = () => {
+    window.removeEventListener('submit', sent, true)
+  }
   onCleanup(() => {
     here = false
+    stop()
   })
   onMount(() => {
     field.focus()
+    window.addEventListener('submit', sent, true)
   })
   const make = async () => {
     const wanted = name().trim()
@@ -420,12 +435,16 @@ function NewOne(props: { add: NewChoice; onMade: (choice: Choice) => void; onCan
     // Gone back to the choices meanwhile: it is one of them now, and nothing was chosen.
     if (!here) return
     setBusy(false)
-    if ('value' in answer) props.onMade({ value: answer.value, label: wanted })
-    else {
-      const { refused: why } = answer
-      setRefused(() => (typeof why === 'string' ? () => why : why))
-      field.focus()
+    if ('value' in answer) {
+      stop()
+      props.onMade({ value: answer.value, label: wanted })
+      waiting?.requestSubmit()
+      return
     }
+    waiting = null
+    const { refused: why } = answer
+    setRefused(() => (typeof why === 'string' ? () => why : why))
+    field.focus()
   }
   return (
     <div>
