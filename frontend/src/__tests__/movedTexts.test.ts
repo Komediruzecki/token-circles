@@ -312,7 +312,7 @@ const STAYS: Record<string, readonly string[]> = {
   ],
   // A selector.
   'components/form/createForm.ts': [
-    'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])',
   ],
   // How much of a sheet's questions is in sight while it grows.
   'components/lineForm/glide.ts': ['inset(0 0 {}px)'],

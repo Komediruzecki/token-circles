@@ -39,7 +39,7 @@ import { showConfirm } from '../../core/confirmStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { readAmount, writeQuantity } from '../../core/typedNumber'
+import { writeQuantity } from '../../core/typedNumber'
 import { WORDS } from '../../core/words.messages'
 import { dayText } from '../../utils/dayText'
 import { LoanIcon } from '../loans/LoanIcon'
@@ -47,7 +47,7 @@ import { LoanOfCharge, LoanPaymentPick } from '../loans/LoanPaymentAction'
 import { chargeOfTransaction } from '../loans/loanPaymentCharges'
 import { makeCategory } from '../newCategory'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
-import { inLoanCategory, transactionBody, UNCATEGORIZED } from '../transactionForm'
+import { countsAs, inLoanCategory, UNCATEGORIZED } from '../transactionForm'
 import ReceiptLine from './ReceiptLine'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import { TX_SHEET } from './transactionSheet.messages'
@@ -263,19 +263,16 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     form().set('exchange_rate', code === base() ? '1' : rate)
     if (code === base()) form().set('amount_local', '')
   }
-  /**
-   * What it counts as in the person's currency while nobody has typed that: as it is saved, which a change
-   * of the amount moves along, what its rate makes of it, or with neither the amount as it stands.
-   */
+  /** What it counts as in the person's currency, while nobody has typed that. */
   const localHint = () => {
     if (!foreign() || values().amount_local !== '') return undefined
-    const atRate = transactionBody(values(), row()).amount_local
-    if (typeof atRate === 'number') return TX_SHEET.localAtRate({ amount: formatCurrency(atRate) })
-    const stored = row()?.amount_local
-    if (typeof stored === 'number' && values().currency === savedIn())
-      return TX_SHEET.localSaved({ amount: formatCurrency(stored) })
-    const amount = locked() ? null : readAmount(values().amount)
-    return amount === null ? undefined : TX_SHEET.localUnsaid({ amount: formatCurrency(amount) })
+    const counts = countsAs(values(), row())
+    if (counts === null || (locked() && counts.as !== 'saved')) return undefined
+    const amount = formatCurrency(counts.amount)
+    if (counts.as === 'saved') return TX_SHEET.localSaved({ amount })
+    return counts.as === 'rated'
+      ? TX_SHEET.localAtRate({ amount })
+      : TX_SHEET.localUnsaid({ amount })
   }
 
   // ---- receipt ----
