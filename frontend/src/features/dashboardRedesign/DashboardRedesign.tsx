@@ -21,6 +21,7 @@ import { daysBetween } from '../../../../shared/calendarMonths'
 import { UNCATEGORISED_NAME } from '../../../../shared/cashFlow'
 import { monthName } from '../../../../shared/dateFormat'
 import { compareText } from '../../../../shared/i18n/format'
+import { language } from '../../../../shared/i18n/languages'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
@@ -62,6 +63,7 @@ import {
   setActiveDashboardFocus,
 } from '../../core/globalUtilityStore'
 import { useGuidance } from '../../core/guidance'
+import { GUIDANCE } from '../../core/guidance.messages'
 import { cardFailure, withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive, usePageActive } from '../../core/pageVisibility'
@@ -72,10 +74,12 @@ import {
   isTotalsOnly,
   rowIsReadOnly,
 } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { createViewChoice } from '../../core/viewChoice'
+import { WORDS } from '../../core/words.messages'
 import { useLocalDay } from '../../utils/localDay'
 import {
   chartWindow,
@@ -114,11 +118,14 @@ import { playEntrance } from './entrance'
 import MonthLine from './MonthLine'
 import NetWorthAsk from './NetWorthAsk'
 import { holdsMoreThanMoney, netWorthGroupsTrace, netWorthLine } from './netWorthParts'
+import { OVERVIEW } from './overview.messages'
 import OverviewBadgeStrip from './OverviewBadgeStrip'
 import OverviewHero from './OverviewHero'
 import ProgressView from './ProgressView'
+import { PROGRESS_VIEW } from './progressView.messages'
 import SpendingView from './SpendingView'
 import SubscriptionsView from './SubscriptionsView'
+import { SUMMARY } from './summary.messages'
 import SummaryCard, { loadSavedSummaryMetric, saveSummaryMetric } from './SummaryCard'
 import { WEALTH } from './wealth.messages'
 import WealthView from './WealthView'
@@ -167,6 +174,16 @@ function daysText(days: { from: string; to: string }): string {
   }
   if (days.from === days.to) return formatDate(days.from)
   return periodName({ mode: 'range', year, from: days.from, to: days.to, preset: 'custom' })
+}
+
+/** Why a card's read failed: the error is kept, and its words are made when they are read. */
+function createFailure() {
+  const [failure, setFailure] = createSignal<{ error: unknown } | null>(null)
+  const words = () => {
+    const failed = failure()
+    return failed && cardFailure(failed.error)
+  }
+  return [words, setFailure] as const
 }
 
 /** A category's part of the spending, as the Dashboard's answer gives it. */
@@ -266,11 +283,11 @@ export default function DashboardRedesign() {
   const [loadingMetrics, setLoadingMetrics] = createSignal(true)
   const [periodRefetching, setPeriodRefetching] = createSignal(false)
   const [loadingCharts, setLoadingCharts] = createSignal(true)
-  const [metricsError, setMetricsError] = createSignal<string | null>(null)
+  const [metricsError, setMetricsFailure] = createFailure()
   // The monthly history (/api/dashboard/charts) and the net worth history
   // (/api/dashboard/net-worth) fail apart: each card says so when its own read failed.
-  const [chartsError, setChartsError] = createSignal<string | null>(null)
-  const [netWorthError, setNetWorthError] = createSignal<string | null>(null)
+  const [chartsError, setChartsFailure] = createFailure()
+  const [netWorthError, setNetWorthFailure] = createFailure()
   // What the figures on screen are for: the period, profile, tag and Include excluded they were
   // read with. A refresh of those same figures that fails keeps them, under a slim notice with Try
   // again (`staleReads`): emptying the cards on every failed reconnect read as lost data. A read for
@@ -291,7 +308,9 @@ export default function DashboardRedesign() {
       return next
     })
   }
-  const [trace, setTrace] = createSignal<CalcTrace | null>(null)
+  /** What writes the open figure's panel, so that its words follow the language. */
+  const [trace, setTrace] = createSignal<(() => CalcTrace) | null>(null)
+  const openTrace = (make: () => CalcTrace) => setTrace(() => make)
   const today = useLocalDay(usePageActive('dashboard'))
 
   // The one month the Spending view shows: a carried year or range is its month that has today, or
@@ -507,7 +526,7 @@ export default function DashboardRedesign() {
         batch(() => {
           setMetrics(value)
           setMetricsFor(scope)
-          setMetricsError(null)
+          setMetricsFailure(null)
           markStale('metrics', false)
           setLoadingMetrics(false)
           setPeriodRefetching(false)
@@ -523,7 +542,7 @@ export default function DashboardRedesign() {
           // The same figures, refreshed: they stay, and the notice says the refresh failed.
           const sameFigures = hadMetrics && metricsFor() === scope
           markStale('metrics', sameFigures)
-          if (!sameFigures) setMetricsError(cardFailure(error))
+          if (!sameFigures) setMetricsFailure({ error })
           setLoadingMetrics(false)
           setPeriodRefetching(false)
         })
@@ -541,16 +560,17 @@ export default function DashboardRedesign() {
       if (!current()) return
       const chartsData = chartsRead.status === 'fulfilled' ? chartsRead.value : null
       const nwData = nwRead.status === 'fulfilled' ? nwRead.value : null
-      const chartsFailure = chartsRead.status === 'rejected' ? cardFailure(chartsRead.reason) : null
-      const nwFailure = nwRead.status === 'rejected' ? cardFailure(nwRead.reason) : null
+      const chartsFailure =
+        chartsRead.status === 'rejected' ? { error: chartsRead.reason as unknown } : null
+      const nwFailure = nwRead.status === 'rejected' ? { error: nwRead.reason as unknown } : null
       // The same months refreshed, with neither read answering: the bars stay, under the notice.
       const refreshOfShown = monthlyData() !== null && chartsFor() === scope
       if (!chartsData && !nwData) {
         batch(() => {
           markStale('charts', refreshOfShown)
           if (!refreshOfShown) {
-            setChartsError(chartsFailure)
-            setNetWorthError(nwFailure)
+            setChartsFailure(chartsFailure)
+            setNetWorthFailure(nwFailure)
           }
           setLoadingCharts(false)
         })
@@ -576,8 +596,8 @@ export default function DashboardRedesign() {
         setChartsWindow(window)
         setChartsFor(scope)
         markStale('charts', false)
-        setChartsError(chartsData ? null : chartsFailure)
-        setNetWorthError(nwData ? null : nwFailure)
+        setChartsFailure(chartsData ? null : chartsFailure)
+        setNetWorthFailure(nwData ? null : nwFailure)
         if (nwData) setWorth(nwData, worthScope)
         setLoadingCharts(false)
       })
@@ -704,19 +724,22 @@ export default function DashboardRedesign() {
       .slice(0, 6)
   )
 
-  /** The spending of a period under one category's name, or under none. */
-  const spendingOn = (name: string): TransactionFilterParams => {
-    const known = spentByCategory().find((c) => c.name === name)
-    return {
-      ...periodFilter(),
-      type: 'expense',
-      ...(known?.none
-        ? { uncategorised: true }
-        : known?.categoryId
-          ? { categoryId: known.categoryId }
-          : { category: name }),
-    }
-  }
+  /** The spending of a period under one category, or under none. */
+  const spendingOn = (
+    spent: Pick<SpentCategory, 'name' | 'categoryId' | 'none'>,
+    days: TransactionFilterParams
+  ): TransactionFilterParams => ({
+    ...days,
+    type: 'expense',
+    ...(spent.none
+      ? { uncategorised: true }
+      : spent.categoryId
+        ? { categoryId: spent.categoryId }
+        : { category: spent.name }),
+  })
+  /** What a category is called, also once the language is another one than it was read in. */
+  const categoryName = (spent: Pick<SpentCategory, 'name' | 'none'>) =>
+    spent.none ? TRACE.noCategory : spent.name
 
   const rankedCategoryItems = createMemo(() =>
     expenseCategories().map((cat) => ({
@@ -728,14 +751,18 @@ export default function DashboardRedesign() {
   )
 
   /** Expenses by category: every one there is, each with its share of the total. */
-  const expenseBreakdown = (total: number): TraceBreakdownItem[] =>
-    spentByCategory()
+  const expenseBreakdown = (
+    total: number,
+    spent: readonly SpentCategory[],
+    days: TransactionFilterParams
+  ): TraceBreakdownItem[] =>
+    spent
       .filter((cat) => Math.abs(cat.amount) >= 0.005)
       .map((cat) => ({
-        label: cat.name,
+        label: categoryName(cat),
         value: money(cat.amount),
         ...(total > 0 ? { share: shareText(cat.amount, total) } : {}),
-        filter: spendingOn(cat.name),
+        filter: spendingOn(cat, days),
       }))
 
   /** The picked profiles shared with the person as Totals only: their accounts are not listed. */
@@ -746,12 +773,13 @@ export default function DashboardRedesign() {
   /**
    * Net worth's panel for a figure that is money alone: each account and its balance today,
    * largest first, once they load. A profile shared as Totals only is in the total but lists no
-   * account, so its part is one row, and the rows add up to the total. `failed`: the accounts could
-   * not be read.
+   * account, so its part is one row (`hidden` names them), and the rows add up to the total.
+   * `failed`: the accounts could not be read.
    */
   const netWorthTrace = (
     total: number,
     accounts: readonly Models.Account[] | null,
+    hidden: readonly string[],
     failed = false
   ): CalcTrace => {
     const several = spansProfiles(accounts ?? [])
@@ -765,11 +793,10 @@ export default function DashboardRedesign() {
         value: money(a.balance || 0),
         filter: { period: 'all', accountId: a.id },
       }))
-    const hidden = totalsOnlyPicked()
     if (accounts !== null && hidden.length > 0) {
       const listed = accounts.reduce((sum, a) => sum + (a.balance || 0), 0)
       rows.push({
-        label: WEALTH.totalsOnly({ profiles: hidden.map((p) => p.name).join(', ') }),
+        label: WEALTH.totalsOnly({ profiles: hidden.join(', ') }),
         value: money(Math.round((total - listed) * 100) / 100),
       })
     }
@@ -792,7 +819,11 @@ export default function DashboardRedesign() {
    * listed with its sum, when the figure holds more than money or leaves a loan out. Otherwise the
    * accounts, as before.
    */
-  const netWorthPanel = (total: number, read: Models.NetWorthResponse): CalcTrace => {
+  const netWorthPanel = (
+    total: number,
+    read: Models.NetWorthResponse,
+    hidden: readonly string[]
+  ): CalcTrace => {
     const parts = {
       money: read.money ?? total,
       property: read.property ?? 0,
@@ -804,7 +835,7 @@ export default function DashboardRedesign() {
     const several = spansProfiles(accounts)
     const hasProperty = (read.propertyLines ?? []).length > 0
     if (!holdsMoreThanMoney(parts) && parts.leftOut <= 0 && !hasProperty) {
-      return netWorthTrace(total, accounts)
+      return netWorthTrace(total, accounts, hidden)
     }
     return netWorthGroupsTrace({
       total,
@@ -813,7 +844,7 @@ export default function DashboardRedesign() {
         several && row.profile_id
           ? `${row.name} · ${profileNameOf(row.profile_id) ?? ''}`.replace(/ · $/, '')
           : row.name,
-      totalsOnlyNames: totalsOnlyPicked().map((p) => p.name),
+      totalsOnlyNames: hidden,
       // Add account opens in the active profile: a home only for a loan of it, one they may change.
       mayAddHomeFor: (line) =>
         (line.profile_id ?? activeProfileId()) === activeProfileId() &&
@@ -830,7 +861,7 @@ export default function DashboardRedesign() {
   const [askClosedFor, setAskClosedFor] = createSignal<ReadonlySet<string>>(readClosedAsks())
   const [askAgain, setAskAgain] = createSignal(false)
   const [askBusy, setAskBusy] = createSignal(false)
-  const [askError, setAskError] = createSignal<string | null>(null)
+  const [askError, setAskFailure] = createFailure()
   // Only the loans this person may change: each is answered in its own profile.
   const askLoans = () =>
     (metrics()?.netWorth?.unanswered ?? []).filter((loan) => !rowIsReadOnly(loan.profile_id))
@@ -843,11 +874,11 @@ export default function DashboardRedesign() {
     setAskClosedFor(closed)
     writeClosedAsks(closed)
     setAskAgain(false)
-    setAskError(null)
+    setAskFailure(null)
   }
   const countLoans = async () => {
     setAskBusy(true)
-    setAskError(null)
+    setAskFailure(null)
     try {
       // However many loans, the pages that show net worth read it again once, this one too.
       await asOneWrite(async () => {
@@ -858,7 +889,7 @@ export default function DashboardRedesign() {
       setAskAgain(false)
     } catch (error) {
       // What was counted shows in the figure, and the card stays on the loans still open.
-      setAskError(cardFailure(error))
+      setAskFailure({ error })
       setAskAgain(true)
     }
     await lastRead
@@ -882,47 +913,52 @@ export default function DashboardRedesign() {
       // Only what was read for these profiles: after a switch the last read is another view's.
       const shown = worth()
       const scope = openScope()
-      const opened = shown ? netWorthPanel(m.balance, shown) : netWorthTrace(m.balance, null)
-      setTrace(opened)
+      // As picked now: the panel is written again for another language, maybe beside other profiles.
+      const hidden = totalsOnlyPicked().map((p) => p.name)
+      const opened = () =>
+        shown ? netWorthPanel(m.balance, shown, hidden) : netWorthTrace(m.balance, null, hidden)
+      openTrace(opened)
       // The answer is for the drawer it was asked for: not once it is shut, or another one is open.
       const stillOpen = () => trace() === opened
       void withinTime(api.getNetWorth())
         .then((read) => {
           if (scope !== openScope()) return
           setWorth(read, scope)
-          if (stillOpen()) setTrace(netWorthPanel(m.balance, read))
+          if (stillOpen()) openTrace(() => netWorthPanel(m.balance, read, hidden))
         })
         .catch(() => {
-          if (stillOpen() && !shown) setTrace(netWorthTrace(m.balance, null, true))
+          if (stillOpen() && !shown) openTrace(() => netWorthTrace(m.balance, null, hidden, true))
         })
       return
     }
     // Another period is being read: the row is a bar still, and these figures are the last one's.
     if (periodRefetching()) return
-    const days = periodText()
+    const shownPeriod = period()
     if (metric === 'income') {
-      setTrace({
+      openTrace(() => ({
         title: TRACE.income,
-        days,
+        days: helpers.label(shownPeriod),
         total: money(m.totalIncome),
         filter: { ...pf, type: 'income' },
-      })
+      }))
       return
     }
     if (metric === 'expenses') {
-      setTrace({
+      const spent = spentByCategory()
+      openTrace(() => ({
         title: TRACE.expenses,
-        days,
+        days: helpers.label(shownPeriod),
         total: money(m.totalExpenses),
-        breakdown: expenseBreakdown(m.totalExpenses),
+        breakdown: expenseBreakdown(m.totalExpenses, spent, pf),
         filter: { ...pf, type: 'expense' },
-      })
+      }))
       return
     }
-    setTrace({
+    const kept = keptAmount()
+    openTrace(() => ({
       title: TRACE.kept,
-      days,
-      total: money(keptAmount()),
+      days: helpers.label(shownPeriod),
+      total: money(kept),
       breakdown: [
         {
           label: TRACE.income,
@@ -936,7 +972,7 @@ export default function DashboardRedesign() {
         },
       ],
       filter: pf,
-    })
+    }))
   }
 
   const openMonthTrace = (
@@ -954,7 +990,7 @@ export default function DashboardRedesign() {
     const window = chartsWindow() ?? chartWindow(period())
     const month = monthIso && /^\d{4}-\d{2}/.test(monthIso) ? monthIso : null
     const bounds = month ? monthWithin(month, window) : window
-    setTrace({
+    openTrace(() => ({
       title:
         metric === 'income' ? TRACE.income : metric === 'expenses' ? TRACE.expenses : TRACE.kept,
       days: month ? daysText(bounds) : label,
@@ -967,7 +1003,7 @@ export default function DashboardRedesign() {
             ? { type: 'expense' as const }
             : {}),
       },
-    })
+    }))
   }
 
   /**
@@ -980,7 +1016,7 @@ export default function DashboardRedesign() {
       return
     }
     const month = monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7)))
-    setTrace({
+    openTrace(() => ({
       title: WEALTH.netWorth,
       ofAccounts: true,
       days: daysText(month) || label,
@@ -988,7 +1024,7 @@ export default function DashboardRedesign() {
       made: month.to > localToday() ? TRACE.today : TRACE.monthEnd,
       entriesTitle: TRACE.largestThatMonth,
       filter: month,
-    })
+    }))
   }
 
   /** The net worth line's point at `index` (the last twelve months of the timeline). */
@@ -998,30 +1034,39 @@ export default function DashboardRedesign() {
     // As above: the amount would stand under the name of a period it is not of.
     if (periodRefetching()) return
     const total = metrics()?.totalExpenses ?? 0
-    setTrace({
-      title: item.label,
-      days: periodText(),
+    const shownPeriod = period()
+    const spent = spentByCategory().find((c) => c.name === item.label) ?? {
+      name: item.label,
+      none: false,
+    }
+    const filter = spendingOn(spent, periodFilter())
+    openTrace(() => ({
+      title: categoryName(spent),
+      days: helpers.label(shownPeriod),
       total: money(item.amount),
       facts:
         total > 0
           ? [{ label: TRACE.shareOfSpending, value: shareText(item.amount, total) }]
           : undefined,
-      filter: spendingOn(item.label),
-    })
+      filter,
+    }))
   }
 
   const openDayTrace = (day: HeatDay) => {
-    setTrace({
+    openTrace(() => ({
       title: TRACE.expenses,
       days: formatDate(day.date),
       total: money(day.amount),
       filter: { from: day.date, to: day.date, type: 'expense' },
-    })
+    }))
   }
 
   const activeTrace = createMemo<CalcTrace | null>(() => {
-    const raw = trace()
-    if (!raw) return null
+    const make = trace()
+    if (!make) return null
+    // Written again in another language, and for nothing else: the drawer keeps what it opened with.
+    language()
+    const raw = untrack(make)
     if (raw.ofAccounts) return raw
     const tag = activeTag()
     const shouldExclude = !includeExcluded()
@@ -1125,7 +1170,9 @@ export default function DashboardRedesign() {
     const from = toRange(period()).from
     const days = daysBetween(localToday(), from)
     const name = monthName(from, 'long')
-    return days === 1 ? `${name} starts tomorrow.` : `${name} starts in ${days} days.`
+    return days === 1
+      ? SUMMARY.startsTomorrow({ month: name })
+      : SUMMARY.startsIn(days, { month: name })
   }
   // Each read stands alone: a failed one says so with Retry, a slow one shows a placeholder, and
   // neither is ever read as zero bills or no budget.
@@ -1219,7 +1266,7 @@ export default function DashboardRedesign() {
         ready={pageReady()}
       />
       <Show when={!activeIsTotalsOnly()}>
-        <WidgetBoundary id="next-step" title="Your next step">
+        <WidgetBoundary id="next-step" title={GUIDANCE.nextStep}>
           <div class={styles.nextStepWrap}>
             <DashboardNextStep
               view={guidance}
@@ -1265,7 +1312,9 @@ export default function DashboardRedesign() {
           error={summaryMetric() === 'networth' ? netWorthError() : chartsError()}
           onRetry={() => void refreshDashboard()}
           onMonthTrace={openMonthTrace}
-          notStarted={futureAndEmpty() ? `No entries in ${monthNameOf(period())} yet.` : undefined}
+          notStarted={
+            futureAndEmpty() ? OVERVIEW.noEntries({ period: monthNameOf(period()) }) : undefined
+          }
           class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
         />
 
@@ -1285,9 +1334,7 @@ export default function DashboardRedesign() {
               setAskAgain(true)
             }}
             netWorthScope={
-              holdsMoreThanMoney(metrics()?.netWorth)
-                ? 'Money and property today, less what the counted loans still owe (not period-filtered)'
-                : undefined
+              holdsMoreThanMoney(metrics()?.netWorth) ? SUMMARY.moneyAndProperty : undefined
             }
             incomeDelta={incomeDelta()}
             expenseDelta={expenseDelta()}
@@ -1316,21 +1363,24 @@ export default function DashboardRedesign() {
           data-tour="overview-deck"
         >
           <DashboardCard
-            title="Where it went"
+            title={OVERVIEW.whereItWent}
             sentence={
               expenseCategories().length > 0
-                ? `${expenseCategories().length} ${expenseCategories().length === 1 ? 'category' : 'categories'} made up ${money(expenseCategories().reduce((s, c) => s + c.amount, 0))} in ${periodText()}.`
+                ? OVERVIEW.madeUp(expenseCategories().length, {
+                    amount: money(expenseCategories().reduce((s, c) => s + c.amount, 0)),
+                    period: periodText(),
+                  })
                 : undefined
             }
             loading={loadingMetrics()}
             error={metricsError()}
             onRetry={() => void refreshDashboard()}
             empty={!loadingMetrics() && rankedCategoryItems().length === 0}
-            emptyMessage={`No categorised expenses in ${periodText()} yet.`}
+            emptyMessage={OVERVIEW.noCategorised({ period: periodText() })}
             class={`${styles.span4} ${styles.tabletHalf}`}
           >
             <RankedBars
-              sentence={`Spending by category in ${periodText()}.`}
+              sentence={OVERVIEW.byCategory({ period: periodText() })}
               items={rankedCategoryItems()}
               testId="dashboard-where-it-went"
               onItemTrace={openCategoryTrace}
@@ -1339,7 +1389,7 @@ export default function DashboardRedesign() {
 
           <Show when={isVisible('upcoming-bills')}>
             <DashboardCard
-              title="Upcoming"
+              title={OVERVIEW.upcoming}
               loading={loadingMetrics()}
               error={metricsError()}
               onRetry={() => void refreshDashboard()}
@@ -1349,12 +1399,12 @@ export default function DashboardRedesign() {
                 upcomingBills().length === 0 &&
                 needsYou().length === 0
               }
-              emptyMessage="No upcoming bills scheduled."
+              emptyMessage={OVERVIEW.noUpcoming}
               class={`${styles.span4} ${styles.tabletHalf}`}
             >
               <Show
                 when={!activeIsTotalsOnly()}
-                fallback={<TotalsOnlyNote id="upcoming-bills" title="Upcoming" />}
+                fallback={<TotalsOnlyNote id="upcoming-bills" title={OVERVIEW.upcoming} />}
               >
                 <div class={styles.listRows}>
                   <For each={needsYou()}>
@@ -1364,7 +1414,7 @@ export default function DashboardRedesign() {
                         data-test-id="dashboard-needs-you-row"
                       >
                         <div class={styles.needsYouHead}>
-                          <span class={styles.needsYouLabel}>Needs you</span>
+                          <span class={styles.needsYouLabel}>{OVERVIEW.needsYou}</span>
                           <span class={styles.rowPrimary}>{bill.name}</span>
                           <span class={styles.rowAmount}>{money(bill.amount)}</span>
                         </div>
@@ -1453,22 +1503,22 @@ export default function DashboardRedesign() {
           </Show>
 
           <DashboardCard
-            title="Recent entries"
+            title={OVERVIEW.recent}
             loading={loadingMetrics()}
             error={metricsError()}
             onRetry={() => void refreshDashboard()}
             empty={!loadingMetrics() && !activeIsTotalsOnly() && recentEntries().length === 0}
             emptyMessage={
               activeIsReadOnly()
-                ? `No entries in ${periodText()} yet.`
-                : `No entries in ${periodText()} yet. Add the first one with the add button.`
+                ? OVERVIEW.noEntries({ period: periodText() })
+                : OVERVIEW.noEntriesAdd({ period: periodText() })
             }
             testId="dashboard-transactions"
             class={`${styles.span4} ${styles.tabletFull}`}
           >
             <Show
               when={!activeIsTotalsOnly()}
-              fallback={<TotalsOnlyNote id="recent-transactions" title="Recent entries" />}
+              fallback={<TotalsOnlyNote id="recent-transactions" title={OVERVIEW.recent} />}
             >
               <div class={styles.listRows}>
                 <For each={recentEntries()}>
@@ -1476,7 +1526,7 @@ export default function DashboardRedesign() {
                     <div class={styles.listRow} data-test-id="dashboard-transaction-item">
                       <div style={{ 'min-width': 0 }}>
                         <div class={styles.rowPrimary}>
-                          {tx.description || tx.category_name || 'Transaction'}
+                          {tx.description || tx.category_name || OVERVIEW.entry}
                         </div>
                         <div class={styles.rowMeta}>
                           {tx.category_name ? `${tx.category_name} · ` : ''}
@@ -1508,7 +1558,7 @@ export default function DashboardRedesign() {
             testId="dashboard-divider-year"
           />
           <DashboardCard
-            title={`Spending by day, ${shownMonth().year}`}
+            title={OVERVIEW.byDay({ year: String(shownMonth().year) })}
             loading={heatmapResource.loading && !heatmapData()}
             loadingVariant="plot"
             minBodyHeight={144}
@@ -1517,7 +1567,7 @@ export default function DashboardRedesign() {
             titleInfo={
               <DataScopeInfo
                 overhang
-                text={`Daily spending across ${shownMonth().year}`}
+                text={OVERVIEW.daily({ year: String(shownMonth().year) })}
                 metricKind="expense"
                 scope={heatmapData()?.dataScope ?? null}
                 profiles={selectedProfileNames()}
@@ -1533,7 +1583,7 @@ export default function DashboardRedesign() {
               mode="year"
               year={shownMonth().year}
               days={heatmapData()?.days ?? []}
-              sentence={`Daily spending across ${shownMonth().year}.`}
+              sentence={OVERVIEW.dailyChart({ year: String(shownMonth().year) })}
               testId="dashboard-year-heatgrid"
               onDaySelect={openDayTrace}
             />
@@ -1546,7 +1596,7 @@ export default function DashboardRedesign() {
             class={styles.span12}
             testId="dashboard-divider-progress"
           />
-          <WidgetBoundary id="badges" title="Badges and streak" class={styles.span12}>
+          <WidgetBoundary id="badges" title={PROGRESS_VIEW.strip} class={styles.span12}>
             <OverviewBadgeStrip
               class={styles.span12}
               onOpenProgress={() => {
@@ -1604,7 +1654,10 @@ export default function DashboardRedesign() {
   )
 
   const renderProgress = () => (
-    <Show when={!activeIsTotalsOnly()} fallback={<TotalsOnlyNote id="progress" title="Progress" />}>
+    <Show
+      when={!activeIsTotalsOnly()}
+      fallback={<TotalsOnlyNote id="progress" title={DASHBOARD.progress} />}
+    >
       <ProgressView guidance={guidance} profile={circlesProfile} />
     </Show>
   )
@@ -1640,14 +1693,16 @@ export default function DashboardRedesign() {
               when={focus() === 'subscriptions'}
               fallback={
                 <span>
-                  Filtered by tag: <span class={styles.bannerStrong}>{tag().name}</span>
+                  {withSlots(OVERVIEW.byTag(slots('tag')), {
+                    tag: () => <span class={styles.bannerStrong}>{tag().name}</span>,
+                  })}
                 </span>
               }
             >
               <span>
-                Bills and subscriptions have no tags, so this view lists all of them. The{' '}
-                <span class={styles.bannerStrong}>{tag().name}</span> filter applies to Overview and
-                Spending.
+                {withSlots(OVERVIEW.tagNotHere(slots('tag')), {
+                  tag: () => <span class={styles.bannerStrong}>{tag().name}</span>,
+                })}
               </span>
             </Show>
             <button
@@ -1658,7 +1713,7 @@ export default function DashboardRedesign() {
                 selectTag(null)
               }}
             >
-              Clear
+              {OVERVIEW.clearTag}
             </button>
           </div>
         )}
@@ -1667,7 +1722,7 @@ export default function DashboardRedesign() {
       {/* A refresh of the figures on screen failed: they stay, and this says so, with Try again. */}
       <Show when={staleReads().size > 0}>
         <div class={styles.banner} role="status" data-test-id="dashboard-refresh-notice">
-          <span>Couldn't refresh. You're seeing what loaded earlier.</span>
+          <span>{OVERVIEW.notRefreshed}</span>
           <button
             type="button"
             class={styles.bannerBtn}
@@ -1676,7 +1731,7 @@ export default function DashboardRedesign() {
               if (staleReads().has('heatmap')) void refetchHeatmap()
             }}
           >
-            Try again
+            {WORDS.tryAgain}
           </button>
         </div>
       </Show>

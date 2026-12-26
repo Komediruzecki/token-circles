@@ -734,6 +734,13 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   and what a period is compared with (`shared/periodComparison.messages.ts`). Dashboard knows net worth's
   figure by `ofAccounts` on the trace now, where it compared the title. A charge keeps its own category
   apart from what the app files it under, which was one field.
+- **Dashboard's overview and its Progress have moved** (`features/dashboardRedesign/overview.messages.ts`,
+  `summary.messages.ts` and `progressView.messages.ts`), and when a bill falls due
+  (`features/billDue.messages.ts`). The page keeps the error of a read that failed, and what writes the
+  panel of an open figure, where it kept their words: both follow the language. The panel is written again
+  for another language only, so it keeps the figures it was opened with. The entries without a category are
+  known by what the answer says, not by the words that stand for them. "What is next?" and the other questions of the views were read
+  nowhere, and are gone.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

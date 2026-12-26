@@ -2,7 +2,10 @@ import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'sol
 import { BarChart, fitChartHeight, formatAxisAmount, LineChart } from '../../components/charts'
 import { EASE } from '../../core/motion'
 import DashboardCard from './DashboardCard'
+import { OVERVIEW } from './overview.messages'
 import styles from './OverviewHero.module.css'
+import { SUMMARY } from './summary.messages'
+import { WEALTH } from './wealth.messages'
 import type { ReadState } from '../../components/Figure'
 import type * as Models from '../../types/models'
 import type { SummaryMetric } from './SummaryCard'
@@ -79,10 +82,10 @@ export default function OverviewHero(props: OverviewHeroProps) {
   onCleanup(() => sizes?.disconnect())
 
   const title = () => {
-    if (props.metric === 'networth') return 'Net worth'
-    if (props.metric === 'income') return 'Income each month'
-    if (props.metric === 'expenses') return 'Expenses each month'
-    return 'Kept each month'
+    if (props.metric === 'networth') return WEALTH.netWorth
+    if (props.metric === 'income') return OVERVIEW.incomeEach
+    if (props.metric === 'expenses') return OVERVIEW.expensesEach
+    return OVERVIEW.keptEach
   }
 
   const figuresKnown = () => (props.figures ?? 'ready') === 'ready'
@@ -91,16 +94,16 @@ export default function OverviewHero(props: OverviewHeroProps) {
       return props.figures === 'failed' ? (props.figuresError ?? undefined) : undefined
     }
     if (props.metric === 'networth') {
-      return `Net worth stands at ${formatAxisAmount(props.netWorth)} across the last 12 months.`
+      return OVERVIEW.worthStands({ amount: formatAxisAmount(props.netWorth) })
     }
     if (props.notStarted) return props.notStarted
-    if (props.metric === 'income') {
-      return `You brought in ${formatAxisAmount(props.income)} in ${props.periodLabel}.`
-    }
+    const period = props.periodLabel
+    const income = formatAxisAmount(props.income)
+    if (props.metric === 'income') return OVERVIEW.broughtIn({ amount: income, period })
     if (props.metric === 'expenses') {
-      return `You spent ${formatAxisAmount(props.expenses)} in ${props.periodLabel}.`
+      return OVERVIEW.spent({ amount: formatAxisAmount(props.expenses), period })
     }
-    return `You kept ${formatAxisAmount(props.kept)} of ${formatAxisAmount(props.income)} in ${props.periodLabel}.`
+    return OVERVIEW.kept({ kept: formatAxisAmount(props.kept), income, period })
   }
 
   const netWorthPoints = createMemo(() => {
@@ -192,7 +195,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
       error={props.error}
       onRetry={props.onRetry}
       empty={isEmpty()}
-      emptyMessage={`No monthly history available for ${props.periodLabel} yet.`}
+      emptyMessage={OVERVIEW.noHistory({ period: props.periodLabel })}
       testId="dashboard-charts"
       tourAnchor="dashboard-charts"
       class={props.class}
@@ -208,13 +211,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
             fallback={
               <BarChart
                 sentence={sentence() ?? title()}
-                seriesLabel={
-                  props.metric === 'income'
-                    ? 'Income'
-                    : props.metric === 'expenses'
-                      ? 'Expenses'
-                      : 'Kept'
-                }
+                seriesLabel={SUMMARY.figure(props.metric)}
                 tone={
                   props.metric === 'income'
                     ? 'income'
@@ -240,7 +237,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
           >
             <LineChart
               sentence={sentence() ?? title()}
-              seriesLabel="Net worth"
+              seriesLabel={WEALTH.netWorth}
               points={netWorthPoints()}
               includeZero={false}
               animateDraw={shouldDraw()}

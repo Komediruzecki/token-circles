@@ -1,0 +1,978 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > Progress, as it opens 1`] = `
+[
+  "Overview",
+  "Spending",
+  "Subscriptions",
+  "Wealth",
+  "Progress",
+  "REFRESH-A",
+  "Streak",
+  "About Streak",
+  "Open Progress",
+  "2",
+  "months",
+  "2 months in a row",
+  "3 months (1 month to go).",
+  "Next mark:",
+  "Seven circles",
+  "Circle 3 of 7: Breathing room.",
+  "2 of 7 reached",
+  "Clear picture",
+  "Reached",
+  "Paying your way",
+  "Reached",
+  "3",
+  "Breathing room",
+  "Current",
+  "4",
+  "Solid ground",
+  "Ahead",
+  "5",
+  "Room to choose",
+  "Ahead",
+  "6",
+  "Work optional",
+  "Ahead",
+  "7",
+  "More than enough",
+  "Ahead",
+  "Badges",
+  "Earned 2 of 34.",
+  "Filter badges",
+  "All (34)",
+  "Earned (2)",
+  "Remaining (32)",
+  "First entry: One transaction.",
+  "First entry",
+  "One transaction.",
+  "10 Jan 2026",
+  "First import: One completed import.",
+  "First import",
+  "One completed import.",
+  "First budget: One budget created.",
+  "First budget",
+  "One budget created.",
+  "10 Feb 2026",
+  "Named everything: A tracked month with nothing left uncategorised.",
+  "Named everything",
+  "A tracked month with nothing left uncategorised.",
+  "A goal in sight: One savings goal created.",
+  "A goal in sight",
+  "One savings goal created.",
+  "A hundred entries: A hundred transactions, all time.",
+  "A hundred entries",
+  "A hundred transactions, all time.",
+  "One month: A tracked month: three or more transactions dated inside it.",
+  "One month",
+  "A tracked month: three or more transactions dated inside it.",
+  "A quarter: Three tracked months in a row.",
+  "A quarter",
+  "Three tracked months in a row.",
+  "Saver x3: Three consecutive months with income above spending.",
+  "Saver x3",
+  "Three consecutive months with income above spending.",
+  "Held the line: A full month with every budgeted category at or under budget.",
+  "Held the line",
+  "A full month with every budgeted category at or under budget.",
+  "Goal reached: One savings goal at 100%.",
+  "Goal reached",
+  "One savings goal at 100%.",
+  "The comeback: A tracked month after a break of two or more, once you had a run of three.",
+  "The comeback",
+  "A tracked month after a break of two or more, once you had a run of three.",
+  "Clean sweep: A tracked month with everything categorised and every budget held.",
+  "Clean sweep",
+  "A tracked month with everything categorised and every budget held.",
+  "Reconciled: A tracked month with every transaction reconciled.",
+  "Reconciled",
+  "A tracked month with every transaction reconciled.",
+  "Ahead of plan: A savings goal reached before its deadline.",
+  "Ahead of plan",
+  "A savings goal reached before its deadline.",
+  "The full picture: A tracked month with income, spending and a transfer, all categorised.",
+  "The full picture",
+  "A tracked month with income, spending and a transfer, all categorised.",
+  "A thousand entries: A thousand transactions, all time.",
+  "A thousand entries",
+  "A thousand transactions, all time.",
+  "Half a year: Six tracked months in a row.",
+  "Half a year",
+  "Six tracked months in a row.",
+  "A year: Twelve tracked months in a row.",
+  "A year",
+  "Twelve tracked months in a row.",
+  "Saver x6: Six consecutive months with income above spending.",
+  "Saver x6",
+  "Six consecutive months with income above spending.",
+  "Two years: Twenty-four tracked months in a row.",
+  "Two years",
+  "Twenty-four tracked months in a row.",
+  "A perfect year: Twelve months in a row, every one of them in the black.",
+  "A perfect year",
+  "Twelve months in a row, every one of them in the black.",
+  "Six months under: Six months in a row with every budgeted category held.",
+  "Six months under",
+  "Six months in a row with every budgeted category held.",
+  "Rainy day: A savings goal reached worth three months of your own spending.",
+  "Rainy day",
+  "A savings goal reached worth three months of your own spending.",
+  "Debt free: A loan paid down to nothing.",
+  "Debt free",
+  "A loan paid down to nothing.",
+  "Every month of a year: All twelve months of one calendar year, tracked.",
+  "Every month of a year",
+  "All twelve months of one calendar year, tracked.",
+  "Three years: Thirty-six tracked months in a row.",
+  "Three years",
+  "Thirty-six tracked months in a row.",
+  "Five thousand entries: Five thousand transactions, all time.",
+  "Five thousand entries",
+  "Five thousand transactions, all time.",
+  "Ten thousand entries: Ten thousand transactions, all time.",
+  "Ten thousand entries",
+  "Ten thousand transactions, all time.",
+  "Own the stack: Running against your own server, not ours.",
+  "Own the stack",
+  "Running against your own server, not ours.",
+  "Five years: Sixty tracked months in a row.",
+  "Five years",
+  "Sixty tracked months in a row.",
+  "Ten years: A hundred and twenty tracked months in a row.",
+  "Ten years",
+  "A hundred and twenty tracked months in a row.",
+  "Twenty years: Two hundred and forty tracked months in a row.",
+  "Twenty years",
+  "Two hundred and forty tracked months in a row.",
+  "Twenty thousand entries: Twenty thousand transactions, all time.",
+  "Twenty thousand entries",
+  "Twenty thousand transactions, all time.",
+]
+`;
+
+exports[`in English > a month ahead, as it opens 1`] = `
+[
+  "Overview",
+  "Spending",
+  "Subscriptions",
+  "Wealth",
+  "Progress",
+  "REFRESH-A",
+  "January",
+  "January: not started, 0 days with bills still to come",
+  "Kept each month",
+  "No entries in January yet.",
+  "No monthly history available for January 2027 yet.",
+  "Summary",
+  "January starts in 19 days.",
+  "6 bills due",
+  "€60.00",
+  "CHARGE-1",
+  "5 Jan",
+  "€10.00",
+  "CHARGE-2",
+  "5 Jan",
+  "€10.00",
+  "CHARGE-3",
+  "5 Jan",
+  "€10.00",
+  "CHARGE-4",
+  "5 Jan",
+  "€10.00",
+  "CHARGE-5",
+  "5 Jan",
+  "€10.00",
+  "All 6 bills",
+  "Budget",
+  "€300.00",
+  "Spending",
+  "Where it went",
+  "No categorised expenses in January 2027 yet.",
+  "Upcoming",
+  "No upcoming bills scheduled.",
+  "Recent entries",
+  "No entries in January 2027 yet. Add the first one with the add button.",
+  "Your year",
+  "Spending by day, 2027",
+  "Daily spending across 2027",
+  "Daily spending across 2027.",
+  "€0",
+  "€0",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Mon",
+  "Wed",
+  "Fri",
+  "Progress",
+  "Badges and streak",
+  "Start a streak. Open Progress",
+  "0",
+  "months",
+  "Your first badge lands after three entries in a month.",
+  "See all badges (0 of 34)",
+  "See all (0/34)",
+]
+`;
+
+exports[`in English > the overview, as it opens 1`] = `
+[
+  "Overview",
+  "Spending",
+  "Subscriptions",
+  "Wealth",
+  "Progress",
+  "REFRESH-A",
+  "December",
+  "December: day 13 of 31, 0 days with bills still to come",
+  "13",
+  "Kept each month",
+  "You kept €500 of €2,000 in December 2026.",
+  "You kept €500 of €2,000 in December 2026.",
+  "You kept €500 of €2,000 in December 2026.",
+  "€0",
+  "€200",
+  "€400",
+  "€600",
+  "Nov 2026: €600",
+  "Nov",
+  "Dec 2026: €500",
+  "€500",
+  "Dec",
+  "Summary",
+  "Summary figures",
+  "Today",
+  "Net worth",
+  "Sum of all account balances right now (not period-filtered)",
+  "€9,000.00",
+  "€500 vs Nov",
+  "Up",
+  "Trace Net worth",
+  "Income",
+  "Sum of income transactions in December 2026",
+  "€2,000.00",
+  "€100 vs Nov",
+  "Down",
+  "Trace Income",
+  "Expenses",
+  "Sum of expense transactions in December 2026",
+  "€1,500.00",
+  "€0 vs Nov",
+  "Level",
+  "Trace Expenses",
+  "Kept",
+  "Income minus expenses in December 2026",
+  "€500.00",
+  "25% of income",
+  "Trace Kept",
+  "Spending",
+  "Where it went",
+  "2 categories made up €1,500.00 in December 2026.",
+  "Spending by category in December 2026.",
+  "CAT-A",
+  "€1,000.00",
+  "Uncategorized",
+  "€500.00",
+  "Upcoming",
+  "BILL-A",
+  "14 Dec 2026",
+  "Due tomorrow",
+  "€24.00",
+  "BILL-B",
+  "28 Dec 2026 · Due in 15 days",
+  "€24.00",
+  "Recent entries",
+  "ENTRY-A",
+  "CAT-A · 2 Dec 2026",
+  "−€40.00",
+  "Transaction",
+  "2 Dec 2026",
+  "+€40.00",
+  "CAT-B",
+  "CAT-B · 2 Dec 2026",
+  "€40.00",
+  "Your year",
+  "Spending by day, 2026",
+  "Daily spending across 2026",
+  "Daily spending across 2026.",
+  "€0",
+  "€420+",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Mon",
+  "Wed",
+  "Fri",
+  "Progress",
+  "Badges and streak",
+  "Start a streak. Open Progress",
+  "0",
+  "months",
+  "Your first badge lands after three entries in a month.",
+  "See all badges (0 of 34)",
+  "See all (0/34)",
+]
+`;
+
+exports[`in English > under the pointer: expenses in a month 1`] = `
+[
+  "Nov 2026",
+  "Expenses",
+  "€1,500.00",
+]
+`;
+
+exports[`in English > under the pointer: income in a month 1`] = `
+[
+  "Nov 2026",
+  "Income",
+  "€2,100.00",
+]
+`;
+
+exports[`in English > under the pointer: net worth in a month 1`] = `
+[
+  "Nov 2026",
+  "Net worth",
+  "€8,500.00",
+]
+`;
+
+exports[`in English > under the pointer: what was kept in a month 1`] = `
+[
+  "Nov 2026",
+  "Kept",
+  "€600.00",
+]
+`;
+
+exports[`in English > what Progress says in its other states 1`] = `
+{
+  "a profile shared as Totals only": [
+    "The owner shares totals only for this profile, so single transactions stay with them.",
+  ],
+  "a profile shared as View only": [
+    "Showing progress for PROFILE-A.",
+    "0",
+    "No streak yet",
+    "Circle 3 of 7: Breathing room for PROFILE-A.",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "beside another profile": [
+    "Showing progress for PROFILE-A.",
+    "0",
+    "Start a streak",
+    "1 month (1 month to go).",
+    "Circle 3 of 7: Breathing room for PROFILE-A.",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "beside another profile, all circles": [
+    "Showing progress for PROFILE-A.",
+    "0",
+    "Start a streak",
+    "1 month (1 month to go).",
+    "All 7 circles reached for PROFILE-A.",
+    "7 of 7 reached",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "beside another profile, no circle placed": [
+    "Showing progress for PROFILE-A.",
+    "0",
+    "Start a streak",
+    "1 month (1 month to go).",
+    "Your seven circles for PROFILE-A.",
+    "1",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "eleven months, all circles": [
+    "11",
+    "11 months in a row",
+    "12 months (1 month to go).",
+    "All 7 circles reached.",
+    "7 of 7 reached",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "every mark": [
+    "Every streak mark reached.",
+    "240",
+    "240 months in a row",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "no month yet, and no circle placed": [
+    "0",
+    "Start a streak",
+    "1 month (1 month to go).",
+    "Your seven circles.",
+    "1",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+  "not here yet": [
+    "Your seven circles.",
+  ],
+  "not read": [
+    "Couldn't load this.",
+    "FAILURE-A",
+    "Try again",
+    "Couldn't load this.",
+    "FAILURE-A",
+    "Try again",
+    "Couldn't load this.",
+    "FAILURE-A",
+    "Try again",
+  ],
+  "the badges ahead": [
+    "0",
+    "Start a streak",
+    "1 month (1 month to go).",
+  ],
+  "the badges earned": [
+    "0",
+    "Start a streak",
+    "1 month (1 month to go).",
+  ],
+  "the first month": [
+    "1",
+    "month",
+    "1 month in a row",
+    "3 months (2 months to go).",
+    "Earned 0 of 34.",
+    "Earned (0)",
+    "Remaining (34)",
+  ],
+}
+`;
+
+exports[`in English > what a day with a bill is called 1`] = `
+[
+  "14 Dec: BILL-A and BILL-B",
+  "28 Dec: BILL-C",
+]
+`;
+
+exports[`in English > what a figure opens to: a day 1`] = `
+[
+  "Expenses",
+  "1 Jan 2026",
+  "Close",
+  "€0.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: a month of expenses 1`] = `
+[
+  "Expenses",
+  "November 2026",
+  "Close",
+  "€1,500.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: a month of income 1`] = `
+[
+  "Income",
+  "November 2026",
+  "Close",
+  "€2,100.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: a month of what was kept 1`] = `
+[
+  "Kept",
+  "November 2026",
+  "Close",
+  "€600.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: expenses, by category 1`] = `
+[
+  "Expenses",
+  "December 2026",
+  "Close",
+  "€1,500.00",
+  "CAT-A",
+  "66.7%",
+  "€1,000.00",
+  "Uncategorized",
+  "33.3%",
+  "€500.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: income 1`] = `
+[
+  "Income",
+  "December 2026",
+  "Close",
+  "€2,000.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: kept 1`] = `
+[
+  "Kept",
+  "December 2026",
+  "Close",
+  "€500.00",
+  "Income",
+  "€2,000.00",
+  "Expenses",
+  "-€1,500.00",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth at the end of a month 1`] = `
+[
+  "Net worth",
+  "November 2026",
+  "Close",
+  "€8,500.00",
+  "At the end of the month",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth at the end of a month, with its entries 1`] = `
+[
+  "Net worth",
+  "November 2026",
+  "Close",
+  "€8,500.00",
+  "At the end of the month",
+  "Largest entries that month",
+  "ENTRY-A",
+  "2 Nov",
+  "-€40.00",
+  "Open in Transactions (1 entry)",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth beside a profile shared as Totals only 1`] = `
+[
+  "Net worth",
+  "Today",
+  "Close",
+  "€9,000.00",
+  "Profiles",
+  "PROFILE-A, PROFILE-B",
+  "BANK-A",
+  "€6,000.00",
+  "PROFILE-B · Totals only",
+  "€3,000.00",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth of the month that runs 1`] = `
+[
+  "Net worth",
+  "December 2026",
+  "Close",
+  "€9,000.00",
+  "Today",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth, by account 1`] = `
+[
+  "Net worth",
+  "Today",
+  "Close",
+  "€9,000.00",
+  "BANK-A",
+  "€6,000.00",
+  "BANK-B",
+  "€3,000.00",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth, by its parts 1`] = `
+[
+  "Net worth",
+  "Today",
+  "Close",
+  "€9,000.00",
+  "BANK-A",
+  "€6,000.00",
+  "BANK-B",
+  "€3,000.00",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth, its accounts not here yet 1`] = `
+[
+  "Net worth",
+  "Today",
+  "Close",
+  "€9,000.00",
+  "Loading the accounts…",
+]
+`;
+
+exports[`in English > what a figure opens to: net worth, its accounts not read 1`] = `
+[
+  "Net worth",
+  "Today",
+  "Close",
+  "€9,000.00",
+  "Couldn't load the accounts.",
+]
+`;
+
+exports[`in English > what a figure opens to: one category 1`] = `
+[
+  "CAT-A",
+  "December 2026",
+  "Close",
+  "€1,000.00",
+  "Share of all spending",
+  "66.7%",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a figure opens to: the entries without a category 1`] = `
+[
+  "Uncategorized",
+  "December 2026",
+  "Close",
+  "€500.00",
+  "Share of all spending",
+  "33.3%",
+  "No entries",
+  "Open in Transactions",
+]
+`;
+
+exports[`in English > what a month ahead says in its other states 1`] = `
+{
+  "neither here yet": [
+    "Bills due",
+  ],
+  "one bill, no budget, and it starts tomorrow": [
+    "January starts tomorrow.",
+    "1 bill due",
+  ],
+  "the bills not loaded": [
+    "Couldn't load the bills due.",
+    "Retry",
+    "Couldn't load the budget.",
+  ],
+  "the budget not loaded": [
+    "2 bills due",
+    "€20.00",
+    "Couldn't load the budget.",
+    "Retry",
+  ],
+}
+`;
+
+exports[`in English > what fails is named: the badges 1`] = `
+[
+  "Badges and streak",
+  "Something went wrong showing this. Try again.",
+  "Try again",
+]
+`;
+
+exports[`in English > what fails is named: the next step 1`] = `
+[
+  "Your next step",
+  "Something went wrong showing this. Try again.",
+  "Try again",
+]
+`;
+
+exports[`in English > what fails is named: the next step in Progress 1`] = `
+[
+  "Your next step",
+  "Something went wrong showing this. Try again.",
+  "Try again",
+]
+`;
+
+exports[`in English > what the overview says in its other states 1`] = `
+{
+  "Subscriptions beside a tag": [
+    "Bills and subscriptions have no tags, so this view lists all of them. The  filter applies to Overview and Spending.",
+    "TAG-A",
+    "Clear",
+    "Next 30 days",
+    "No recurring charges due in the next 30 days.",
+    "No recurring items yet.",
+    "Add bills or recurring expenses to see upcoming charges here.",
+    "Every month",
+    "No recurring bills or subscriptions yet.",
+    "Recurring items",
+    "About Recurring items",
+    "No recurring bills or subscriptions yet.",
+    "Track regular bills on the Bills page to plan the month ahead.",
+  ],
+  "a hair more spent than came in": [
+    "You kept -€4 of €2,000 in December 2026.",
+    "You kept -€4 of €2,000 in December 2026.",
+    "You kept -€4 of €2,000 in December 2026.",
+    "€2,004.00",
+    "-€4.00",
+    "0% of income",
+  ],
+  "a payment that is missing, and one due today": [
+    "Needs you",
+    "BILL-C",
+    "10 Dec 2026 · 3 days overdue",
+    "13 Dec 2026 · Due today",
+  ],
+  "a profile shared as Totals only": [
+    "The owner shares totals only for this profile, so single transactions stay with them.",
+    "The owner shares totals only for this profile, so single transactions stay with them.",
+  ],
+  "expenses picked, in one category": [
+    "Expenses each month",
+    "You spent €1,500 in December 2026.",
+    "You spent €1,500 in December 2026.",
+    "You spent €1,500 in December 2026.",
+    "€1,000",
+    "€1,500",
+    "Nov 2026: €1,500",
+    "Dec 2026: €1,500",
+    "€1,500",
+    "1 category made up €1,500.00 in December 2026.",
+  ],
+  "income picked": [
+    "Income each month",
+    "You brought in €2,000 in December 2026.",
+    "You brought in €2,000 in December 2026.",
+    "You brought in €2,000 in December 2026.",
+    "€1,000",
+    "€2,000",
+    "€3,000",
+    "Nov 2026: €2,100",
+    "Dec 2026: €2,000",
+    "€2,000",
+  ],
+  "net worth picked, with its parts": [
+    "Net worth stands at €9,000 across the last 12 months.",
+    "Net worth stands at €9,000 across the last 12 months.",
+    "Net worth stands at €9,000 across the last 12 months.",
+    "€8,400",
+    "€8,600",
+    "€8,800",
+    "€9,000",
+    "Nov 2026: €8,500",
+    "Dec 2026: €9,000",
+    "€9,000",
+    "Money and property today, less what the counted loans still owe (not period-filtered)",
+    "Property €200,000 ·",
+    "Loans −€70,000",
+  ],
+  "no history, and nothing spent": [
+    "No monthly history available for December 2026 yet.",
+    "No categorised expenses in December 2026 yet.",
+    "No upcoming bills scheduled.",
+    "No entries in December 2026 yet. Add the first one with the add button.",
+  ],
+  "no income, and nothing changed": [
+    "You kept -€1,500 of €0 in December 2026.",
+    "You kept -€1,500 of €0 in December 2026.",
+    "You kept -€1,500 of €0 in December 2026.",
+    "€0.00",
+    "€40 vs Nov",
+    "-€1,500.00",
+    "Income minus expenses",
+  ],
+  "nothing at all": [
+    "You kept €0 of €0 in December 2026.",
+    "No monthly history available for December 2026 yet.",
+    "No entries in December 2026 yet.",
+    "Add the first one with the add button.",
+    "No categorised expenses in December 2026 yet.",
+    "No upcoming bills scheduled.",
+    "No entries in December 2026 yet. Add the first one with the add button.",
+  ],
+  "nothing in a profile shared as View only": [
+    "You kept €0 of €0 in December 2026.",
+    "No monthly history available for December 2026 yet.",
+    "No entries in December 2026 yet.",
+    "Add the first one with the add button.",
+    "No categorised expenses in December 2026 yet.",
+    "No upcoming bills scheduled.",
+    "No entries in December 2026 yet.",
+    "No streak yet. Open Progress",
+    "No badges earned yet.",
+  ],
+  "nothing read": [
+    "Couldn't load this.",
+    "You're offline. Reconnect and try again.",
+    "Try again",
+    "Couldn't load this.",
+    "You're offline. Reconnect and try again.",
+    "Try again",
+    "Couldn't load this.",
+    "You're offline. Reconnect and try again.",
+    "Try again",
+    "Couldn't load this.",
+    "You're offline. Reconnect and try again.",
+    "Try again",
+    "Couldn't load this.",
+    "You're offline. Reconnect and try again.",
+    "Try again",
+    "Couldn't load this.",
+    "You're offline. Reconnect and try again.",
+    "Try again",
+  ],
+  "picked by a tag": [
+    "Filtered by tag:",
+    "TAG-A",
+    "Clear",
+    "Sum of income transactions in December 2026 Tag: TAG-A.",
+    "Sum of expense transactions in December 2026 Tag: TAG-A.",
+    "Income minus expenses in December 2026 Tag: TAG-A.",
+    "Daily spending across 2026 Tag: TAG-A.",
+  ],
+  "read again, and not answered": [
+    "Couldn't refresh. You're seeing what loaded earlier.",
+    "Try again",
+  ],
+  "the question about a loan, not saved": [
+    "Count your loan in net worth?",
+    "Close, and leave the loan out",
+    "LOAN-A",
+    "−€70,000",
+    "Count it",
+    "Add your home's value",
+    "You're offline. Reconnect and try again.",
+    "Money and property today, less what the counted loans still owe (not period-filtered)",
+    "Property €200,000 ·",
+    "Loans of €70,000 not counted",
+  ],
+}
+`;
+
+exports[`in English > what the streak counts: of a profile shared as View only 1`] = `"A streak counts consecutive months with three or more recorded entries."`;
+
+exports[`in English > what the streak counts: of your own 1`] = `"A streak counts consecutive months with three or more recorded entries. Nothing expires if you miss a month."`;
+
+exports[`in English > what the strip of badges says 1`] = `
+{
+  "one month, two badges": [
+    "1 month in a row. Open Progress",
+    "1",
+    "month",
+    "First budget: One budget created.",
+    "First budget",
+    "Feb 2026",
+    "First entry: One transaction.",
+    "First entry",
+    "Jan 2026",
+    "See all badges (2 of 34)",
+    "See all (2/34)",
+  ],
+  "the badges not here yet": [
+    "Open Progress",
+    "See all badges",
+    "See all",
+  ],
+  "the badges not read": [
+    "Open Progress",
+    "–",
+    "Not loaded",
+    "FAILURE-A",
+    "See all badges",
+    "See all",
+  ],
+  "three months of a profile shared as View only": [
+    "3 months in a row. Open Progress",
+    "3",
+    "months",
+    "No badges earned yet.",
+    "See all badges (0 of 34)",
+    "See all (0/34)",
+  ],
+  "three months, two badges": [
+    "3 months in a row. Open Progress",
+    "3",
+    "months",
+    "First budget: One budget created.",
+    "First budget",
+    "Feb 2026",
+    "First entry: One transaction.",
+    "First entry",
+    "Jan 2026",
+    "See all badges (2 of 34)",
+    "See all (2/34)",
+  ],
+}
+`;
+
+exports[`in English > when a bill falls due, and how far away a date is 1`] = `
+[
+  "12 days overdue",
+  "1 day overdue",
+  "Due today",
+  "Due tomorrow",
+  "Due in 2 days",
+  "Due in 21 days",
+]
+`;
+
+exports[`in English > when a bill falls due, and how far away a date is 2`] = `
+[
+  "That's 8 days away, and this bill is weekly. Is the date right?",
+  "That's 3 weeks away, and this subscription is biweekly. Is the date right?",
+  "That's 2 months away, and this bill is monthly. Is the date right?",
+  "That's 7 months away, and this subscription is monthly. Is the year right?",
+  "That's 2 years away, and this bill is yearly. Is the year right?",
+  null,
+]
+`;

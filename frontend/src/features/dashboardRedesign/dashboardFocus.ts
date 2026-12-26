@@ -5,6 +5,7 @@
  * The choice lives in both localStorage (`dashboard_focus`) and the URL hash
  * (`#dashboard?focus=spending`), preserving sibling params such as `tag`, `period`, `from`, `to`.
  */
+import { DASHBOARD } from './dashboard.messages'
 
 export const DASHBOARD_FOCUSES = [
   'overview',
@@ -20,17 +21,15 @@ export const FOCUS_STORAGE_KEY = 'dashboard_focus'
 
 export interface FocusMeta {
   id: DashboardFocus
-  label: string
-  question: string
+  readonly label: string
 }
 
-export const FOCUS_ITEMS: readonly FocusMeta[] = [
-  { id: 'overview', label: 'Overview', question: 'How did this period go?' },
-  { id: 'spending', label: 'Spending', question: 'Am I on pace?' },
-  { id: 'subscriptions', label: 'Subscriptions', question: 'What leaves every month?' },
-  { id: 'wealth', label: 'Wealth', question: 'Where is net worth going?' },
-  { id: 'progress', label: 'Progress', question: 'What is next?' },
-]
+export const FOCUS_ITEMS: readonly FocusMeta[] = DASHBOARD_FOCUSES.map((id) => ({
+  id,
+  get label() {
+    return DASHBOARD.view(id)
+  },
+}))
 
 export function isDashboardFocus(value: string | null | undefined): value is DashboardFocus {
   return (

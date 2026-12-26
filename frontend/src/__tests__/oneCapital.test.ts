@@ -38,7 +38,17 @@ const NAMES = [
   'Personal Profile',
 ]
 
-const QUOTES = new Set(['Open', 'Close', 'About', 'Undo', 'From', 'Put', 'Start', 'Filter'])
+const QUOTES = new Set([
+  'Open',
+  'Close',
+  'About',
+  'Undo',
+  'From',
+  'Put',
+  'Start',
+  'Filter',
+  'Trace',
+])
 /** What a small word leads to, by its first word: a page, a tour, a plan, a country, a month. */
 const PLACES = new Set([
   'Croatia',

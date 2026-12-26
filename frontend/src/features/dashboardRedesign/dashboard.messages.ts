@@ -1,7 +1,14 @@
-/** Dashboard: its section lines and the month line. */
-import { defineCopy, plural } from '../../../../shared/i18n/copy'
+/** Dashboard: its views, its section lines and the month line. */
+import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
+  view: select({
+    overview: 'Overview',
+    spending: 'Spending',
+    subscriptions: 'Subscriptions',
+    wealth: 'Wealth',
+    progress: 'Progress',
+  }),
   spending: 'Spending',
   yourYear: 'Your year',
   progress: 'Progress',

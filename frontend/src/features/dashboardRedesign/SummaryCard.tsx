@@ -1,4 +1,5 @@
 import { createUniqueId, For, Match, onCleanup, Show, Switch } from 'solid-js'
+import { formatPercent } from '../../../../shared/i18n/format'
 import { iconSvgByKey } from '../../components/CategoryIcon'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
@@ -6,7 +7,9 @@ import { keptRoom, watchRoom } from '../../core/cardRoom'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import AnimatedFigure from './AnimatedFigure'
 import DashboardCard, { LoadingBlocks } from './DashboardCard'
+import { DASHBOARD_CARD } from './dashboardCard.messages'
 import cardStyles from './DashboardCard.module.css'
+import { SUMMARY } from './summary.messages'
 import styles from './SummaryCard.module.css'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { MonthChange } from '../dashboardMonth'
@@ -100,6 +103,10 @@ export const UPCOMING_BILLS_SHOWN = 5
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
+/** "38%"; a hair below zero is "0%", without a minus. */
+const wholePercent = (percent: number) =>
+  formatPercent(Math.round(percent) || 0, { maximumFractionDigits: 0, useGrouping: false })
+
 type Tone = 'positive' | 'negative' | 'neutral'
 
 interface ChangeLine {
@@ -109,11 +116,7 @@ interface ChangeLine {
   tone: Tone
 }
 
-const ARROWS = {
-  up: { icon: 'arrow-up', word: 'Up' },
-  down: { icon: 'arrow-down', word: 'Down' },
-  level: { icon: 'arrow-right', word: 'Level' },
-} as const
+const ARROWS = { up: 'arrow-up', down: 'arrow-down', level: 'arrow-right' } as const
 
 /** "€1,874.91 vs Nov": whole amounts lose their cents. */
 function changeLine(change: MonthChange | null, invert = false): ChangeLine | null {
@@ -122,7 +125,9 @@ function changeLine(change: MonthChange | null, invert = false): ChangeLine | nu
   const up = change.direction === 'up'
   const tone: Tone =
     change.direction === 'level' ? 'neutral' : (invert ? !up : up) ? 'positive' : 'negative'
-  return { arrow: ARROWS[change.direction], text: `${amount} ${change.against}`, tone }
+  const { direction } = change
+  const arrow = { icon: ARROWS[direction], word: SUMMARY.arrow(direction) }
+  return { arrow, text: `${amount} ${change.against}`, tone }
 }
 
 /**
@@ -163,8 +168,8 @@ export default function SummaryCard(props: SummaryCardProps) {
   const keptLine = (): ChangeLine => ({
     text:
       props.income > 0
-        ? `${Math.round((props.kept / props.income) * 100)}% of income`
-        : 'Income minus expenses',
+        ? SUMMARY.ofIncome({ percent: wholePercent((props.kept / props.income) * 100) })
+        : SUMMARY.incomeLessExpenses,
     tone: 'neutral',
   })
 
@@ -172,14 +177,13 @@ export default function SummaryCard(props: SummaryCardProps) {
     [
       {
         id: 'networth' as const,
-        label: 'Net worth',
+        label: SUMMARY.figure('networth'),
         amount: props.netWorth,
         change: changeLine(props.netWorthDelta),
         rowTestId: 'dashboard-metric-networth',
         valueTestId: 'dashboard-metric-networth-value',
         scopeTestId: 'dashboard-scope-networth',
-        scopeText:
-          props.netWorthScope ?? 'Sum of all account balances right now (not period-filtered)',
+        scopeText: props.netWorthScope ?? SUMMARY.allAccounts,
         metricKind: 'balance' as const,
         includeTag: false,
         // The one figure the period never filters.
@@ -187,39 +191,39 @@ export default function SummaryCard(props: SummaryCardProps) {
       },
       {
         id: 'income' as const,
-        label: 'Income',
+        label: SUMMARY.figure('income'),
         amount: props.income,
         change: changeLine(props.incomeDelta),
         rowTestId: 'dashboard-metric-income',
         valueTestId: undefined,
         scopeTestId: 'dashboard-scope-income',
-        scopeText: `Sum of income transactions in ${props.periodLabel}`,
+        scopeText: SUMMARY.incomeIn({ period: props.periodLabel }),
         metricKind: 'income' as const,
         includeTag: true,
         today: false,
       },
       {
         id: 'expenses' as const,
-        label: 'Expenses',
+        label: SUMMARY.figure('expenses'),
         amount: props.expenses,
         change: changeLine(props.expenseDelta, true),
         rowTestId: 'dashboard-metric-expenses',
         valueTestId: undefined,
         scopeTestId: 'dashboard-scope-expenses',
-        scopeText: `Sum of expense transactions in ${props.periodLabel}`,
+        scopeText: SUMMARY.expensesIn({ period: props.periodLabel }),
         metricKind: 'expense' as const,
         includeTag: true,
         today: false,
       },
       {
         id: 'kept' as const,
-        label: 'Kept',
+        label: SUMMARY.figure('kept'),
         amount: props.kept,
         change: keptLine(),
         rowTestId: 'dashboard-metric-balance',
         valueTestId: undefined,
         scopeTestId: 'dashboard-scope-balance',
-        scopeText: `Income minus expenses in ${props.periodLabel}`,
+        scopeText: SUMMARY.keptIn({ period: props.periodLabel }),
         metricKind: 'all' as const,
         includeTag: true,
         today: false,
@@ -255,7 +259,7 @@ export default function SummaryCard(props: SummaryCardProps) {
 
   return (
     <DashboardCard
-      title="Summary"
+      title={SUMMARY.title}
       loading={props.loading}
       // Four 60 px rows, so loading and loaded keep one height on a phone; net worth's row 20 px
       // taller when it has a line of parts under its change. While loading: what the rows took last
@@ -271,8 +275,8 @@ export default function SummaryCard(props: SummaryCardProps) {
       error={props.error}
       onRetry={props.onRetry}
       empty={props.empty}
-      emptyTitle={`No entries in ${props.periodLabel} yet.`}
-      emptyMessage="Add the first one with the add button."
+      emptyTitle={SUMMARY.noEntries({ period: props.periodLabel })}
+      emptyMessage={SUMMARY.addFirst}
       testId="dashboard-metrics"
       tourAnchor="dashboard-metrics"
       class={`${props.class ?? ''}${props.netWorthLine ? ` ${styles.cardWithParts}` : ''}`}
@@ -298,7 +302,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                       data-test-id="summary-upcoming-bills"
                       aria-busy="true"
                     >
-                      <span class={styles.label}>Bills due</span>
+                      <span class={styles.label}>{SUMMARY.billsDue}</span>
                       <span class={styles.placeholder} aria-hidden="true" />
                     </div>
                   </Match>
@@ -308,7 +312,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                       data-test-id="summary-upcoming-bills"
                       role="alert"
                     >
-                      <span class={styles.label}>Couldn't load the bills due.</span>
+                      <span class={styles.label}>{SUMMARY.billsNotLoaded}</span>
                       <button
                         type="button"
                         class={cardStyles.retryBtn}
@@ -317,7 +321,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                           up().onRetry()
                         }}
                       >
-                        Retry
+                        {DASHBOARD_CARD.retry}
                       </button>
                     </div>
                   </Match>
@@ -325,9 +329,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                     {(b) => (
                       <>
                         <div class={styles.ledgerRow} data-test-id="summary-upcoming-bills">
-                          <span class={styles.label}>
-                            {b().list.length === 1 ? '1 bill due' : `${b().list.length} bills due`}
-                          </span>
+                          <span class={styles.label}>{SUMMARY.bills(b().list.length)}</span>
                           <span class={styles.value}>{money(b().total)}</span>
                         </div>
                         <Show when={b().list.length > 0}>
@@ -350,7 +352,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                               href="#bills"
                               data-test-id="summary-upcoming-all-bills"
                             >
-                              {`All ${b().list.length} bills`}
+                              {SUMMARY.allBills(b().list.length)}
                             </a>
                           </Show>
                         </Show>
@@ -365,7 +367,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                       data-test-id="summary-upcoming-budget"
                       aria-busy="true"
                     >
-                      <span class={styles.label}>Budget</span>
+                      <span class={styles.label}>{SUMMARY.budget}</span>
                       <span class={styles.placeholder} aria-hidden="true" />
                     </div>
                   </Match>
@@ -375,7 +377,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                       data-test-id="summary-upcoming-budget"
                       role="alert"
                     >
-                      <span class={styles.label}>Couldn't load the budget.</span>
+                      <span class={styles.label}>{SUMMARY.budgetNotLoaded}</span>
                       <Show when={bills().status !== 'error'}>
                         <button
                           type="button"
@@ -385,7 +387,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                             up().onRetry()
                           }}
                         >
-                          Retry
+                          {DASHBOARD_CARD.retry}
                         </button>
                       </Show>
                     </div>
@@ -398,7 +400,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                   >
                     {(amount) => (
                       <div class={styles.ledgerRow} data-test-id="summary-upcoming-budget">
-                        <span class={styles.label}>Budget</span>
+                        <span class={styles.label}>{SUMMARY.budget}</span>
                         <span class={styles.value}>{money(amount())}</span>
                       </div>
                     )}
@@ -417,7 +419,7 @@ export default function SummaryCard(props: SummaryCardProps) {
           class={styles.list}
           classList={{ [styles.listWithParts]: Boolean(props.netWorthLine) }}
           role="radiogroup"
-          aria-label="Summary figures"
+          aria-label={SUMMARY.figures}
         >
           <For each={rows()}>
             {(row, index) => {
@@ -466,7 +468,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                   <span class={styles.labelCell}>
                     <Show when={row.today}>
                       <span class={styles.today} id={todayId} data-test-id="summary-today">
-                        Today
+                        {SUMMARY.today}
                       </span>
                     </Show>
                     <span class={styles.label} id={labelId} data-summary-label="">
@@ -565,7 +567,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                   <button
                     type="button"
                     class={styles.traceBtn}
-                    aria-label={`Trace ${row.label}`}
+                    aria-label={SUMMARY.trace(row.id)}
                     data-test-id={`dashboard-trace-${row.id}`}
                     data-summary-trace=""
                     onClick={() => {

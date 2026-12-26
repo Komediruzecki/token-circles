@@ -118,17 +118,19 @@ In the way:
    them is refused (`shared/bankImport/rulesSpec.ts`). What the preview says is wrong with a row keeps the
    language it was read in until the preview is asked again, and names a column as the code does
    ("amount_local").
-   And the seven circles with their checks, their numbers and Your next step, on Progress and in
-   Dashboard's Your next step, and the cards that compare, with Dashboard's savings rate; Dashboard's own
-   card of the circles moves with Dashboard. What `benchmarks.json` says of its figures stays in English:
-   the rule behind each band, and what a source and its publisher are called. And the rest of
-   Progress: the badges with their rules, the years with their prints and what a reader hears of a seal,
-   Worth a look, and the articles' titles (`shared/articles.messages.ts`; the articles themselves are in
-   English). Dashboard's strip of badges moves with Dashboard.
-   And three of Dashboard's views: Wealth with net worth's parts and the question about a home's loan,
-   Spending with the budget orbit, and Subscriptions. With them the frame of a card (`DashboardCard.tsx`)
-   and what the charts say themselves (`components/charts/charts.messages.ts`), on every page that draws
-   one. The overview, its header and its cards are next.
+   And the seven circles with their checks, their numbers and Your next step, on Progress and in Dashboard's
+   Your next step, and the cards that compare, with Dashboard's savings rate. What `benchmarks.json` says of
+   its figures stays in English: the rule behind each band, and what a source and its publisher are called.
+   And the rest of Progress: the badges with their rules, the years with their prints and what a reader
+   hears of a seal, Worth a look, and the articles' titles (`shared/articles.messages.ts`; the articles
+   themselves are in English).
+   And Dashboard: the overview with its Summary, a month that has not started, the chart and the cards;
+   Progress with the circles, the badges and the strip of them; Wealth with net worth's parts and the
+   question about a home's loan, Spending with the budget orbit, and Subscriptions. With them the frame of a
+   card (`DashboardCard.tsx`) and what the charts say themselves (`components/charts/charts.messages.ts`),
+   on every page that draws one. Its header, Search, Views and the filter by a tag move with the four looks.
+   When a bill falls due (`features/billDue.messages.ts`) has moved too, with what a bill's form says of a
+   date far away.
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).
@@ -159,8 +161,7 @@ In the way:
 6. **Code that decides by an English text** does something else once the text is in another language. Each
    of these gets a code, an id or a field of its own when its part moves:
    - `pageAdds.ts` reads what a page adds from its label ("Add bill").
-   - `AnalyticsRedesign.tsx` knows a card by its title ("Net Worth"), and `DashboardRedesign.tsx` a
-     filter by its label ("Tag:").
+   - `AnalyticsRedesign.tsx` knows a card by its title ("Net Worth").
    - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
      `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
    - `DashboardCard.tsx` knows "no reason of its own" by the sentence that says so.

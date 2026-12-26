@@ -13,8 +13,12 @@ import {
   unlocks,
 } from '../../core/achievementsStore'
 import { formatDate } from '../../core/api'
+import { GUIDANCE } from '../../core/guidance.messages'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { slots, withSlots } from '../../core/richText'
+import { DASHBOARD } from './dashboard.messages'
 import DashboardCard from './DashboardCard'
+import { PROGRESS_VIEW } from './progressView.messages'
 import styles from './ProgressView.module.css'
 import type { Accessor } from 'solid-js'
 import type { CircleNumber } from '../../../../shared/guidance/circles'
@@ -101,14 +105,16 @@ export default function ProgressView(props: ProgressViewProps) {
 
   const currentCircleSentence = createMemo(() => {
     const p = placement()
-    const who = props.profile() ? ` for ${props.profile()}` : ''
-    if (!p) return `Your seven circles${who}.`
-    if (p.current === null) return `All 7 circles reached${who}.`
-    return `Circle ${p.current} of 7: ${CIRCLE_NAMES[p.current]}${who}.`
+    const name = props.profile()
+    if (!p) return name ? PROGRESS_VIEW.yoursFor({ name }) : PROGRESS_VIEW.yours
+    if (p.current === null) {
+      return name ? PROGRESS_VIEW.allReachedFor({ name }) : PROGRESS_VIEW.allReached
+    }
+    const at = { n: p.current, circle: CIRCLE_NAMES[p.current] }
+    return name ? PROGRESS_VIEW.atFor({ ...at, name }) : PROGRESS_VIEW.at(at)
   })
 
   const currentStreak = () => streak()
-  const streakUnitLabel = () => (currentStreak() === 1 ? 'month' : 'months')
   const nextStreakMark = createMemo(() => STREAK_MARKS.find((m) => m > currentStreak()) ?? null)
 
   const earnedCount = () => earnedById().size
@@ -138,7 +144,10 @@ export default function ProgressView(props: ProgressViewProps) {
   }
 
   return (
-    <Show when={!activeIsTotalsOnly()} fallback={<TotalsOnlyNote id="progress" title="Progress" />}>
+    <Show
+      when={!activeIsTotalsOnly()}
+      fallback={<TotalsOnlyNote id="progress" title={DASHBOARD.progress} />}
+    >
       <div class={styles.grid} data-test-id="dashboard-progress-view">
         <Show
           when={!activeIsReadOnly()}
@@ -149,18 +158,22 @@ export default function ProgressView(props: ProgressViewProps) {
                   class={`${styles.profileNote} ${styles.fullCol}`}
                   data-test-id="progress-profile-note"
                 >
-                  Showing progress for {name()}.
+                  {PROGRESS_VIEW.showingFor({ name: name() })}
                 </p>
               )}
             </Show>
           }
         >
-          <WidgetBoundary id="progress-next-steps" title="Your next step" class={styles.stepsCol}>
+          <WidgetBoundary
+            id="progress-next-steps"
+            title={GUIDANCE.nextStep}
+            class={styles.stepsCol}
+          >
             <div class={styles.stepsCol} data-test-id="progress-next-steps">
               <Show when={props.profile()}>
                 {(name) => (
                   <p class={styles.profileNote} data-test-id="progress-profile-note">
-                    Showing progress for {name()}.
+                    {PROGRESS_VIEW.showingFor({ name: name() })}
                   </p>
                 )}
               </Show>
@@ -170,22 +183,16 @@ export default function ProgressView(props: ProgressViewProps) {
         </Show>
 
         <DashboardCard
-          title="Streak"
-          sentence={
-            currentStreak() > 0 && !nextStreakMark() ? 'Every streak mark reached.' : undefined
-          }
+          title={PROGRESS_VIEW.streak}
+          sentence={currentStreak() > 0 && !nextStreakMark() ? PROGRESS_VIEW.everyMark : undefined}
           loading={waits()}
           error={failure()}
           onRetry={again}
-          info={
-            activeIsReadOnly()
-              ? 'A streak counts consecutive months with three or more recorded entries.'
-              : 'A streak counts consecutive months with three or more recorded entries. Nothing expires if you miss a month.'
-          }
+          info={activeIsReadOnly() ? PROGRESS_VIEW.counts : PROGRESS_VIEW.countsYours}
           infoTestId="progress-streak-info"
           headerAction={
             <a href="#progress" class={styles.ctaLink}>
-              Open Progress
+              {PROGRESS_VIEW.open}
             </a>
           }
           testId="progress-streak-card"
@@ -200,7 +207,7 @@ export default function ProgressView(props: ProgressViewProps) {
                 >
                   {currentStreak()}
                 </span>
-                <span class={styles.streakUnit}>{streakUnitLabel()}</span>
+                <span class={styles.streakUnit}>{PROGRESS_VIEW.months(currentStreak())}</span>
               </span>
               <div class={styles.streakCopy}>
                 <span class={styles.streakHeading} data-test-id="progress-streak-value">
@@ -222,8 +229,13 @@ export default function ProgressView(props: ProgressViewProps) {
               {(mark) => (
                 <div class={styles.streakFooter}>
                   <p class={styles.streakNote}>
-                    <strong>Next mark:</strong> {mark()} months ({mark() - currentStreak()}{' '}
-                    {mark() - currentStreak() === 1 ? 'month' : 'months'} to go).
+                    {withSlots(
+                      PROGRESS_VIEW.nextMark(mark(), {
+                        ...slots('label'),
+                        toGo: PROGRESS_VIEW.toGo(mark() - currentStreak()),
+                      }),
+                      { label: () => <strong>{PROGRESS_VIEW.nextMarkLabel}</strong> }
+                    )}
                   </p>
                 </div>
               )}
@@ -232,12 +244,12 @@ export default function ProgressView(props: ProgressViewProps) {
         </DashboardCard>
 
         <DashboardCard
-          title="Seven circles"
+          title={PROGRESS_VIEW.circles}
           sentence={currentCircleSentence()}
           headerAction={
             <Show when={placement()}>
               <span class={styles.circlesMeta} data-test-id="progress-circles-summary">
-                {reachedCirclesCount()} of 7 reached
+                {PROGRESS_VIEW.reached({ n: reachedCirclesCount() })}
               </span>
             </Show>
           }
@@ -281,13 +293,7 @@ export default function ProgressView(props: ProgressViewProps) {
                       )}
                     </span>
                     <span class={styles.circleName}>{CIRCLE_NAMES[num]}</span>
-                    <span class={styles.circleState}>
-                      {status() === 'reached'
-                        ? 'Reached'
-                        : status() === 'current'
-                          ? 'Current'
-                          : 'Ahead'}
-                    </span>
+                    <span class={styles.circleState}>{PROGRESS_VIEW.circle(status())}</span>
                   </div>
                 )
               }}
@@ -296,14 +302,18 @@ export default function ProgressView(props: ProgressViewProps) {
         </DashboardCard>
 
         <DashboardCard
-          title="Badges"
-          sentence={evaluated() ? `Earned ${earnedCount()} of ${ACHIEVEMENTS.length}.` : undefined}
+          title={PROGRESS_VIEW.badges}
+          sentence={
+            evaluated()
+              ? PROGRESS_VIEW.badgesEarned({ n: earnedCount(), all: ACHIEVEMENTS.length })
+              : undefined
+          }
           loading={waits()}
           error={failure()}
           onRetry={again}
           headerAction={
             <Show when={evaluated()}>
-              <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
+              <div class={styles.badgeFilters} role="group" aria-label={PROGRESS_VIEW.filter}>
                 <button
                   type="button"
                   class={styles.filterBtn}
@@ -314,7 +324,7 @@ export default function ProgressView(props: ProgressViewProps) {
                     setBadgeFilter('all')
                   }}
                 >
-                  All ({ACHIEVEMENTS.length})
+                  {PROGRESS_VIEW.all({ n: ACHIEVEMENTS.length })}
                 </button>
                 <button
                   type="button"
@@ -326,7 +336,7 @@ export default function ProgressView(props: ProgressViewProps) {
                     setBadgeFilter('earned')
                   }}
                 >
-                  Earned ({earnedCount()})
+                  {PROGRESS_VIEW.earned({ n: earnedCount() })}
                 </button>
                 <button
                   type="button"
@@ -338,7 +348,7 @@ export default function ProgressView(props: ProgressViewProps) {
                     setBadgeFilter('remaining')
                   }}
                 >
-                  Remaining ({remainingCount()})
+                  {PROGRESS_VIEW.remaining({ n: remainingCount() })}
                 </button>
               </div>
             </Show>
