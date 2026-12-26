@@ -99,6 +99,7 @@ import {
   copiedValues,
   draftValues,
   inLoanCategory,
+  namedInFull,
   savedMessage,
   transactionBody,
   transactionValues,
@@ -498,6 +499,8 @@ export default function TransactionsRedesign() {
    * row the first one stored instead of saving it twice. A form opened again gets a new one.
    */
   let createKey: string | null = null
+  /** The open edit was sent before: with no answer, nobody knows whether its row has those values. */
+  let editSent = false
 
   const closeDrawer = () => {
     // A fix left unsaved leaves its entry waiting, and no later save may take its key.
@@ -588,9 +591,14 @@ export default function TransactionsRedesign() {
           }
         }
 
-        /** The values on screen, put on the stored row `id` (a check-period change asks first). */
-        const updateRow = async (id: number) => {
-          const data = body as Parameters<typeof api.updateTransaction>[1]
+        /**
+         * The values on screen, put on the stored row `id` (a check-period change asks first).
+         * `unsure`: an earlier Save may have changed that row, so what they count as is named.
+         */
+        const updateRow = async (id: number, unsure: boolean) => {
+          const data = (
+            unsure ? { ...body, ...namedInFull(values, editingRow) } : body
+          ) as Parameters<typeof api.updateTransaction>[1]
           const done = await withCheckChange((confirmCheckChange) =>
             confirmCheckChange
               ? api.updateTransaction(id, data, { confirmCheckChange })
@@ -602,7 +610,9 @@ export default function TransactionsRedesign() {
         let savedId: number
         if (txId !== null) {
           savedId = txId
-          await updateRow(savedId)
+          const again = editSent
+          editSent = true
+          await updateRow(savedId, again)
         } else {
           const fixing = fixingKey
           createKey ??= newEntryKey()
@@ -643,7 +653,7 @@ export default function TransactionsRedesign() {
             ) {
               throw error
             }
-            await updateRow(error.rowId)
+            await updateRow(error.rowId, true)
             firstSaveLanded = true
             return { id: error.rowId } as Awaited<ReturnType<typeof api.createTransaction>>
           })
@@ -828,6 +838,7 @@ export default function TransactionsRedesign() {
     accountToPreselect = false
     setDrawerTx(tx)
     openedRow = tx
+    editSent = false
     txForm.reset(transactionValues(tx))
     setFormTags(tx.tags ?? [])
     formTagIdsAtOpen = (tx.tags ?? []).map((t) => t.id)

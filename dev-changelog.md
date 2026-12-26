@@ -430,6 +430,9 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **What the question says is what will be stored** (`countsAs`): the body the form would send, and where that leaves the
   sum to the runtimes, their own step (`editedLocalAmount`).
 - **A copy keeps the rate of its entry, and a sum typed for it** (`copiedValues`). It was sent at a rate of 1.
+- **A second Save names what the entry counts as** (`namedInFull`), and its rate. After an answer that never came the row
+  may hold the first Save's values, while the form goes by the row it opened, or by none: $100 at 0.92 changed to euros was
+  stored as €100 that counts as €92. Every second Save of an open edit does it, and a new entry that its key finds stored.
 
 ### What a reading of the sheets found
 

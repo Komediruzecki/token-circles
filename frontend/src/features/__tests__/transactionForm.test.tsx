@@ -31,7 +31,7 @@ import {
   valueOf,
 } from '../../components/lineForm/testing'
 import { api } from '../../core/api'
-import { ApiError } from '../../core/apiError'
+import { ApiError, WriteUnconfirmedError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import * as confirmStore from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -565,6 +565,129 @@ describe('a copy of an entry in another currency', () => {
     await duplicate()
     expect(byTestId('tx-amount-local').value).toBe('93.1')
     await copied({ amount: 100, exchange_rate: 0.92, amount_local: 93.1 })
+  })
+})
+
+// The row has the first Save's sum by then, and the form goes by what it was opened with, or by nothing.
+describe('a second Save, after an answer that never came', () => {
+  const nextAnswerIsLost = (call: 'createTransaction' | 'updateTransaction') => {
+    const real = api[call].bind(api) as (...sent: unknown[]) => Promise<never>
+    vi.spyOn(api, call).mockImplementationOnce(async (...sent: unknown[]) => {
+      await real(...sent)
+      throw new WriteUnconfirmedError()
+    })
+  }
+  const saveUnanswered = async (call: 'createTransaction' | 'updateTransaction') => {
+    nextAnswerIsLost(call)
+    save()
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain("Token Circles hasn't confirmed this change.")
+    })
+  }
+  const newHotel = async () => {
+    await mountPage()
+    await openAddFormWithAccount()
+    fillExpense('Sample hotel', '100')
+    byTestId('line-add-currency').click()
+    give(byTestId('tx-currency'), 'USD')
+    type(byTestId('tx-exchange-rate'), '0.92')
+  }
+
+  it('of a new entry put into one’s own currency counts it as its amount', async () => {
+    await newHotel()
+    const before = await count()
+    await saveUnanswered('createTransaction')
+    expect(await storedBy('Sample hotel')).toMatchObject({ currency: 'USD', amount_local: 92 })
+    give(byTestId('tx-currency'), 'EUR')
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Sample hotel')).toMatchObject({
+        currency: 'EUR',
+        amount: 100,
+        exchange_rate: 1,
+        amount_local: 100,
+      })
+    })
+    expect(await count()).toBe(before + 1)
+  })
+
+  it('of a new entry of another amount keeps the sum typed', async () => {
+    await newHotel()
+    type(byTestId('tx-amount-local'), '93.10')
+    await saveUnanswered('createTransaction')
+    type(byTestId('tx-amount'), '105')
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Sample hotel')).toMatchObject({
+        amount: 105,
+        exchange_rate: 0.92,
+        amount_local: 93.1,
+      })
+    })
+  })
+
+  it('of a new entry whose rate is cleared counts it as its amount', async () => {
+    await newHotel()
+    await saveUnanswered('createTransaction')
+    type(byTestId('tx-exchange-rate'), '')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Counts as €100.00 until you enter it.')
+    save()
+    await vi.waitFor(async () => {
+      expect(await storedBy('Sample hotel')).toMatchObject({
+        amount: 100,
+        exchange_rate: 1,
+        amount_local: 100,
+      })
+    })
+  })
+
+  it('of an edit put back into the currency it had counts it as before', async () => {
+    await mountPage()
+    await editRow('Weekly groceries')
+    byTestId('line-add-currency').click()
+    give(byTestId('tx-currency'), 'USD')
+    type(byTestId('tx-exchange-rate'), '0.92')
+    await saveUnanswered('updateTransaction')
+    expect(await stored(PLAIN)).toMatchObject({ currency: 'USD', amount_local: 75.81 })
+    give(byTestId('tx-currency'), 'EUR')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(PLAIN)).toMatchObject({
+        currency: 'EUR',
+        amount: 82.4,
+        exchange_rate: 1,
+        amount_local: 82.4,
+      })
+    })
+  })
+
+  it('names no sum of the entry opened after it', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    await saveUnanswered('updateTransaction')
+    byTestId('tx-drawer-close').click()
+    await editRow('Weekly groceries')
+    const sent = vi.spyOn(api, 'updateTransaction')
+    type(byTestId('tx-description'), 'Weekly groceries, late')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(PLAIN)).toMatchObject({ description: 'Weekly groceries, late' })
+    })
+    expect(sent.mock.calls.at(-1)![1]).toMatchObject({ amount_local: undefined })
+  })
+
+  it('of an edit whose rate is cleared counts it as it says, at the rate it had', async () => {
+    await mountPage()
+    await editRow('Hotel')
+    type(byTestId('tx-exchange-rate'), '0.9')
+    await saveUnanswered('updateTransaction')
+    expect(await stored(FX)).toMatchObject({ exchange_rate: 0.9, amount_local: 90 })
+    type(byTestId('tx-exchange-rate'), '')
+    expect(saidOf(byTestId('tx-amount-local'))).toBe('Saved as €92.00.')
+    save()
+    await vi.waitFor(async () => {
+      expect(await stored(FX)).toMatchObject({ exchange_rate: 0.92, amount_local: 92 })
+    })
   })
 })
 
