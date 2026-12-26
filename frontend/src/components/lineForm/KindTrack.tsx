@@ -2,7 +2,8 @@
  * Which kind of thing a form is about, at its head: Expense, Income or Transfer; Bill or Subscription. Two
  * to four short words beside each other, one of them always chosen, before the line begins.
  */
-import { For } from 'solid-js'
+import { For, Show } from 'solid-js'
+import ErrorGlyph from '../form/ErrorGlyph'
 import { fieldParts } from '../form/fieldParts'
 import styles from './lineForm.module.css'
 import type { JSX } from 'solid-js'
@@ -35,35 +36,47 @@ export default function KindTrack<T extends FormValues, K extends string>(
     track.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
   }
   return (
-    <div
-      ref={track}
-      id={parts.controlId}
-      class={`tc-track ${styles.kinds}`}
-      role="radiogroup"
-      aria-label={props.label}
-      data-test-id={props.testId}
-      data-value={props.value}
-      onKeyDown={onKeyDown}
-    >
-      <For each={props.kinds}>
-        {(kind) => (
-          <button
-            type="button"
-            role="radio"
-            class="tc-segment tc-choice"
-            aria-checked={kind.value === props.value}
-            tabindex={kind.value === props.value ? 0 : -1}
-            disabled={props.disabled}
-            data-value={kind.value}
-            data-test-id={kind.testId}
-            onClick={() => {
-              props.onChoose(kind.value)
-            }}
-          >
-            {kind.label}
-          </button>
+    <div class={styles.kinds}>
+      <div
+        ref={track}
+        id={parts.controlId}
+        class="tc-track"
+        role="radiogroup"
+        aria-label={props.label}
+        aria-invalid={parts.message() === undefined ? undefined : 'true'}
+        aria-describedby={parts.describedBy()}
+        data-test-id={props.testId}
+        data-value={props.value}
+        onKeyDown={onKeyDown}
+      >
+        <For each={props.kinds}>
+          {(kind) => (
+            <button
+              type="button"
+              role="radio"
+              class="tc-segment tc-choice"
+              aria-checked={kind.value === props.value}
+              tabindex={kind.value === props.value ? 0 : -1}
+              disabled={props.disabled}
+              data-value={kind.value}
+              data-test-id={kind.testId}
+              onClick={() => {
+                props.onChoose(kind.value)
+              }}
+            >
+              {kind.label}
+            </button>
+          )}
+        </For>
+      </div>
+      <Show when={parts.message()}>
+        {(text) => (
+          <p id={parts.errorId} class={styles.error}>
+            <ErrorGlyph />
+            <span>{text()}</span>
+          </p>
         )}
-      </For>
+      </Show>
     </div>
   )
 }

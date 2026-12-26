@@ -690,20 +690,46 @@ describe('a day', () => {
     expect(sent).toEqual([])
   })
 
-  it('that is a number alone is one of this month, also after words that named none', () => {
+  it('that is a number alone is the next one there is, also after words that named none', () => {
     mount()
     const due = asked(host, 'Due date') as HTMLInputElement
     for (const [text, day] of [
       ['32', '32'],
-      ['5', '2026-12-05'],
-      // The month the field holds by then.
-      ['15 jan', '2027-01-15'],
       ['5', '2027-01-05'],
+      ['15 mar', '2027-03-15'],
+      // Of the month the field holds by then.
+      ['5', '2027-03-05'],
     ] as const) {
       type(due, text)
       asked(host, 'Name').focus()
       expect(answerTo(host, 'Due date')).toBe(day)
     }
+  })
+
+  it('that is a number alone stands in for the one it is typed over, key by key', () => {
+    mount({ initial: { due: '2026-12-20' } })
+    const due = asked(host, 'Due date')
+    // The 1st is gone, so the first key alone is January's. The day of both keys is not.
+    type(due, '1')
+    expect(form.values.due).toBe('2027-01-01')
+    type(due, '14')
+    expect(form.values.due).toBe('2026-12-14')
+  })
+
+  it('there already is chosen whole by the press that brings the focus, for the next one to replace', () => {
+    mount({ initial: { due: '2026-12-20' } })
+    const due = asked(host, 'Due date') as HTMLInputElement
+    const chosen = () => [due.selectionStart, due.selectionEnd]
+    due.focus()
+    expect(chosen()).toEqual([0, '20 Dec 2026'.length])
+    // Where the press lands the browser puts the caret, after the focus.
+    due.setSelectionRange(4, 4)
+    due.click()
+    expect(chosen()).toEqual([0, '20 Dec 2026'.length])
+    // The next press is for the caret.
+    due.setSelectionRange(4, 4)
+    due.click()
+    expect(chosen()).toEqual([4, 4])
   })
 
   it('is reached with the arrows, by weeks and by months', () => {
@@ -746,6 +772,17 @@ describe('a day', () => {
     expect(quick.map((b) => b.textContent)).toEqual(['Today', '15 Dec', '1 Jan', 'Last day'])
     quick[3]!.click()
     expect(form.values.due).toBe('2026-12-31')
+  })
+
+  it('that comes again every month is offered as the last one only where that is the 31st', () => {
+    const offered = (today: string) => quickDays(today, 'ahead', true).map(({ name }) => name)
+    expect(offered('2026-12-10')).toEqual(['Today', '15 Dec', '1 Jan', 'Last day'])
+    expect(offered('2027-02-10')).toEqual(['Today', '15 Feb', '1 Mar'])
+    expect(quickDays('2027-02-10', 'ahead').at(-1)).toEqual({
+      day: '2027-02-28',
+      name: 'Last day',
+      last: true,
+    })
   })
 
   it('that is months or years away is offered as such, on a day that month has', () => {
@@ -792,6 +829,47 @@ describe('the other kinds of line', () => {
     expect(answerTo(host, 'Type')).toBe('bill')
     answer(host, 'Type', 'subscription')
     expect(form.values.kind).toBe('subscription')
+  })
+
+  it('the track at the head goes the way each arrow points, and says why a kind was refused', () => {
+    const moves = createForm({
+      initial: { kind: 'income' },
+      send: () => Promise.resolve(),
+      failure: 'Not saved.',
+    })
+    dispose = render(
+      () => (
+        <KindTrack
+          form={moves}
+          name="kind"
+          label="Type"
+          kinds={['expense', 'income', 'transfer'].map((value) => ({ value, label: value }))}
+          value={moves.values.kind}
+          onChoose={(kind) => moves.set('kind', kind)}
+        />
+      ),
+      host
+    )
+    const track = asked(host, 'Type')
+    const chosen = () => track.querySelector<HTMLElement>('[aria-checked="true"]')!
+    for (const [key, kind] of [
+      ['ArrowRight', 'transfer'],
+      ['ArrowLeft', 'income'],
+      ['ArrowUp', 'expense'],
+      ['ArrowDown', 'income'],
+    ] as const) {
+      chosen().focus()
+      press(focused(), key)
+      expect(moves.values.kind).toBe(kind)
+      expect(focused()).toBe(chosen())
+    }
+
+    expect(track.getAttribute('aria-invalid')).toBeNull()
+    moves.mark('kind', 'This one stays an income.')
+    expect(saidOf(track)).toBe('This one stays an income.')
+    expect(track.getAttribute('aria-invalid')).toBe('true')
+    press(focused(), 'ArrowRight')
+    expect(track.getAttribute('aria-describedby')).toBeNull()
   })
 
   it('a fact offers what can be done about it once, keeps the focus, and says when it failed', async () => {

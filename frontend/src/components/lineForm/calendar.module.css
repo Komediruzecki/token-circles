@@ -1,11 +1,15 @@
 /* The month under a date's line (Calendar.tsx). */
 
+/* The first and the last day reach a little past the words around them, so that each has a finger's room
+   on a phone, and the arrows stand over them. */
+.head,
+.week {
+  margin-inline: -6px;
+}
 .head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* The arrows' own room reaches past the days: their tips stand over the first and the last. */
-  margin-inline: -6px;
 }
 .turn {
   display: grid;
@@ -140,7 +144,7 @@
 
 @media (pointer: coarse) {
   .day {
-    height: 42px;
+    height: 44px;
   }
 }
 @media (hover: hover) {

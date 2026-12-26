@@ -26,9 +26,12 @@ export interface DateLineProps<T extends FormValues> extends AskedLine {
   name: FieldName<T>
   /** The day the form holds, YYYY-MM-DD, '' for none. */
   value: string
-  onInput: (value: string) => void
+  /** `last` when it was chosen as "Last day": for a form that can keep to the last day of every month. */
+  onInput: (value: string, last?: boolean) => void
   /** Which days its calendar offers: ahead for what falls due, behind for what happened, far for years. */
   looks: 'ahead' | 'behind' | 'far'
+  /** It comes again on this day of every month, and the form keeps nothing but the day (Calendar.tsx). */
+  everyMonth?: boolean
   disabled?: boolean
   id?: string
 }
@@ -41,6 +44,8 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
   let control!: HTMLInputElement
   /** It has just taken the focus: what is typed now is another day, not more of this one. */
   let fresh = false
+  /** The day that is being typed over: the form has the typed one as soon as it can be read. */
+  let before = ''
   /** What is being typed, or null while the field shows the day it holds. */
   const [typed, setTyped] = createSignal<string | null>(null)
   const open = () => lines.open() === props.name
@@ -49,8 +54,8 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
     const today = localToday()
     return readTypedDate(text, {
       today,
-      happened: props.looks === 'behind',
-      month: calendarDay(props.value) ? props.value.slice(0, 7) : undefined,
+      looks: props.looks,
+      insteadOf: calendarDay(before) ? before : undefined,
       words: {
         [LINE.today.toLowerCase()]: today,
         [LINE.yesterday.toLowerCase()]: addDays(today, -1),
@@ -67,9 +72,9 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
     const value = day || text
     if (value !== props.value) props.onInput(value)
   }
-  const choose = (day: string) => {
+  const choose = (day: string, last?: boolean) => {
     setTyped(null)
-    if (day !== props.value) props.onInput(day)
+    if (day !== props.value || last) props.onInput(day, last)
     lines.answered(props.name)
   }
 
@@ -92,6 +97,7 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           labelledBy={parts.labelId}
           value={calendarDay(props.value) ? props.value : ''}
           looks={props.looks}
+          everyMonth={props.everyMonth}
           testId={props.testId ? `${props.testId}-calendar` : undefined}
           onChoose={choose}
         />
@@ -132,6 +138,7 @@ export default function DateLine<T extends FormValues>(props: DateLineProps<T>):
           }}
           onInput={(event) => {
             const text = event.currentTarget.value
+            if (typed() === null) before = props.value
             setTyped(text)
             const day = text.trim() === '' ? '' : read(text)
             // As far as it can be read the form has it, and the calendar goes along.
