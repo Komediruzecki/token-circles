@@ -74,6 +74,8 @@ const GRACE_MS = 250
 /** The rail warms once the pointer has been on it this long, and cools this long after it leaves. */
 const WARM_MS = 160
 const COOL_MS = 400
+/** How far the rail must scroll before an open flyout closes: a small slip of the finger stays open. */
+const SCROLL_CLOSE_PX = 8
 
 type Point = { readonly x: number; readonly y: number }
 
@@ -132,6 +134,7 @@ export function OrbitRail(props: OrbitRailProps) {
 
   const [openId, setOpenId] = createSignal<RailGroupId | null>(null)
   let openHow: OpenHow | null = null
+  let openScrollTop = 0
   const [orbits, setOrbits] = createSignal<Partial<Record<RailGroupId, OrbitLayout>>>({})
   const parts = new Map<string, HTMLElement>()
   const part = (group: RailGroup, name: 'item' | 'token' | 'list') =>
@@ -164,11 +167,14 @@ export function OrbitRail(props: OrbitRailProps) {
   const remeasure = () => {
     const id = openId()
     const group = RAIL_GROUPS.find((g) => g.id === id)
-    if (group) setOrbits({ ...orbits(), [group.id]: measure(group) })
+    if (group) {
+      openScrollTop = scrollEl.scrollTop
+      setOrbits({ ...orbits(), [group.id]: measure(group) })
+    }
   }
 
   // Focus inside a flyout that closes would drop to the page's body: it goes to the group's token,
-  // whatever closed it (the pointer leaving, another group opening, a press elsewhere).
+  // whatever closed it (the pointer leaving, another group opening, a press elsewhere, or scroll).
   const holdsFocus = (id: RailGroupId) =>
     parts.get(`${id}:list`)?.contains(document.activeElement) === true
   const openFlyout = (group: RailGroup, how: OpenHow) => {
@@ -178,8 +184,9 @@ export function OrbitRail(props: OrbitRailProps) {
     const refocus = before !== null && before !== group.id && holdsFocus(before)
     setOrbits({ ...orbits(), [group.id]: measure(group) })
     openHow = how
+    openScrollTop = scrollEl.scrollTop
     setOpenId(group.id)
-    if (refocus) parts.get(`${before}:token`)?.focus()
+    if (refocus) parts.get(`${before}:token`)?.focus({ preventScroll: true })
   }
   const closeFlyout = (returnFocus = false) => {
     stopTimers()
@@ -189,7 +196,7 @@ export function OrbitRail(props: OrbitRailProps) {
     const refocus = returnFocus || holdsFocus(id)
     openHow = null
     setOpenId(null)
-    if (refocus) parts.get(`${id}:token`)?.focus()
+    if (refocus) parts.get(`${id}:token`)?.focus({ preventScroll: true })
   }
 
   const expanded = (group: RailGroup) =>
@@ -507,7 +514,11 @@ export function OrbitRail(props: OrbitRailProps) {
     for (const hot of scrollEl.querySelectorAll<HTMLElement>(':hover, :focus-visible')) {
       if (hot.classList.contains(styles.token)) placePill(hot)
     }
-    remeasure()
+    // Like OverflowMenu and MultiSelectDropdown, a scrolling rail shuts an open flyout instead of
+    // stretching its arc after a moving token. A small slip stays open without remeasuring.
+    if (openId() !== null && Math.abs(scrollEl.scrollTop - openScrollTop) > SCROLL_CLOSE_PX) {
+      closeFlyout()
+    }
     updateMore()
     // Settings stays put in the foot while the list moves under it: so does its moon.
     if (!groupOf(props.activePage())) placeMoon(true)

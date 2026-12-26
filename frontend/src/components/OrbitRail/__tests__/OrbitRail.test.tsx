@@ -465,6 +465,34 @@ describe('the Orbit rail', () => {
     expect(document.activeElement).toBe(settings)
   })
 
+  it('closes an open flyout when the rail scrolls past a small slip, keeping focus without scrolling back', () => {
+    const { host, q } = mount()
+    const scroll = q('nav > div')
+    const planning = groupButton(host, 'Planning')
+    const focusSpy = vi.spyOn(planning, 'focus')
+    planning.focus()
+    focusSpy.mockClear()
+
+    scroll.scrollTop = 100
+    click(planning, 0)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(q('[data-test-id="nav-link-budgets"]'))
+
+    // A stale scroll event with no movement, and a small slip (6 px), keep the flyout open.
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    scroll.scrollTop = 106
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+
+    // Scrolling further shuts the flyout and returns focus with preventScroll so the scroll holds.
+    scroll.scrollTop = 140
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(planning.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(planning)
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
   it("watches the lists that mount later for size, as the open layout's do", () => {
     const watched = new Set<Element>()
     vi.stubGlobal(
