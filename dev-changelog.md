@@ -9,6 +9,17 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Five repairs from the look before the release
+
+- **`OrbitRail` on a screen up to 500 px high:** `.foot` (Settings, Tours) is no longer sticky, and `visibleBottom()` takes the
+  list's own end where the foot is below it. At 844 x 390 the pages had about 110 px.
+- **`MobileVerdictBar` with `away`** waits until the page's `h1` is behind the phone's strip.
+- **Budgets from 769 to 1023 px:** `.orbitCard` and `.paceCard` span the row, and `.allocTable` has narrower columns.
+- **`LogoMark` has a gradient id of its own** (`createUniqueId`). The first one on the page stands in the closed drawer,
+  and nothing is painted from a gradient in a `display: none` subtree.
+- **`LogViewer` uses the themes' tokens** where it had four hex colours, and `formatTime` in `shared/dateFormat.ts`.
+  `.row.error` had an invalid background and matched nothing. On a phone Close stands beside the heading.
+
 ### An account counts in its profile's currency
 
 - **`create_account` takes the profile's currency** (`currencyForToolAccount`, `worker/src/base-currency.ts`). It stored any
