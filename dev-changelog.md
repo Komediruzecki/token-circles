@@ -456,7 +456,8 @@ none` as a declaration without a value, so in the build every date row kept its 
   a new goal with the age the plan counts for this month (`ageAt`, shared/retirement.ts), where a goal takes it (18 to
   100). The target date waits behind its chip, and an edit keeps what the goal has.
 - **`appearance: none` for date boxes stands once** (`styles/controls.css`), where two modules had it for their own.
-  `tests/people-phone.spec.ts` holds it, since the goal's date is no date box any more.
+  `tests/net-worth-accounts.spec.ts` holds it on a home's new value: a goal's date and Record money's are no date boxes
+  any more.
 
 ### A saved sheet on the line
 
