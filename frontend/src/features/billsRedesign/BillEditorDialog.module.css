@@ -1,0 +1,7 @@
+/* The free alternatives in the editor's place (FreeAlternativesInSheet): its form scrolls between its head
+   and its foot, and what stands in for it scrolls whole. */
+.alternatives {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 24px;
+}
