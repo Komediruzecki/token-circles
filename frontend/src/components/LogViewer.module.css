@@ -72,6 +72,14 @@
   color: var(--text);
 }
 
+.statValueError {
+  color: var(--danger-text);
+}
+
+.statValueWarn {
+  color: var(--warning-text);
+}
+
 .filters {
   display: flex;
   gap: 12px;
@@ -135,6 +143,45 @@
   border-color: var(--text-secondary);
 }
 
+.levelDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.levelError {
+  border-color: var(--danger-outline);
+}
+
+.levelError .levelDot {
+  background: var(--danger);
+}
+
+.levelWarn {
+  border-color: var(--warning);
+}
+
+.levelWarn .levelDot {
+  background: var(--warning);
+}
+
+.levelInfo {
+  border-color: var(--primary);
+}
+
+.levelInfo .levelDot {
+  background: var(--info-fill);
+}
+
+.levelDebug {
+  border-color: var(--border-field);
+}
+
+.levelDebug .levelDot {
+  background: var(--text-secondary);
+}
+
 .active {
   composes: tc-chosen from global;
 }
@@ -178,8 +225,8 @@
   background: var(--btn-ghost-hover);
 }
 
-.row.error {
-  background: var(--danger) 10;
+.rowError {
+  background: var(--danger-bg);
 }
 
 .colTime {
@@ -214,6 +261,7 @@
 .timeText {
   font-size: 13px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
@@ -229,6 +277,27 @@
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
+}
+
+.badgeError {
+  background: var(--danger-fill);
+  color: var(--on-fill);
+}
+
+.badgeWarn {
+  background: var(--warning-fill);
+  color: var(--on-fill);
+}
+
+.badgeInfo {
+  background: var(--info-fill);
+  color: var(--on-fill);
+}
+
+.badgeDebug {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
 }
 
 .emptyComponent {

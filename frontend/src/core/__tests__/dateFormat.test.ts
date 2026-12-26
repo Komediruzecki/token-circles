@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calendarDay,
   formatMoment,
+  formatTime,
   monthName,
   monthNames,
   parseMoment,
@@ -87,5 +88,14 @@ describe('formatMoment, for when something happened', () => {
     expect(formatMoment('soon')).toBe('soon')
     expect(formatMoment(null)).toBe('')
     expect(Number.isNaN(parseMoment('').getTime())).toBe(true)
+  })
+})
+
+describe('formatTime, for a clock reading on its own', () => {
+  it('writes 24-hour clock times in this zone, with optional seconds', () => {
+    expect(formatTime('2026-11-04T23:30:09Z')).toBe('15:30')
+    expect(formatTime('2026-11-04T23:30:09Z', { seconds: true })).toBe('15:30:09')
+    expect(formatTime('soon')).toBe('soon')
+    expect(formatTime(null)).toBe('')
   })
 })

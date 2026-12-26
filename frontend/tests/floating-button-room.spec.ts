@@ -152,6 +152,16 @@ test.describe('room for the floating add button, on a phone', () => {
       ['import', 'import-header'],
     ])
   })
+
+  test("the log's Close stands clear of it as the log opens", async ({ page }) => {
+    await leaveOnboarding(page)
+    await gotoServerless(page, 'settings', 'settings-header')
+    await page.getByText('About', { exact: true }).first().tap()
+    await page.getByRole('button', { name: 'View logs' }).tap()
+    const close = await page.getByText('Close', { exact: true }).boundingBox()
+    const button = await page.getByTestId('orbit-add-btn').boundingBox()
+    expect(close!.x + close!.width).toBeLessThan(button!.x)
+  })
 })
 
 /**

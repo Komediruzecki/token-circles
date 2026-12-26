@@ -683,7 +683,30 @@ select.form-control:disabled {
   }
 }
 
+/* The log's heading. On a phone the add button lay over Close at the right. */
+.logs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.logs-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.logs-close {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
 @media (max-width: 768px) {
+  .logs-head {
+    justify-content: flex-start;
+  }
+
   .settings-page .page-header {
     flex-direction: column;
     align-items: flex-start;
