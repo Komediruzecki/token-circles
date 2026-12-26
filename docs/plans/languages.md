@@ -145,7 +145,8 @@ In the way:
    entry that waits on the device (`core/entryQueue.messages.ts`): why it waits, that it is in, refused or taken
    back, and the question before a sign-out. And the PDF reports the browser draws
    (`core/storage/pdfReports.messages.ts`), with the line at their foot. The Worker's own reports, which no
-   page asks for, stay in English.
+   page asks for, stay in English. And the Remembered tab on Categories
+   (`features/categoriesRedesign/remembered.messages.ts`).
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).

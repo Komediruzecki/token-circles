@@ -1,0 +1,298 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > the lines 1`] = `
+[
+  "Find a payee or word",
+  "Find a payee or word",
+  "Show",
+  "All",
+  "Words",
+  "Payees",
+  "Ask me",
+  "Add a word",
+  "Your choices",
+  "3",
+  "“WORD-A”",
+  "1 row, last 1 Feb",
+  "Category for “WORD-A”",
+  "CATEGORY-A",
+  "CATEGORY-B",
+  "CATEGORY-C",
+  "Forget “WORD-A”",
+  "PAYEE-A",
+  "5 rows, 3 categories",
+  "Category for PAYEE-A",
+  "Ask me",
+  "CATEGORY-A",
+  "CATEGORY-B",
+  "CATEGORY-C",
+  "Forget PAYEE-A",
+  "“WORD-B”",
+  "Stopped 3 Feb: PAYEE-B went to CATEGORY-B",
+  "Use again",
+  "Forget “WORD-B”",
+  "Bank rules",
+  "1",
+  "Edit rules",
+  "From your rows",
+  "1",
+]
+`;
+
+exports[`in English > what is new with Add a word 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with Ask me picked 1`] = `
+[
+  "No rows yet",
+  "PAYEE-A: Ask me",
+]
+`;
+
+exports[`in English > what is new with a category picked 1`] = `
+[
+  "“WORD-A”: CATEGORY-B",
+]
+`;
+
+exports[`in English > what is new with a change not saved 1`] = `
+[
+  "That change didn’t save. Try again.",
+]
+`;
+
+exports[`in English > what is new with a word not read 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "That word can’t be read.",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with a word not saved 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "That word didn’t save. Try again.",
+  "Earlier rows under CATEGORY-A",
+  "4",
+  "Elsewhere",
+  "Without a category",
+  "2",
+  "PAYEE-D",
+  "CATEGORY-D, 5 Feb",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with a word saved 1`] = `
+[
+  "Remembered “word-d”",
+]
+`;
+
+exports[`in English > what is new with a word that is there already 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "Already remembered",
+  "Earlier rows under CATEGORY-A",
+  "0",
+  "Elsewhere",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with a word that is there under another 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "Already remembered. Saving moves it to CATEGORY-A",
+  "Earlier rows under CATEGORY-A",
+  "0",
+  "Elsewhere",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with a word with its category, seen 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "Earlier rows under CATEGORY-A",
+  "4",
+  "Elsewhere",
+  "Without a category",
+  "2",
+  "PAYEE-D",
+  "CATEGORY-D, 5 Feb",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with a word, seen 1`] = `
+[
+  "Close",
+  "Word",
+  "bakery",
+  "Direction",
+  "Rows",
+  "Money out",
+  "Money in",
+  "Goes to",
+  "Choose a category",
+  "Earlier rows",
+  "Without a category",
+  "2",
+  "PAYEE-D",
+  "CATEGORY-D, 5 Feb",
+  "Cancel",
+  "Remember",
+]
+`;
+
+exports[`in English > what is new with forgotten 1`] = `
+[
+  "Forgot “WORD-A”",
+  "Undo",
+]
+`;
+
+exports[`in English > what is new with forgotten, and not brought back 1`] = `
+[
+  "Forgot “WORD-A”",
+  "Undo",
+  "That didn’t come back. Try again.",
+]
+`;
+
+exports[`in English > what is new with not read 1`] = `
+[
+  "Your remembered words didn’t load.",
+  "Retry",
+]
+`;
+
+exports[`in English > what is new with nothing that matches 1`] = `
+[
+  "Nothing matches",
+]
+`;
+
+exports[`in English > what is new with nothing yet 1`] = `
+[
+  "Nothing remembered yet",
+]
+`;
+
+exports[`in English > what is new with the lines, all unfolded 1`] = `
+[
+  "“WORD-C”",
+  "No rows yet",
+  "44",
+  "PAYEE-C",
+  "12 rows, last 7 Feb",
+  "Category for PAYEE-C",
+  "2 rows, last 7 Feb",
+  "Show 4 more",
+]
+`;
+
+exports[`in English > what is new with used again 1`] = `
+[
+  "Using “WORD-B” again",
+]
+`;
+
+exports[`in English > what is new with used again but for one 1`] = `
+[
+  "Using “WORD-B” again, except PAYEE-B",
+]
+`;
+
+exports[`in English > what stands under a name 1`] = `
+[
+  "No rows yet",
+  "Money in. No rows yet",
+  "1 row, last 1 Feb",
+  "Money in. 1 row, last 1 Feb",
+  "2 rows, last 31 Dec 2040",
+  "Money in. 2 rows, last 31 Dec 2040",
+  "1 row",
+  "Money in. 1 row",
+  "1 row, 2 categories",
+  "Money in. 1 row, 2 categories",
+  "1 row, 5 categories",
+  "Money in. 1 row, 5 categories",
+  "2 rows",
+  "Money in. 2 rows",
+  "2 rows, 2 categories",
+  "Money in. 2 rows, 2 categories",
+  "2 rows, 5 categories",
+  "Money in. 2 rows, 5 categories",
+  "Stopped 3 Feb: PAYEE-B went to CATEGORY-B",
+  "Money in. Stopped 3 Feb: PAYEE-B went to CATEGORY-B",
+  "Stopped 3 Feb: a payee went to CATEGORY-B",
+  "Money in. Stopped 3 Feb: a payee went to CATEGORY-B",
+  "Stopped 3 Feb: PAYEE-B went elsewhere",
+  "Money in. Stopped 3 Feb: PAYEE-B went elsewhere",
+  "Stopped 3 Feb: a payee went elsewhere",
+  "Money in. Stopped 3 Feb: a payee went elsewhere",
+  "Stopped : PAYEE-B went elsewhere",
+  "Money in. Stopped : PAYEE-B went elsewhere",
+]
+`;

@@ -162,6 +162,7 @@ const MOVED = [
   'features/calculatorsRedesign',
   'features/carCosts',
   'features/categoriesRedesign/CategoryDialog.tsx',
+  'features/categoriesRedesign/Remembered.tsx',
   'features/categoryForm.ts',
   'features/categoryReview',
   'features/colorChoices.ts',

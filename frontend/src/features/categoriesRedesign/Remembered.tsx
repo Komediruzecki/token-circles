@@ -21,10 +21,12 @@ import { entityVersion } from '../../core/dataVersions'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
+import { WORDS } from '../../core/words.messages'
 import { dayText } from '../../utils/dayText'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { brandInk } from '../brandInk'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { REMEMBERED } from './remembered.messages'
 import styles from './Remembered.module.css'
 import type { JSX } from 'solid-js'
 import type { RememberedEntry, WordPreview } from '../../../../shared/filing/rememberedList'
@@ -41,18 +43,9 @@ export interface RememberedCategory {
 
 type Filter = 'all' | 'words' | 'payees' | 'ask'
 
-const FILTERS: readonly { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'words', label: 'Words' },
-  { id: 'payees', label: 'Payees' },
-  { id: 'ask', label: 'Ask me' },
-]
+const FILTERS: readonly Filter[] = ['all', 'words', 'payees', 'ask']
 
-const SECTIONS = [
-  { id: 'choices', title: 'Your choices' },
-  { id: 'rules', title: 'Bank rules' },
-  { id: 'rows', title: 'From your rows' },
-] as const
+const SECTIONS = ['choices', 'rules', 'rows'] as const
 
 /** Lines of "From your rows" shown at first, and added by each Show more. */
 const ROWS_PAGE = 40
@@ -74,8 +67,6 @@ const UNDO_TOAST_MS = 8000
 /** The Bank Imports tab with its rule editor open (features/Import.tsx). */
 const BANK_RULES_HASH = '#import/bank?rules=open'
 
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
-
 /** A moment as the day it was on this device's calendar, which is the person's. */
 function localDay(instant: string): string {
   const at = new Date(instant)
@@ -86,20 +77,30 @@ function localDay(instant: string): string {
 
 /** The line under a name: its rows and last date, why it stopped, or how mixed an Ask me payee is. */
 export function lineDetail(line: RememberedEntry): string {
-  const income = line.direction === 'income' ? 'Money in. ' : ''
+  const rest = detailOf(line)
+  return line.direction === 'income' ? REMEMBERED.moneyIn({ rest }) : rest
+}
+
+function detailOf(line: RememberedEntry): string {
   if (line.stopped) {
-    const day = localDay(line.stopped.at)
-    const went = line.stopped.category_name
-      ? ` went to ${line.stopped.category_name}`
-      : ' went elsewhere'
-    return `${income}Stopped ${day ? dayText(day) : ''}: ${line.stopped.payee || 'a payee'}${went}`
+    const at = localDay(line.stopped.at)
+    const day = at ? dayText(at) : ''
+    const { payee, category_name: category } = line.stopped
+    if (category) {
+      return payee
+        ? REMEMBERED.stoppedTo({ day, payee, category })
+        : REMEMBERED.stoppedToNoName({ day, category })
+    }
+    return payee ? REMEMBERED.stoppedAway({ day, payee }) : REMEMBERED.stoppedAwayNoName({ day })
   }
   if (line.action === 'ask') {
-    const mixed = line.categories > 1 ? `, ${line.categories} categories` : ''
-    return `${income}${plural(line.rows, 'row')}${mixed}`
+    const rows = REMEMBERED.rows(line.rows)
+    return line.categories > 1
+      ? REMEMBERED.rowsMixed({ rows, categories: REMEMBERED.categories(line.categories) })
+      : rows
   }
-  if (line.rows === 0) return `${income}No rows yet`
-  return `${income}${plural(line.rows, 'row')}, last ${dayText(line.last_date!)}`
+  if (line.rows === 0) return REMEMBERED.noRows
+  return REMEMBERED.rowsUntil(line.rows, { day: dayText(line.last_date!) })
 }
 
 /**
@@ -143,7 +144,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
   // A store kept by each line's key, so a change keeps every other line, and the focus, in place.
   const [lines, setLines] = createStore<Listed[]>([])
   const [loading, setLoading] = createSignal(true)
-  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [loadError, setLoadError] = createSignal<(() => string) | null>(null)
   const [find, setFind] = createSignal('')
   const [filter, setFilter] = createSignal<Filter>('all')
   const [rowsShown, setRowsShown] = createSignal(ROWS_PAGE)
@@ -171,7 +172,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
       setLoadError(null)
     } catch (error) {
       if (ask !== asked) return
-      setLoadError(plainMessage(error, 'Your remembered words didn’t load.'))
+      setLoadError(() => () => plainMessage(error, REMEMBERED.notLoaded))
     } finally {
       if (ask === asked) setLoading(false)
     }
@@ -251,25 +252,29 @@ export default function Remembered(props: { categories: readonly RememberedCateg
       showToast(message, 'success', options)
       await load()
     } catch (error) {
-      showToast(plainMessage(error, 'That change didn’t save. Try again.'), 'error')
+      showToast(plainMessage(error, REMEMBERED.notSaved), 'error')
     } finally {
       setBusy(null)
     }
   }
 
   const row = (line: RememberedEntry) => ({ profileId: line.profile_id })
-  const nameOf = (line: RememberedEntry) => (line.match === 'word' ? `“${line.text}”` : line.text)
+  const nameOf = (line: RememberedEntry) =>
+    line.match === 'word' ? REMEMBERED.word({ word: line.text }) : line.text
   /** The message after a stop is cleared: which payee stays where the person put it. */
   const again = (line: RememberedEntry, answer: unknown): [string] => {
-    const kept = (answer as { kept?: { text?: string } | null } | null)?.kept
-    return [`Using ${nameOf(line)} again${kept?.text ? `, except ${kept.text}` : ''}`]
+    const payee = (answer as { kept?: { text?: string } | null } | null)?.kept?.text
+    const name = nameOf(line)
+    return [payee ? REMEMBERED.usedAgainExcept({ name, payee }) : REMEMBERED.usedAgain({ name })]
   }
 
   /** A category picked for a line, or Ask me for a payee. */
   function pick(line: RememberedEntry, value: string) {
     const ask = value === ASK
     const categoryId = ask ? null : Number(value)
-    const target = ask ? 'Ask me' : (props.categories.find((c) => c.id === categoryId)?.name ?? '')
+    const target = ask
+      ? REMEMBERED.askMe
+      : (props.categories.find((c) => c.id === categoryId)?.name ?? '')
     const done = (answer: unknown): [string] =>
       line.stopped ? again(line, answer) : [`${nameOf(line)}: ${target}`]
     if (line.id !== null) {
@@ -324,16 +329,16 @@ export default function Remembered(props: { categories: readonly RememberedCateg
       line,
       () => apiDelete(`/api/remembered/${line.id}`, row(line)),
       () => [
-        `Forgot ${nameOf(line)}`,
+        REMEMBERED.forgotten({ name: nameOf(line) }),
         {
           durationMs: UNDO_TOAST_MS,
           action: {
-            label: 'Undo',
+            label: REMEMBERED.undo,
             onClick: () =>
               void apiPost('/api/remembered', back, row(line))
                 .then(() => load())
                 .catch((error: unknown) => {
-                  showToast(plainMessage(error, 'That didn’t come back. Try again.'), 'error')
+                  showToast(plainMessage(error, REMEMBERED.notBack), 'error')
                 }),
           },
         },
@@ -388,7 +393,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
                     </span>
                   )}
                 </Show>
-                {line().action === 'ask' ? 'Ask me' : (line().category_name ?? '')}
+                {line().action === 'ask' ? REMEMBERED.askMe : (line().category_name ?? '')}
               </span>
             }
           >
@@ -405,12 +410,14 @@ export default function Remembered(props: { categories: readonly RememberedCateg
                   }}
                 >
                   <Icon path={UNDO} size={14} />
-                  Use again
+                  {REMEMBERED.useAgain}
                 </button>
               }
             >
               <label class={styles.chip}>
-                <span class={styles.visuallyHidden}>Category for {nameOf(line())}</span>
+                <span class={styles.visuallyHidden}>
+                  {REMEMBERED.categoryFor({ name: nameOf(line()) })}
+                </span>
                 <Show when={category()}>
                   {(held) => (
                     <span class={styles.chipIcon} style={iconInk(held().color)}>
@@ -428,7 +435,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
                 >
                   <Show when={line().match === 'payee'}>
                     <option value={ASK} selected={line().action === 'ask'}>
-                      Ask me
+                      {REMEMBERED.askMe}
                     </option>
                   </Show>
                   <For each={categoriesOf(line())}>
@@ -448,7 +455,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
               <button
                 type="button"
                 class={styles.iconButton}
-                aria-label={`Forget ${nameOf(line())}`}
+                aria-label={REMEMBERED.forget({ name: nameOf(line()) })}
                 data-test-id="remembered-remove"
                 disabled={working()}
                 onClick={() => {
@@ -469,11 +476,11 @@ export default function Remembered(props: { categories: readonly RememberedCateg
       <div class={styles.controls}>
         <label class={styles.find}>
           <Icon path={SEARCH} size={15} />
-          <span class={styles.visuallyHidden}>Find a payee or word</span>
+          <span class={styles.visuallyHidden}>{REMEMBERED.find}</span>
           <input
             type="search"
             class={styles.findInput}
-            placeholder="Find a payee or word"
+            placeholder={REMEMBERED.find}
             data-test-id="remembered-find"
             value={find()}
             onInput={(e) => {
@@ -481,18 +488,18 @@ export default function Remembered(props: { categories: readonly RememberedCateg
             }}
           />
         </label>
-        <div class={styles.filters} role="group" aria-label="Show">
+        <div class={styles.filters} role="group" aria-label={REMEMBERED.show}>
           <For each={FILTERS}>
             {(item) => (
               <button
                 type="button"
                 class={shell.tabPill}
-                classList={{ [shell.tabPillActive]: filter() === item.id }}
-                aria-pressed={filter() === item.id}
-                data-test-id={`remembered-filter-${item.id}`}
-                onClick={() => setFilter(item.id)}
+                classList={{ [shell.tabPillActive]: filter() === item }}
+                aria-pressed={filter() === item}
+                data-test-id={`remembered-filter-${item}`}
+                onClick={() => setFilter(item)}
               >
-                {item.label}
+                {REMEMBERED.filter(item)}
               </button>
             )}
           </For>
@@ -505,7 +512,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
             onClick={() => setAdding(true)}
           >
             <Icon path={PLUS} />
-            Add a word
+            {REMEMBERED.add}
           </button>
         </Writable>
       </div>
@@ -513,9 +520,9 @@ export default function Remembered(props: { categories: readonly RememberedCateg
       <Show when={loadError()}>
         {(message) => (
           <div class={styles.error} role="alert" data-test-id="remembered-error">
-            <span>{message()}</span>
+            <span>{message()()}</span>
             <button type="button" class={shell.btnSecondary} onClick={() => void load()}>
-              Retry
+              {REMEMBERED.retry}
             </button>
           </div>
         )}
@@ -535,80 +542,82 @@ export default function Remembered(props: { categories: readonly RememberedCateg
           fallback={
             <section class={`${shell.card} ${styles.empty}`} data-test-id="remembered-empty">
               <h2 class={shell.cardTitle}>
-                {lines.length === 0 && !finding() ? 'Nothing remembered yet' : 'Nothing matches'}
+                {lines.length === 0 && !finding() ? REMEMBERED.none : REMEMBERED.noMatch}
               </h2>
             </section>
           }
         >
           <For each={SECTIONS}>
             {(section) => (
-              <Show when={sectionLines(section.id).length > 0}>
+              <Show when={sectionLines(section).length > 0}>
                 <section
                   class={`${shell.card} ${styles.section}`}
-                  data-test-id={`remembered-${section.id}`}
-                  aria-labelledby={`remembered-${section.id}-title`}
+                  data-test-id={`remembered-${section}`}
+                  aria-labelledby={`remembered-${section}-title`}
                 >
                   <div class={styles.sectionHead}>
-                    <h2 id={`remembered-${section.id}-title`} class={shell.cardTitle}>
+                    <h2 id={`remembered-${section}-title`} class={shell.cardTitle}>
                       <Show
-                        when={section.id !== 'choices'}
+                        when={section !== 'choices'}
                         fallback={
                           <>
-                            {section.title}
-                            <span class={styles.count}>{sectionLines(section.id).length}</span>
+                            {REMEMBERED.section(section)}
+                            <span class={styles.count}>{sectionLines(section).length}</span>
                           </>
                         }
                       >
                         <button
                           type="button"
                           class={styles.fold}
-                          aria-expanded={isOpen(section.id)}
-                          aria-controls={`remembered-${section.id}-list`}
-                          data-test-id={`remembered-${section.id}-fold`}
+                          aria-expanded={isOpen(section)}
+                          aria-controls={`remembered-${section}-list`}
+                          data-test-id={`remembered-${section}-fold`}
                           onClick={() => {
-                            toggle(section.id as Folded)
+                            toggle(section as Folded)
                           }}
                         >
                           <span
                             class={styles.chevron}
-                            classList={{ [styles.chevronOpen]: isOpen(section.id) }}
+                            classList={{ [styles.chevronOpen]: isOpen(section) }}
                           >
                             <Icon path={CHEVRON} size={14} />
                           </span>
-                          {section.title}
-                          <span class={styles.count}>{sectionLines(section.id).length}</span>
+                          {REMEMBERED.section(section)}
+                          <span class={styles.count}>{sectionLines(section).length}</span>
                         </button>
                       </Show>
                     </h2>
-                    <Show when={section.id === 'rules'}>
+                    <Show when={section === 'rules'}>
                       <a
                         class={styles.headLink}
                         href={BANK_RULES_HASH}
                         data-test-id="remembered-rules-edit"
                       >
-                        Edit rules
+                        {REMEMBERED.editRules}
                       </a>
                     </Show>
                   </div>
-                  <Show when={isOpen(section.id)}>
-                    <ul class={styles.list} id={`remembered-${section.id}-list`}>
+                  <Show when={isOpen(section)}>
+                    <ul class={styles.list} id={`remembered-${section}-list`}>
                       <For
                         each={
-                          section.id === 'rows'
-                            ? sectionLines(section.id).slice(0, rowsShown())
-                            : sectionLines(section.id)
+                          section === 'rows'
+                            ? sectionLines(section).slice(0, rowsShown())
+                            : sectionLines(section)
                         }
                       >
                         {(line) => <Line line={line} />}
                       </For>
                     </ul>
-                    <Show when={section.id === 'rows' && sectionLines('rows').length > rowsShown()}>
+                    <Show when={section === 'rows' && sectionLines('rows').length > rowsShown()}>
                       <button
                         type="button"
                         class={`${shell.btnSecondary} ${styles.more}`}
                         onClick={() => setRowsShown((n) => n + ROWS_PAGE)}
                       >
-                        Show {Math.min(ROWS_PAGE, sectionLines('rows').length - rowsShown())} more
+                        {REMEMBERED.more({
+                          n: Math.min(ROWS_PAGE, sectionLines('rows').length - rowsShown()),
+                        })}
                       </button>
                     </Show>
                   </Show>
@@ -651,7 +660,7 @@ function AddWord(props: {
     return ofDirection().some((category) => category.id === id) ? id : null
   }
   const [preview, setPreview] = createSignal<WordPreview | null>(null)
-  const [problem, setProblem] = createSignal<string | null>(null)
+  const [problem, setProblem] = createSignal<(() => string) | null>(null)
   const [saving, setSaving] = createSignal(false)
   useSheetViewport(() => true)
 
@@ -690,7 +699,7 @@ function AddWord(props: {
         .catch((error: unknown) => {
           if (ask !== asked) return
           setPreview(null)
-          setProblem(plainMessage(error, 'That word can’t be read.'))
+          setProblem(() => () => plainMessage(error, REMEMBERED.notRead))
         })
     }, 250)
   }
@@ -708,10 +717,10 @@ function AddWord(props: {
         direction: direction(),
         category_id: chosen(),
       })
-      showToast(`Remembered “${preview()?.pattern ?? text().trim()}”`, 'success')
+      showToast(REMEMBERED.remembered({ word: preview()?.pattern ?? text().trim() }), 'success')
       props.onSaved()
     } catch (error) {
-      setProblem(plainMessage(error, 'That word didn’t save. Try again.'))
+      setProblem(() => () => plainMessage(error, REMEMBERED.wordNotSaved))
     } finally {
       setSaving(false)
     }
@@ -734,12 +743,12 @@ function AddWord(props: {
       <div class={shell.modal}>
         <div class={shell.modalHeader}>
           <h2 id="remembered-add-title" class={shell.modalTitle}>
-            Add a word
+            {REMEMBERED.add}
           </h2>
           <button
             type="button"
             class={shell.modalClose}
-            aria-label="Close"
+            aria-label={WORDS.close}
             onClick={() => {
               props.onClose()
             }}
@@ -749,11 +758,11 @@ function AddWord(props: {
         </div>
         <form class={styles.form} onSubmit={(e) => void save(e)}>
           <label class={styles.field}>
-            <span class={styles.label}>Word</span>
+            <span class={styles.label}>{REMEMBERED.wordField}</span>
             <input
               class={shell.textInput}
               data-test-id="remembered-word"
-              placeholder="bakery"
+              placeholder={REMEMBERED.wordExample}
               autocomplete="off"
               maxLength={120}
               value={text()}
@@ -763,18 +772,11 @@ function AddWord(props: {
               }}
             />
           </label>
-          <div class={styles.field} role="group" aria-label="Direction">
-            <span class={styles.label}>Rows</span>
+          <div class={styles.field} role="group" aria-label={REMEMBERED.direction}>
+            <span class={styles.label}>{REMEMBERED.whichRows}</span>
             <div class={styles.segments}>
-              <For
-                each={
-                  [
-                    ['expense', 'Money out'],
-                    ['income', 'Money in'],
-                  ] as const
-                }
-              >
-                {([id, label]) => (
+              <For each={['expense', 'income'] as const}>
+                {(id) => (
                   <button
                     type="button"
                     class={shell.tabPill}
@@ -785,14 +787,14 @@ function AddWord(props: {
                       look()
                     }}
                   >
-                    {label}
+                    {REMEMBERED.flow(id)}
                   </button>
                 )}
               </For>
             </div>
           </div>
           <label class={styles.field}>
-            <span class={styles.label}>Goes to</span>
+            <span class={styles.label}>{REMEMBERED.goesTo}</span>
             <select
               class={shell.ctrlSelect}
               data-test-id="remembered-word-category"
@@ -802,7 +804,7 @@ function AddWord(props: {
               }}
             >
               <option value="" disabled selected={chosen() === null}>
-                Choose a category
+                {REMEMBERED.choose}
               </option>
               <For each={ofDirection()}>
                 {(category) => (
@@ -817,7 +819,7 @@ function AddWord(props: {
           <Show when={problem()}>
             {(message) => (
               <p class={styles.problem} role="alert">
-                {message()}
+                {message()()}
               </p>
             )}
           </Show>
@@ -826,21 +828,20 @@ function AddWord(props: {
               <div class={styles.preview} data-test-id="remembered-preview" aria-live="polite">
                 <Show when={seen().taken}>
                   <p class={styles.note}>
-                    Already remembered
                     {seen().taken!.category_id === chosen()
-                      ? ''
-                      : `. Saving moves it to ${nameOfChosen()}`}
+                      ? REMEMBERED.taken
+                      : REMEMBERED.takenMoves({ category: nameOfChosen() })}
                   </p>
                 </Show>
                 <dl class={styles.counts}>
                   <Show when={chosen() !== null}>
-                    <dt>Earlier rows under {nameOfChosen()}</dt>
+                    <dt>{REMEMBERED.under({ category: nameOfChosen() })}</dt>
                     <dd>{seen().under}</dd>
                   </Show>
-                  <dt>{chosen() === null ? 'Earlier rows' : 'Elsewhere'}</dt>
+                  <dt>{chosen() === null ? REMEMBERED.earlier : REMEMBERED.elsewhere}</dt>
                   <dd>{seen().elsewhere.reduce((sum, one) => sum + one.rows, 0)}</dd>
                   <Show when={seen().without > 0}>
-                    <dt>Without a category</dt>
+                    <dt>{REMEMBERED.without}</dt>
                     <dd>{seen().without}</dd>
                   </Show>
                 </dl>
@@ -869,7 +870,7 @@ function AddWord(props: {
                 props.onClose()
               }}
             >
-              Cancel
+              {WORDS.cancel}
             </button>
             <button
               type="submit"
@@ -877,7 +878,7 @@ function AddWord(props: {
               data-test-id="remembered-save"
               disabled={saving() || chosen() === null || preview() === null}
             >
-              Remember
+              {REMEMBERED.remember}
             </button>
           </div>
         </form>

@@ -757,6 +757,7 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **The words of the PDF reports have moved** (`core/storage/pdfReports.messages.ts` and
   `shared/reportFooter.messages.ts`), and a share in them is written in the language's way. The Worker's own
   reports, which no page asks for, stay in English.
+- **The Remembered tab on Categories has moved** (`features/categoriesRedesign/remembered.messages.ts`).
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three
