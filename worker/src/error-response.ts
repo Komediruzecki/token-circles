@@ -4,18 +4,8 @@ import { isTransientD1Error } from './db';
 import { logWorkerError } from './errorlog';
 import { HttpError } from './http';
 import type { AppEnv } from './index';
-import { GENERIC_ERROR } from '../../shared/genericError';
+import { SERVER_FAILURE } from '../../shared/serverFailure.messages';
 import type { FieldErrors } from '../../shared/refusal';
-
-/**
- * What a client sees when the Worker fails in a way nobody wrote a message for. The real error
- * (a D1 constraint, a TypeError, a JSON parse failure) goes to the logs instead: its text names
- * tables, columns and code paths, and the person reading it in a toast cannot act on any of it.
- * The sentence is shared with local-first and the page (shared/genericError.ts).
- */
-export { GENERIC_ERROR };
-
-const RETRY_SHORTLY = 'Service temporarily unavailable, please retry shortly.';
 
 /** The status and words a client may see for an error, and whether D1 was only briefly busy. */
 export interface PublicError {
@@ -35,27 +25,33 @@ export interface PublicError {
  * The one rule for what an error may say to a client. Two kinds of error are written for the
  * client and pass through with their own status and message: the project's HttpError and Hono's
  * HTTPException, 5xx ones included ("Billing is not configured" is a 501 the page shows as is).
- * A transient D1 lock is a retryable 503. Everything else is unexpected: 500 and GENERIC_ERROR.
+ * A transient D1 lock is a retryable 503. Everything else (a D1 constraint, a TypeError) is
+ * unexpected: 500 and SERVER_FAILURE.onOurSide.
  *
  * Never throw a plain Error to send a message to the client. Throw an HttpError.
  */
 export function publicError(err: unknown): PublicError {
   // A `d1 export` backup (deploy-worker.yml) or a transient blip briefly locks D1 — and the
   // in-helper retries (db.ts) were exhausted (or the query bypassed the helpers).
-  if (isTransientD1Error(err)) return { status: 503, message: RETRY_SHORTLY, transient: true };
+  if (isTransientD1Error(err))
+    return { status: 503, message: SERVER_FAILURE.busy, transient: true };
   if (err instanceof HttpError) {
     const answer = {
       status: err.statusCode,
-      message: err.message || GENERIC_ERROR,
+      message: err.message || SERVER_FAILURE.onOurSide,
       transient: false,
     };
     const { fields, code } = err;
     return { ...answer, ...(fields ? { fields } : {}), ...(code ? { code } : {}) };
   }
   if (err instanceof HTTPException) {
-    return { status: err.status, message: err.message || GENERIC_ERROR, transient: false };
+    return {
+      status: err.status,
+      message: err.message || SERVER_FAILURE.onOurSide,
+      transient: false,
+    };
   }
-  return { status: 500, message: GENERIC_ERROR, transient: false };
+  return { status: 500, message: SERVER_FAILURE.onOurSide, transient: false };
 }
 
 /**

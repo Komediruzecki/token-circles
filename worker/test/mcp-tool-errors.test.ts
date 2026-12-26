@@ -2,7 +2,7 @@
  * A tools/call that fails is answered as a result with isError, so the model can read it. That
  * text used to be err.message for anything thrown, so a raw D1 error reached the MCP client word
  * for word. It now follows the onError rule: an HttpError's message is written for the caller and
- * passes through, anything else is GENERIC_ERROR, and the full error is logged.
+ * passes through, anything else is SERVER_FAILURE.onOurSide, and the full error is logged.
  *
  * The tools here are registered by the test and run through the real dispatch() on a minimal app,
  * so the failure is a genuine D1 constraint without depending on a shipped tool having a bug.
@@ -11,7 +11,8 @@ import { env } from 'cloudflare:test';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { errorResponse, GENERIC_ERROR } from '../src/error-response';
+import { SERVER_FAILURE } from '../../shared/serverFailure.messages';
+import { errorResponse } from '../src/error-response';
 import { HttpError } from '../src/http';
 import type { AppEnv } from '../src/index';
 import { dispatch } from '../src/mcp/rpc';
@@ -103,10 +104,10 @@ afterEach(() => {
 });
 
 describe('tools/call failures', () => {
-  it('answers an unexpected error with GENERIC_ERROR and none of the D1 text', async () => {
+  it('answers an unexpected error with SERVER_FAILURE.onOurSide and none of the D1 text', async () => {
     const result = await call(RAW);
     expect(result.isError).toBe(true);
-    expect(result.content).toEqual([{ type: 'text', text: GENERIC_ERROR }]);
+    expect(result.content).toEqual([{ type: 'text', text: SERVER_FAILURE.onOurSide }]);
     const text = JSON.stringify(result);
     for (const leak of ['D1_ERROR', 'SQLITE', 'NOT NULL', 'categories.name']) {
       expect(text).not.toContain(leak);

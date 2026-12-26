@@ -758,6 +758,14 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   `shared/reportFooter.messages.ts`), and a share in them is written in the language's way. The Worker's own
   reports, which no page asks for, stay in English.
 - **The Remembered tab on Categories has moved** (`features/categoriesRedesign/remembered.messages.ts`).
+- **Small parts that several pages share have moved**: the filter of several choices, the badge of a row's
+  profile, the wheel of renewals, how often a bill comes, the free alternatives, what the Budgets page says
+  after it fills a month (`features/budgetNotices.messages.ts`), and a tag rule in words
+  (`shared/tagRules.messages.ts`). What half of a transfer between two profiles is refused with was written in
+  both runtimes, and is one text now (`entryAnswers.messages.ts`).
+- **The Worker's own failures are said in the language of the request** (`shared/serverFailure.messages.ts`, which
+  the page and the local-first router read too), and so is a change that another device got to first, autopay's
+  question and a joined line that can't be separated.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

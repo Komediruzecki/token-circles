@@ -5,7 +5,10 @@ import { bearerAuth } from 'hono/bearer-auth';
 import { basicAuth } from 'hono/basic-auth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionCookie } from './helpers/session';
-import { errorResponse, GENERIC_ERROR } from '../src/error-response';
+import { SERVER_FAILURE } from '../../shared/serverFailure.messages';
+import { testText } from '../../shared/i18n/testLanguage';
+import { errorResponse } from '../src/error-response';
+import { readLanguage } from '../src/request-language';
 import { HttpError, refuse } from '../src/http';
 import type { AppEnv } from '../src/index';
 
@@ -80,7 +83,7 @@ describe('unexpected errors', () => {
     const res = await leakyEdit();
     expect(res.status).toBe(500);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ error: GENERIC_ERROR });
+    expect(JSON.parse(text)).toEqual({ error: SERVER_FAILURE.onOurSide });
     for (const leak of ['D1_ERROR', 'SQLITE', 'NOT NULL', 'categories.color', 'constraint']) {
       expect(text).not.toContain(leak);
     }
@@ -133,7 +136,7 @@ describe('unexpected errors', () => {
 
     expect(res.status).toBe(500);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ error: GENERIC_ERROR });
+    expect(JSON.parse(text)).toEqual({ error: SERVER_FAILURE.onOurSide });
     for (const leak of ['D1_ERROR', 'SQLITE', 'no such table', 'import_logs']) {
       expect(text).not.toContain(leak);
     }
@@ -153,8 +156,42 @@ describe('unexpected errors', () => {
     const res = await app.request('/boom', {}, env);
     expect(res.status).toBe(500);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ error: GENERIC_ERROR });
+    expect(JSON.parse(text)).toEqual({ error: SERVER_FAILURE.onOurSide });
     expect(text).not.toContain('Invalid identifier');
+  });
+});
+
+describe('in the language a request names', () => {
+  /** What a route that throws answers, through the Worker's own middleware and onError. */
+  async function saysFor(
+    err: Error,
+    language?: string
+  ): Promise<{ status: number; error: string }> {
+    const app = new Hono<AppEnv>();
+    app.onError(errorResponse);
+    app.use('*', readLanguage);
+    app.get('/throws', () => {
+      throw err;
+    });
+    const headers = language === undefined ? {} : { 'X-Language': language };
+    const res = await app.request('/throws', { headers }, { ...env, APP_ENV: 'development' });
+    return { status: res.status, error: ((await res.json()) as { error: string }).error };
+  }
+
+  it.each([
+    [
+      500,
+      new Error('no such table: categories'),
+      'Something went wrong on our side. Try again in a moment.',
+    ],
+    [
+      503,
+      new Error('Network connection lost.'),
+      'Service temporarily unavailable, please retry shortly.',
+    ],
+  ])('says a %i in it', async (status, err, english) => {
+    expect(await saysFor(err)).toEqual({ status, error: english });
+    expect(await saysFor(err, 'en-XA')).toEqual({ status, error: testText(english) });
   });
 });
 

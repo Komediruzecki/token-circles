@@ -105,9 +105,6 @@ interface TxRow {
   [key: string]: unknown;
 }
 
-const CROSS_PROFILE_LEG_CONFLICT =
-  'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings, Household, which removes both halves together.';
-
 const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes']);
 
 /**
@@ -123,7 +120,7 @@ async function halvesToUnlink(c: Context<AppEnv>, rows: readonly TxRow[]): Promi
     c.env.DB,
     linked.map((row) => ({ id: Number(row.id), transfer_group_id: row.transfer_group_id }))
   );
-  if (reversible.size > 0) throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
+  if (reversible.size > 0) throw new HttpError(409, ENTRY_ANSWERS.oneHalf);
   return [...new Set(linked.map((row) => String(row.transfer_group_id)))];
 }
 
@@ -167,8 +164,6 @@ export function balanceDeltasFor(
 // (billExpenses.ts) can use them without importing this file, which the reminder cron reaches
 // through auth.ts.
 export { ledgerRowOf, unchangedSince };
-
-const CONCURRENT_EDIT = 'This transaction was changed on another device. Reload and try again.';
 
 /** What a blank date or currency means in this request's body. */
 async function transactionDefaults(c: Context<AppEnv>, pid: number): Promise<TransactionDefaults> {
@@ -1691,7 +1686,7 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
 
   const results = await c.env.DB.batch(stmts);
   if ((results[rowAt]?.meta?.changes ?? 0) === 0) {
-    throw new HttpError(409, CONCURRENT_EDIT);
+    throw new HttpError(409, ENTRY_ANSWERS.changedElsewhere);
   }
 
   // Recalculate linked goal progress: the goal of the category the row was in, and of the one it
@@ -1770,7 +1765,7 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
 
   const results = await c.env.DB.batch(stmts);
   if ((results[rowAt]?.meta?.changes ?? 0) === 0) {
-    throw new HttpError(409, CONCURRENT_EDIT);
+    throw new HttpError(409, ENTRY_ANSWERS.changedElsewhere);
   }
 
   if (tx.category_id) await recalcGoalsByCategory(c.env.DB, tx.category_id, pids);

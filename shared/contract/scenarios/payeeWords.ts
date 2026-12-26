@@ -5,7 +5,7 @@
  * dates. Invented names and amounts only (shared/contract/holderProfile.ts).
  */
 import { addDays } from '../../calendarMonths';
-import { PAYEE_WORDS_MESSAGES } from '../../payeeWords';
+import { PAYEE_WORDS_MESSAGES } from '../../payeeWords.messages';
 import { addTransaction, isoDay, listTransactions } from '../helpers';
 import { HOLDER, HOLDER_TOO, holderRows } from '../holderProfile';
 import { added, expectOk, scenario } from '../types';

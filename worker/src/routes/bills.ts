@@ -31,15 +31,16 @@ import {
   undoTarget,
 } from '../../../shared/billPayments';
 import { patternToLearn, paymentsToForget } from '../../../shared/billMatcher';
-import { PAYEE_WORDS_MESSAGES, wordsRefusal } from '../../../shared/payeeWords';
+import { wordsRefusal } from '../../../shared/payeeWords';
+import { PAYEE_WORDS_MESSAGES } from '../../../shared/payeeWords.messages';
 import { payeeWordStatsOf } from '../payeeWords';
 import {
-  AUTOPAY_MESSAGES,
   autopayAnswer,
   autopayAsks,
   autopayStart,
   autopayThroughFrom,
 } from '../../../shared/billAutopay';
+import { AUTOPAY_MESSAGES } from '../../../shared/billAutopay.messages';
 import type {
   BillCharge,
   BillPayment,

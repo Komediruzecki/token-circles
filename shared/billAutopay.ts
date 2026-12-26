@@ -306,12 +306,6 @@ export interface AutopayAnswer {
   add: boolean;
 }
 
-/** The words both runtimes answer POST /api/bills/:id/autopay with. */
-export const AUTOPAY_MESSAGES = {
-  badAnswer: 'Say which date, and whether to add its payment.',
-  settled: 'That date is settled already.',
-} as const;
-
 /** A request body as an AutopayAnswer: `{ occurrence: 'YYYY-MM-DD', add?: boolean }`, else null. */
 export function autopayAnswer(body: unknown): AutopayAnswer | null {
   if (body === null || typeof body !== 'object') return null;

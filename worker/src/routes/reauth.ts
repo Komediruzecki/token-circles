@@ -24,7 +24,7 @@ import type { Context } from 'hono';
 import { generateAuthenticationOptions } from '@simplewebauthn/server';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { AppEnv, Env } from '../index';
-import { requireAuth, TRY_AGAIN, verifyPassword } from '../auth';
+import { requireAuth, verifyPassword } from '../auth';
 import { logAuthEvent } from '../authlog';
 import { sendMail } from '../email';
 import { renderProofCode } from '../emailTemplates';
@@ -150,7 +150,7 @@ async function accept(
   method: ReauthMethod,
   clears: readonly string[] = []
 ): Promise<Response> {
-  if (!(await keepProof(c, who.sessionId))) return c.json({ error: TRY_AGAIN }, 409);
+  if (!(await keepProof(c, who.sessionId))) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   await Promise.all(clears.map((bucket) => clearRateLimit(c.env, bucket)));
   logAuthEvent(c, { event: 'reauth', outcome: 'ok', reason: method, userId: who.userId });
   return c.json({ ok: true });

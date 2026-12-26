@@ -34,6 +34,8 @@ const EN = {
   noTwoStepSetup: 'No 2FA setup in progress',
   // Deleting the account, and what is kept with it.
   deleteWord: 'Confirmation does not match. Type your account email or "delete".',
+  // A write that found the account changed since the check (signed out everywhere, or an address
+  // confirmed), or that could not be made.
   tryAgain: 'Please try again.',
 } as const;
 

@@ -5,16 +5,12 @@
  * body parse gets this: a SyntaxError from anywhere else (stored JSON, a token) is still ours and
  * still a generic 500.
  */
+import { SERVER_FAILURE } from '../../shared/serverFailure.messages';
 import { env, SELF } from 'cloudflare:test';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionCookie } from './helpers/session';
-import {
-  errorResponse,
-  GENERIC_ERROR,
-  MALFORMED_JSON,
-  rejectMalformedJson,
-} from '../src/error-response';
+import { errorResponse, MALFORMED_JSON, rejectMalformedJson } from '../src/error-response';
 import type { AppEnv } from '../src/index';
 
 let cookie = '';
@@ -96,7 +92,7 @@ describe('a SyntaxError that is not the body', () => {
       env
     );
     expect(stored.status).toBe(500);
-    expect(await stored.json()).toEqual({ error: GENERIC_ERROR });
+    expect(await stored.json()).toEqual({ error: SERVER_FAILURE.onOurSide });
     expect(consoleError).toHaveBeenCalled();
 
     const body = await app.request(

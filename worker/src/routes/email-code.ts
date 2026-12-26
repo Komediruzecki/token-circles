@@ -24,7 +24,6 @@ import {
   issueSession,
   readCookies,
   sendSession,
-  TRY_AGAIN,
 } from '../auth';
 import { logAuthEvent } from '../authlog';
 import { sendMail } from '../email';
@@ -49,6 +48,7 @@ import {
   noProblems,
   SIGN_IN_MESSAGES,
 } from '../../../shared/signInSchema';
+import { ACCOUNT_ANSWERS } from '../../../shared/accountAnswers.messages';
 
 /**
  * The answer to a code that does not sign in: wrong, spent, expired, or asked for in another
@@ -195,7 +195,7 @@ emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
     userAgent: c.req.header('user-agent') ?? null,
     ip: clientIp(c),
   });
-  if (!session) return c.json({ error: TRY_AGAIN }, 409);
+  if (!session) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   logAuthEvent(c, { event: 'login', outcome: 'ok', userId, email });
   sendSession(c, c.env, session.cookie);
   // `cleared` names what went, so the app can say what. Clearing removes the TOTP too, so it

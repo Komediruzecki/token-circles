@@ -1,6 +1,6 @@
 /**
  * Local-first answers a failure nobody wrote words for as the Worker does: with the generic
- * sentence (shared/genericError.ts), and the original in the console.
+ * sentence (shared/serverFailure.messages.ts), and the original in the console.
  *
  * The router answered a handler that threw with the exception's own text, and many handlers
  * answer their own catch with it, so a toast read "Failed to execute 'transaction' on
@@ -8,7 +8,7 @@
  * (worker/src/error-response.ts). A refusal meant for a person is a 4xx, and passes as it is.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GENERIC_ERROR } from '../../../../../shared/genericError'
+import { SERVER_FAILURE } from '../../../../../shared/serverFailure.messages'
 import { unmovedTexts } from '../../../__tests__/unmovedTexts'
 import { openLanguage } from '../../language'
 import { routeApiRequest } from '../localApiRouter'
@@ -54,7 +54,7 @@ describe('a failure nobody wrote words for, in local-first', () => {
     const res = await deleteGoal()
 
     expect(res.status).toBe(500)
-    expect(await res.json()).toEqual({ error: GENERIC_ERROR })
+    expect(await res.json()).toEqual({ error: SERVER_FAILURE.onOurSide })
     expect(lines()).toHaveLength(1)
     expect(lines()[0]).toContain('DELETE')
     expect(lines()[0]).toContain('/api/savings-goals/7')
@@ -69,7 +69,7 @@ describe('a failure nobody wrote words for, in local-first', () => {
     const res = await deleteGoal()
 
     expect(res.status).toBe(500)
-    expect(await res.json()).toEqual({ error: GENERIC_ERROR })
+    expect(await res.json()).toEqual({ error: SERVER_FAILURE.onOurSide })
     expect(lines()).toHaveLength(1)
     expect(lines()[0]).toContain('/api/savings-goals/7')
     expect(lines()[0]).toContain("reading 'profile_id'")
@@ -81,7 +81,7 @@ describe('a failure nobody wrote words for, in local-first', () => {
     const res = await deleteGoal()
 
     expect(res.status).toBe(502)
-    expect(await res.json()).toEqual({ error: GENERIC_ERROR })
+    expect(await res.json()).toEqual({ error: SERVER_FAILURE.onOurSide })
   })
 
   it('says it in the language the app is in', async () => {

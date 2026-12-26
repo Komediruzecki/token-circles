@@ -4,7 +4,7 @@
  * every state (__tests__/scenes.tsx), and in the test language no plain word is left in any.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GENERIC_ERROR } from '../../../../shared/genericError'
+import { SERVER_FAILURE } from '../../../../shared/serverFailure.messages'
 import {
   byId,
   click,
@@ -702,7 +702,7 @@ it('counts one second as one', () => {
 })
 
 it('says for a failure of its own what the server says for one', () => {
-  expect(statusMessage(500)).toBe(GENERIC_ERROR)
+  expect(statusMessage(500)).toBe(SERVER_FAILURE.onOurSide)
 })
 
 noPlainWordIsLeft(SCENES, THEIRS)

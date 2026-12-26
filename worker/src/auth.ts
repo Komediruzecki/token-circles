@@ -264,7 +264,8 @@ export interface SessionOrigin {
 // A new session or credential is written only while the account's token_version is still the
 // one the request checked: confirming an address (which clears what was set up before it) and
 // signing out everywhere both move it on. The condition rides in the same statement as the
-// write, so nothing can land between the two, and a write it stops answers TRY_AGAIN.
+// write, so nothing can land between the two, and a write it stops answers 409 with
+// ACCOUNT_ANSWERS.tryAgain.
 
 /** The account a request checked, and its token_version as the check read it. */
 export interface Bound {
@@ -274,9 +275,6 @@ export interface Bound {
 
 /** Holds while users.token_version is still the one checked. Binds the user id, then the version. */
 export const SAME_TOKEN_VERSION = 'EXISTS (SELECT 1 FROM users WHERE id = ? AND token_version = ?)';
-
-/** What a route answers, with 409, when a write it allowed found the account had moved on. */
-export const TRY_AGAIN = 'Please try again.';
 
 /** The signed-in account of a request that passed requireAuth, for a bound write. */
 export function boundTo(c: Context<AppEnv>): Bound {

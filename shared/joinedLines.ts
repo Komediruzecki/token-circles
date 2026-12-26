@@ -164,14 +164,6 @@ export function namesSomeone(word: string): boolean {
   return !namesNobody(word) && !OFTEN_SHARED.has(word);
 }
 
-/** What Separate answers. */
-export const SEPARATE_MESSAGES = {
-  notFound: (id: number) => `Transaction ${id} not found.`,
-  notJoined: (id: number) => `Transaction ${id} holds no line to separate.`,
-  unreadable: (id: number) =>
-    `The line on transaction ${id} no longer reads as a row with the rules of today, so it cannot be separated.`,
-} as const;
-
 /** A request's `source_id`, or null when it names none. */
 export function readSeparateSource(body: unknown): number | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;

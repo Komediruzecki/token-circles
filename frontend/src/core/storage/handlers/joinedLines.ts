@@ -12,9 +12,9 @@ import {
   JOINED_STATUS,
   joinedSourceIds,
   readSeparateSource,
-  SEPARATE_MESSAGES,
   SEPARATED_STATUS,
 } from '../../../../../shared/joinedLines'
+import { SEPARATE_MESSAGES } from '../../../../../shared/joinedLines.messages'
 import { ROW_GUARD_MESSAGES } from '../../../../../shared/rowGuard'
 import {
   readReviewDetail,
@@ -153,7 +153,7 @@ export async function transactionSeparate(
   const db = await getDB()
   const transaction = (await db.get('transactions', id)) as Row | undefined
   if (!transaction || transaction.profile_id !== pid) {
-    return json({ error: SEPARATE_MESSAGES.notFound(id) }, 404)
+    return json({ error: SEPARATE_MESSAGES.notFound({ id }) }, 404)
   }
   const record = await joinedRecordOf(pid, id, readSeparateSource(sent))
   const line =
@@ -161,10 +161,10 @@ export async function transactionSeparate(
       ? ((await db.get(SOURCES_STORE, record.second_source_id)) as ReviewSource | undefined)
       : undefined
   if (!record || !line || line.transaction_id !== id || line.status !== 'active') {
-    return json({ error: SEPARATE_MESSAGES.notJoined(id) }, 409)
+    return json({ error: SEPARATE_MESSAGES.notJoined({ id }) }, 409)
   }
   const read = lineRow(await rereadEnv(pid), line, record, id)
-  if (!read) return json({ error: SEPARATE_MESSAGES.unreadable(id) }, 422)
+  if (!read) return json({ error: SEPARATE_MESSAGES.unreadable({ id }) }, 422)
   const result: SeparateResult = {
     dry_run: dryRun,
     transaction_id: id,

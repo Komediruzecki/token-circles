@@ -1,0 +1,334 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in English > a filter: nothing found 1`] = `
+[
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Search filter by",
+  "Filter...",
+  "Clear search",
+  "FILTER BY",
+  "No matches",
+]
+`;
+
+exports[`in English > a filter: nothing to choose 1`] = `
+[
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Search filter by",
+  "Filter...",
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "No options available",
+]
+`;
+
+exports[`in English > a filter: one chosen 1`] = `
+[
+  "FILTER BY",
+  "ACCOUNT-B",
+  "Search filter by",
+  "Filter...",
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Clear",
+  "ACCOUNT-A",
+  "ACCOUNT-B",
+  "ACCOUNT-C",
+]
+`;
+
+exports[`in English > a filter: one chosen that is gone 1`] = `
+[
+  "FILTER BY",
+  "1 selected",
+  "Search filter by",
+  "Filter...",
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Clear",
+  "ACCOUNT-A",
+  "ACCOUNT-B",
+  "ACCOUNT-C",
+]
+`;
+
+exports[`in English > a filter: open, none chosen 1`] = `
+[
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Search filter by",
+  "Filter...",
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "ACCOUNT-A",
+  "ACCOUNT-B",
+  "ACCOUNT-C",
+]
+`;
+
+exports[`in English > a filter: still waiting 1`] = `
+[
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Search filter by",
+  "Filter...",
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Loading...",
+]
+`;
+
+exports[`in English > a filter: two chosen 1`] = `
+[
+  "FILTER BY",
+  "2 selected",
+  "Search filter by",
+  "Filter...",
+  "FILTER BY",
+  "ACCOUNT ALL",
+  "Clear",
+  "ACCOUNT-A",
+  "ACCOUNT-B",
+  "ACCOUNT-C",
+]
+`;
+
+exports[`in English > free alternatives: none 1`] = `
+[
+  "Back to BILL-A",
+  "Free alternatives",
+  "to BILL-A",
+  "Close",
+  "No real replacement",
+  "WHY-A",
+  "You pay",
+  "a year",
+  "€12.00",
+  "Checked 3 Feb 2041",
+]
+`;
+
+exports[`in English > free alternatives: part of it, while paused 1`] = `
+[
+  "Back to BILL-A",
+  "Free alternatives",
+  "to BILL-A",
+  "Close",
+  "Replaces part of it",
+  "WHY-A",
+  "Paused, so you pay nothing now",
+  "Checked 3 Feb 2041",
+]
+`;
+
+exports[`in English > free alternatives: programs, and a free plan 1`] = `
+[
+  "Back to BILL-A",
+  "Free alternatives",
+  "to BILL-A",
+  "Close",
+  "Replaces it",
+  "WHY-A",
+  "You pay",
+  "a year",
+  "€12.00",
+  "Its own free plan",
+  "PLAN-A",
+  "WHAT-B",
+  "example.org",
+  "PLAN-A,",
+  "(website, opens in a new tab)",
+  "Instead of it",
+  "TOOL-A",
+  "Under an hour",
+  "WHAT-A",
+  "You give up",
+  "GIVE-A",
+  "To switch",
+  "HOW-A",
+  "Open source · browser, Linux, TV · needs a server",
+  "example.org",
+  "TOOL-A,",
+  "(website, opens in a new tab)",
+  "TOOL-A",
+  "An evening",
+  "WHAT-A",
+  "You give up",
+  "GIVE-A",
+  "To switch",
+  "HOW-A",
+  "Browser, e-readers",
+  "example.org",
+  "TOOL-A,",
+  "(website, opens in a new tab)",
+  "TOOL-A",
+  "A project",
+  "WHAT-A",
+  "You give up",
+  "GIVE-A",
+  "To switch",
+  "HOW-A",
+  "iPhone, browser",
+  "example.org",
+  "TOOL-A,",
+  "(website, opens in a new tab)",
+  "Checked 3 Feb 2041",
+]
+`;
+
+exports[`in English > free alternatives: the row in a sheet 1`] = `
+[
+  "Free alternatives",
+  "0",
+]
+`;
+
+exports[`in English > the wheel of renewals 1`] = `
+[
+  "Subscription renewals this month, total €14.99",
+  "Today",
+  "BILL-A: €9.99 · renews day 20",
+  "BILL-B: €5.00 · renews day 2",
+  "€14.99",
+  "per month",
+]
+`;
+
+exports[`in English > what a request is refused with 1`] = `
+[
+  "This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings, Household, which removes both halves together.",
+  "This transaction was changed on another device. Reload and try again.",
+  "This transfer was changed or reversed on another device. Reload and try again.",
+  "Please try again.",
+  "Say which date, and whether to add its payment.",
+  "That date is settled already.",
+  "Transaction 12345 not found.",
+  "Transaction 12345 holds no line to separate.",
+  "The line on transaction 12345 no longer reads as a row with the rules of today, so it cannot be separated.",
+  "These words are on too many of this profile's entries to tell this bill apart.",
+  "These words are on transfers between accounts, not on payments to a payee.",
+  "Payee words are never taken from a transfer between accounts.",
+  "Something went wrong on our side. Try again in a moment.",
+  "Service temporarily unavailable, please retry shortly.",
+]
+`;
+
+exports[`in English > what is said without a page 1`] = `
+[
+  "Daily",
+  "day",
+  "Weekly",
+  "wk",
+  "Biweekly",
+  "biwk",
+  "Monthly",
+  "mo",
+  "Yearly",
+  "yr",
+  "Yearly",
+  "yr",
+  "Weekly",
+  "wk",
+  "Monthly",
+  "mo",
+  "Monthly",
+  "mo",
+  "Monthly",
+  "mo",
+  "No conditions, so it matches nothing",
+  "type is income",
+  "type is income",
+  "type is expense",
+  "type is expense",
+  "type is transfer",
+  "type is transfer",
+  "type is deduction",
+  "type is deduction",
+  "type is income or expense or deduction AND 1 category(s) AND 1 account(s)",
+  "type is income or expense or deduction",
+  "1 selected category(s)",
+  "1 selected account(s)",
+  "type is income or transfer OR 2 category(s) OR 2 account(s)",
+  "type is income or transfer",
+  "2 selected category(s)",
+  "2 selected account(s)",
+  "description contains "TEXT-A" AND counterparty contains "TEXT-B" AND notes contains "TEXT-C" AND payment contains "TEXT-D"",
+  "description contains "TEXT-A"",
+  "counterparty contains "TEXT-B"",
+  "notes contains "TEXT-C"",
+  "payment contains "TEXT-D"",
+  "description is "TEXT-A" AND counterparty is "TEXT-B" AND notes is "TEXT-C" AND payment is "TEXT-D"",
+  "description is "TEXT-A"",
+  "counterparty is "TEXT-B"",
+  "notes is "TEXT-C"",
+  "payment is "TEXT-D"",
+  "description starts with "TEXT-A" AND counterparty starts with "TEXT-B" AND notes starts with "TEXT-C" AND payment starts with "TEXT-D"",
+  "description starts with "TEXT-A"",
+  "counterparty starts with "TEXT-B"",
+  "notes starts with "TEXT-C"",
+  "payment starts with "TEXT-D"",
+  "description ends with "TEXT-A" AND counterparty ends with "TEXT-B" AND notes ends with "TEXT-C" AND payment ends with "TEXT-D"",
+  "description ends with "TEXT-A"",
+  "counterparty ends with "TEXT-B"",
+  "notes ends with "TEXT-C"",
+  "payment ends with "TEXT-D"",
+  "amount ≥ 12345.5 AND from 2041-01-01",
+  "amount ≥ 12345.5",
+  "from 2041-01-01",
+  "amount ≤ 0.05 AND until 2041-02-01",
+  "amount ≤ 0.05",
+  "until 2041-02-01",
+  "amount 1–20000 AND 2041-01-01 → 2041-02-01",
+  "amount 1–20000",
+  "2041-01-01 → 2041-02-01",
+  "description contains "{second} {text}" AND notes contains "{first}"",
+  "description contains "{second} {text}"",
+  "notes contains "{first}"",
+  "Every category you spent on in MONTH-A already has a budget for MONTH-B. Nothing changed.",
+  "Nothing copied: every category budgeted in December 2040 already has a budget for January 2041",
+  "Every category you spent on in MONTH-A already has a budget for MONTH-B. Nothing changed.",
+  "Nothing copied: every category budgeted in December 2040 already has a budget for January 2041",
+  "Every category you spent on in MONTH-A already has a budget for MONTH-B. Nothing changed.",
+  "Nothing copied: every category budgeted in December 2040 already has a budget for January 2041",
+  "Every category you spent on in MONTH-A already has a budget for MONTH-B. Nothing changed.",
+  "Nothing copied: every category budgeted in December 2040 already has a budget for January 2041",
+  "Set 1 budget for MONTH-B from what you spent in MONTH-A.",
+  "Copied 1 budget from December 2040",
+  "Set 1 budget for MONTH-B from what you spent in MONTH-A. 1 category already had a budget and keeps it.",
+  "Copied 1 of 2 budgets from December 2040. The other category already had a budget for January 2041 and keeps it.",
+  "Set 1 budget for MONTH-B from what you spent in MONTH-A. 2 categories already had budgets and keep them.",
+  "Copied 1 of 3 budgets from December 2040. The other 2 categories already had budgets for January 2041 and keep them.",
+  "Set 1 budget for MONTH-B from what you spent in MONTH-A. 5 categories already had budgets and keep them.",
+  "Copied 1 of 6 budgets from December 2040. The other 5 categories already had budgets for January 2041 and keep them.",
+  "Set 2 budgets for MONTH-B from what you spent in MONTH-A.",
+  "Copied 2 budgets from December 2040",
+  "Set 2 budgets for MONTH-B from what you spent in MONTH-A. 1 category already had a budget and keeps it.",
+  "Copied 2 of 3 budgets from December 2040. The other category already had a budget for January 2041 and keeps it.",
+  "Set 2 budgets for MONTH-B from what you spent in MONTH-A. 2 categories already had budgets and keep them.",
+  "Copied 2 of 4 budgets from December 2040. The other 2 categories already had budgets for January 2041 and keep them.",
+  "Set 2 budgets for MONTH-B from what you spent in MONTH-A. 5 categories already had budgets and keep them.",
+  "Copied 2 of 7 budgets from December 2040. The other 5 categories already had budgets for January 2041 and keep them.",
+  "Set 5 budgets for MONTH-B from what you spent in MONTH-A.",
+  "Copied 5 budgets from December 2040",
+  "Set 5 budgets for MONTH-B from what you spent in MONTH-A. 1 category already had a budget and keeps it.",
+  "Copied 5 of 6 budgets from December 2040. The other category already had a budget for January 2041 and keeps it.",
+  "Set 5 budgets for MONTH-B from what you spent in MONTH-A. 2 categories already had budgets and keep them.",
+  "Copied 5 of 7 budgets from December 2040. The other 2 categories already had budgets for January 2041 and keep them.",
+  "Set 5 budgets for MONTH-B from what you spent in MONTH-A. 5 categories already had budgets and keep them.",
+  "Copied 5 of 10 budgets from December 2040. The other 5 categories already had budgets for January 2041 and keep them.",
+  "No spending in MONTH-A to set budgets from.",
+]
+`;
+
+exports[`in English > whose row it is 1`] = `
+[
+  "PR",
+  "PROFILE-A",
+  "AP",
+  "Another profile",
+  "Belongs to PROFILE-A",
+  "Belongs to Another profile",
+]
+`;

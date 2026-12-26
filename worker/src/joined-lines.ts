@@ -8,12 +8,8 @@ import { SOURCE_COLUMNS, sourceReader } from './source-reader';
 import type { SourceReader } from './source-reader';
 import type { PlannedRow } from '../../shared/importPlan';
 import { filedColumns } from '../../shared/filedBy';
-import {
-  JOIN_KIND,
-  JOINED_STATUS,
-  SEPARATED_STATUS,
-  SEPARATE_MESSAGES,
-} from '../../shared/joinedLines';
+import { JOIN_KIND, JOINED_STATUS, SEPARATED_STATUS } from '../../shared/joinedLines';
+import { SEPARATE_MESSAGES } from '../../shared/joinedLines.messages';
 import type { SeparateResult } from '../../shared/joinedLines';
 import {
   readReviewDetail,
@@ -223,7 +219,8 @@ export async function separateLine(
     transactionId,
     pid
   );
-  if (!exists) return { status: 404, body: { error: SEPARATE_MESSAGES.notFound(transactionId) } };
+  if (!exists)
+    return { status: 404, body: { error: SEPARATE_MESSAGES.notFound({ id: transactionId }) } };
   const record = await db.first<TransferReviewRow>(
     DB,
     `SELECT * FROM transfer_reviews
@@ -234,10 +231,11 @@ export async function separateLine(
   );
   const line = record && lineOn(await linesOf(DB, pid, [record.second_source_id]), record);
   if (!record || !line) {
-    return { status: 409, body: { error: SEPARATE_MESSAGES.notJoined(transactionId) } };
+    return { status: 409, body: { error: SEPARATE_MESSAGES.notJoined({ id: transactionId }) } };
   }
   const own = ownRow(await sourceReader(DB, pid)(), line, record, transactionId);
-  if (!own) return { status: 422, body: { error: SEPARATE_MESSAGES.unreadable(transactionId) } };
+  if (!own)
+    return { status: 422, body: { error: SEPARATE_MESSAGES.unreadable({ id: transactionId }) } };
   const { row, categoryId } = own;
   const result: SeparateResult = {
     dry_run: dryRun,

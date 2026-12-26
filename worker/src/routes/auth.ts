@@ -33,7 +33,6 @@ import {
   verifyPassword,
   boundTo,
   TOKEN_TTL_SECONDS,
-  TRY_AGAIN,
   type AuthUser,
 } from '../auth';
 import { sendMail } from '../email';
@@ -223,7 +222,7 @@ authRoutes.get(GOOGLE_CALLBACK_PATH, async (c) => {
     });
   }
   const sessionCookie = await issueSessionCookie(c.env, signIn, sessionOrigin(c));
-  if (!sessionCookie) return c.json({ error: TRY_AGAIN }, 409);
+  if (!sessionCookie) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   // Joining removed what the account had set up before its address was confirmed: ?cleared=
   // names what (`password,passkeys`), so the app can say so. Joining clears the TOTP too, so this
   // never meets ?twofa=1.
@@ -579,7 +578,7 @@ authRoutes.post('/api/auth/login', async (c) => {
     return c.json({ twofaRequired: true, ...finished });
   }
   const session = await issueSession(c.env, signIn, sessionOrigin(c));
-  if (!session) return c.json({ error: TRY_AGAIN }, 409);
+  if (!session) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   logAuthEvent(c, { event: 'login', outcome: 'ok', userId: user.id, email });
   sendSession(c, c.env, session.cookie);
   clearMarker();
@@ -1057,7 +1056,7 @@ authRoutes.post('/api/auth/resend-verification', requireAuthEvenUnconfirmed, asy
 
   const base = c.env.CORS_ORIGIN || c.env.APP_ORIGINS?.split(',')[0] || new URL(c.req.url).origin;
   const token = await createEmailVerification(c.env.DB, userId, user.email, 'confirm', boundTo(c));
-  if (token === null) return c.json({ error: TRY_AGAIN }, 409);
+  if (token === null) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   const link = verifyLink(new URL(c.req.url).origin, token, base);
   const mail = renderEmailVerification({
     link,

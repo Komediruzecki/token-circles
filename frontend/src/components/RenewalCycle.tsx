@@ -9,6 +9,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { calendarDay } from '../../../shared/dateFormat'
 import { formatCurrency, getLocalCurrency } from '../core/api'
 import { RecurringBrandSvgGlyph } from '../features/billsRedesign/RecurringIconTile'
+import { RENEWALS } from './renewalCycle.messages'
 import styles from './RenewalCycle.module.css'
 
 export interface RenewalCycleSub {
@@ -112,7 +113,7 @@ export default function RenewalCycle(props: RenewalCycleProps) {
           viewBox="0 0 240 240"
           class={styles.svg}
           role="img"
-          aria-label={`Subscription renewals this month, total ${money(model().total)}`}
+          aria-label={RENEWALS.about({ total: money(model().total) })}
         >
           {/* month cycle track */}
           <circle
@@ -128,7 +129,7 @@ export default function RenewalCycle(props: RenewalCycleProps) {
 
           <circle cx={today.x} cy={today.y} r="3" fill="var(--primary)" />
           <text x={todayName().x} y={todayName().y} class={styles.todayLabel}>
-            Today
+            {RENEWALS.today}
           </text>
 
           {/* subscription satellites */}
@@ -140,9 +141,7 @@ export default function RenewalCycle(props: RenewalCycleProps) {
                 onMouseEnter={() => setHover(i())}
                 onMouseLeave={() => setHover(null)}
               >
-                <title>
-                  {s.name}: {money(s.amount)} · renews day {s.day}
-                </title>
+                <title>{RENEWALS.one({ name: s.name, amount: money(s.amount), day: s.day })}</title>
                 <line x1={C} y1={C} x2={s.x} y2={s.y} class={styles.spoke} />
                 <circle cx={s.x} cy={s.y} r={s.r} class={styles.coin} />
                 <g transform={`translate(${s.x - MARK / 2}, ${s.y - MARK / 2})`}>
@@ -161,7 +160,7 @@ export default function RenewalCycle(props: RenewalCycleProps) {
             {money(model().total)}
           </text>
           <text x={C} y={C + 16} text-anchor="middle" class={styles.coreLabel}>
-            per month
+            {RENEWALS.perMonth}
           </text>
         </svg>
       </div>

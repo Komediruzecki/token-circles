@@ -21,6 +21,8 @@ const EN = {
   fromElsewhere: 'Source account does not belong to the source profile',
   toElsewhere: 'Destination account does not belong to the destination profile',
   allSides: 'Write access to all profiles in this transfer is required',
+  reversedElsewhere:
+    'This transfer was changed or reversed on another device. Reload and try again.',
   currencies: 'Source account ({from}) and destination account ({to}) must use the same currency',
   currency: 'Transfer currency ({currency}) must match the account currency ({account})',
 } as const;

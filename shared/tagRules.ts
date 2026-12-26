@@ -14,6 +14,9 @@
  *    write, so a half-filled rule must never sweep the whole ledger.
  */
 
+import { formatNumber } from './i18n/format';
+import { TAG_RULE } from './tagRules.messages';
+
 export const TAG_RULE_MATCH_MODES = ['all', 'any'] as const;
 export type TagRuleMatchMode = (typeof TAG_RULE_MATCH_MODES)[number];
 
@@ -248,6 +251,26 @@ export function tagRuleScanNarrowing(criteria: TagRuleCriteria): TagRuleCriteria
   return isTagRuleCriteriaEmpty(narrowed) ? null : narrowed;
 }
 
+const typesText = ({ types }: TagRuleCriteria): string =>
+  TAG_RULE.type({
+    types: types
+      .map((type) => TAG_RULE.types(type))
+      .reduce((first, second) => TAG_RULE.or({ first, second })),
+  });
+
+function amountText({ amountMin, amountMax }: TagRuleCriteria): string {
+  const written = (amount: number | null) =>
+    formatNumber(amount!, { useGrouping: false, maximumFractionDigits: 20 });
+  if (amountMin === null) return TAG_RULE.amountTo({ max: written(amountMax) });
+  if (amountMax === null) return TAG_RULE.amountFrom({ min: written(amountMin) });
+  return TAG_RULE.amountBetween({ min: written(amountMin), max: written(amountMax) });
+}
+
+function datesText({ dateFrom, dateTo }: TagRuleCriteria): string {
+  if (dateFrom && dateTo) return `${dateFrom} → ${dateTo}`;
+  return dateFrom ? TAG_RULE.dayFrom({ day: dateFrom }) : TAG_RULE.dayUntil({ day: dateTo! });
+}
+
 /** One populated condition of a rule, isolated so it can be counted on its own. */
 export interface TagRuleCondition {
   /** Stable identifier for the condition (`description`, `categories`, …). */
@@ -273,38 +296,32 @@ export interface TagRuleCondition {
 export function splitTagRuleConditions(criteria: TagRuleCriteria): TagRuleCondition[] {
   const out: TagRuleCondition[] = [];
   const base = (): TagRuleCriteria => ({ ...EMPTY_TAG_RULE_CRITERIA, match: 'all' });
-  const textLabel: Record<TagRuleTextMode, string> = {
-    contains: 'contains',
-    equals: 'is',
-    starts_with: 'starts with',
-    ends_with: 'ends with',
-  };
 
   if (criteria.types.length) {
     out.push({
       key: 'types',
-      label: `type is ${criteria.types.join(' or ')}`,
+      label: typesText(criteria),
       criteria: { ...base(), types: criteria.types },
     });
   }
   if (criteria.categoryIds.length) {
     out.push({
       key: 'categories',
-      label: `${criteria.categoryIds.length} selected category(s)`,
+      label: TAG_RULE.categoriesPicked(criteria.categoryIds.length),
       criteria: { ...base(), categoryIds: criteria.categoryIds },
     });
   }
   if (criteria.accountIds.length) {
     out.push({
       key: 'accounts',
-      label: `${criteria.accountIds.length} selected account(s)`,
+      label: TAG_RULE.accountsPicked(criteria.accountIds.length),
       criteria: { ...base(), accountIds: criteria.accountIds },
     });
   }
   if (criteria.description) {
     out.push({
       key: 'description',
-      label: `description ${textLabel[criteria.descriptionMode]} "${criteria.description}"`,
+      label: TAG_RULE.description(criteria.descriptionMode, { text: criteria.description }),
       criteria: {
         ...base(),
         description: criteria.description,
@@ -315,7 +332,7 @@ export function splitTagRuleConditions(criteria: TagRuleCriteria): TagRuleCondit
   if (criteria.counterparty) {
     out.push({
       key: 'counterparty',
-      label: `counterparty ${textLabel[criteria.counterpartyMode]} "${criteria.counterparty}"`,
+      label: TAG_RULE.counterparty(criteria.counterpartyMode, { text: criteria.counterparty }),
       criteria: {
         ...base(),
         counterparty: criteria.counterparty,
@@ -326,14 +343,14 @@ export function splitTagRuleConditions(criteria: TagRuleCriteria): TagRuleCondit
   if (criteria.notes) {
     out.push({
       key: 'notes',
-      label: `notes ${textLabel[criteria.notesMode]} "${criteria.notes}"`,
+      label: TAG_RULE.notes(criteria.notesMode, { text: criteria.notes }),
       criteria: { ...base(), notes: criteria.notes, notesMode: criteria.notesMode },
     });
   }
   if (criteria.meansOfPayment) {
     out.push({
       key: 'meansOfPayment',
-      label: `payment ${textLabel[criteria.meansOfPaymentMode]} "${criteria.meansOfPayment}"`,
+      label: TAG_RULE.payment(criteria.meansOfPaymentMode, { text: criteria.meansOfPayment }),
       criteria: {
         ...base(),
         meansOfPayment: criteria.meansOfPayment,
@@ -342,28 +359,16 @@ export function splitTagRuleConditions(criteria: TagRuleCriteria): TagRuleCondit
     });
   }
   if (criteria.amountMin !== null || criteria.amountMax !== null) {
-    const label =
-      criteria.amountMin !== null && criteria.amountMax !== null
-        ? `amount ${criteria.amountMin}–${criteria.amountMax}`
-        : criteria.amountMin !== null
-          ? `amount ≥ ${criteria.amountMin}`
-          : `amount ≤ ${criteria.amountMax}`;
     out.push({
       key: 'amount',
-      label,
+      label: amountText(criteria),
       criteria: { ...base(), amountMin: criteria.amountMin, amountMax: criteria.amountMax },
     });
   }
   if (criteria.dateFrom !== null || criteria.dateTo !== null) {
-    const label =
-      criteria.dateFrom && criteria.dateTo
-        ? `${criteria.dateFrom} → ${criteria.dateTo}`
-        : criteria.dateFrom
-          ? `from ${criteria.dateFrom}`
-          : `until ${criteria.dateTo}`;
     out.push({
       key: 'date',
-      label,
+      label: datesText(criteria),
       criteria: { ...base(), dateFrom: criteria.dateFrom, dateTo: criteria.dateTo },
     });
   }
@@ -373,38 +378,22 @@ export function splitTagRuleConditions(criteria: TagRuleCriteria): TagRuleCondit
 /** Human-readable one-line summary of a rule, for list rows and confirmation copy. */
 export function describeTagRuleCriteria(criteria: TagRuleCriteria): string {
   const parts: string[] = [];
-  const textLabel: Record<TagRuleTextMode, string> = {
-    contains: 'contains',
-    equals: 'is',
-    starts_with: 'starts with',
-    ends_with: 'ends with',
-  };
-  if (criteria.types.length) parts.push(`type is ${criteria.types.join(' or ')}`);
-  if (criteria.categoryIds.length) parts.push(`${criteria.categoryIds.length} category(s)`);
-  if (criteria.accountIds.length) parts.push(`${criteria.accountIds.length} account(s)`);
-  if (criteria.description)
-    parts.push(`description ${textLabel[criteria.descriptionMode]} "${criteria.description}"`);
-  if (criteria.counterparty)
-    parts.push(`counterparty ${textLabel[criteria.counterpartyMode]} "${criteria.counterparty}"`);
-  if (criteria.notes) parts.push(`notes ${textLabel[criteria.notesMode]} "${criteria.notes}"`);
-  if (criteria.meansOfPayment)
-    parts.push(`payment ${textLabel[criteria.meansOfPaymentMode]} "${criteria.meansOfPayment}"`);
-  if (criteria.amountMin !== null && criteria.amountMax !== null) {
-    parts.push(`amount ${criteria.amountMin}–${criteria.amountMax}`);
-  } else if (criteria.amountMin !== null) {
-    parts.push(`amount ≥ ${criteria.amountMin}`);
-  } else if (criteria.amountMax !== null) {
-    parts.push(`amount ≤ ${criteria.amountMax}`);
-  }
-  if (criteria.dateFrom && criteria.dateTo) {
-    parts.push(`${criteria.dateFrom} → ${criteria.dateTo}`);
-  } else if (criteria.dateFrom) {
-    parts.push(`from ${criteria.dateFrom}`);
-  } else if (criteria.dateTo) {
-    parts.push(`until ${criteria.dateTo}`);
-  }
-  if (!parts.length) return 'No conditions, so it matches nothing';
-  return parts.join(criteria.match === 'any' ? ' OR ' : ' AND ');
+  if (criteria.types.length) parts.push(typesText(criteria));
+  if (criteria.categoryIds.length) parts.push(TAG_RULE.categories(criteria.categoryIds.length));
+  if (criteria.accountIds.length) parts.push(TAG_RULE.accounts(criteria.accountIds.length));
+  const { description, counterparty, notes, meansOfPayment } = criteria;
+  if (description)
+    parts.push(TAG_RULE.description(criteria.descriptionMode, { text: description }));
+  if (counterparty)
+    parts.push(TAG_RULE.counterparty(criteria.counterpartyMode, { text: counterparty }));
+  if (notes) parts.push(TAG_RULE.notes(criteria.notesMode, { text: notes }));
+  if (meansOfPayment)
+    parts.push(TAG_RULE.payment(criteria.meansOfPaymentMode, { text: meansOfPayment }));
+  if (criteria.amountMin !== null || criteria.amountMax !== null) parts.push(amountText(criteria));
+  if (criteria.dateFrom || criteria.dateTo) parts.push(datesText(criteria));
+  if (!parts.length) return TAG_RULE.none;
+  const how = criteria.match === 'any' ? 'any' : 'all';
+  return parts.reduce((first, second) => TAG_RULE.joined(how, { first, second }));
 }
 
 function textMatches(haystack: string, needle: string, mode: TagRuleTextMode): boolean {

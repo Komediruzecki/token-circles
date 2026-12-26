@@ -14,8 +14,8 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GENERIC_ERROR } from '../../../../shared/genericError'
 import { refusalOf } from '../../../../shared/refusal'
+import { SERVER_FAILURE } from '../../../../shared/serverFailure.messages'
 import { SIGN_IN_MESSAGES as SAY } from '../../../../shared/signInSchema'
 import { FAILURE } from '../../core/failures.messages'
 
@@ -218,8 +218,8 @@ describe('checking the link', () => {
   const FAILED: { what: string; answer: () => Response; says: () => string }[] = [
     {
       what: 'an error on the Worker',
-      answer: () => json({ error: GENERIC_ERROR }, 500),
-      says: () => GENERIC_ERROR,
+      answer: () => json({ error: SERVER_FAILURE.onOurSide }, 500),
+      says: () => SERVER_FAILURE.onOurSide,
     },
     {
       what: 'no answer',

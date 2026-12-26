@@ -146,7 +146,10 @@ In the way:
    back, and the question before a sign-out. And the PDF reports the browser draws
    (`core/storage/pdfReports.messages.ts`), with the line at their foot. The Worker's own reports, which no
    page asks for, stay in English. And the Remembered tab on Categories
-   (`features/categoriesRedesign/remembered.messages.ts`).
+   (`features/categoriesRedesign/remembered.messages.ts`). And small parts that several pages share: a
+   filter of several choices, whose row it is, the wheel of a month's renewals, how often a bill comes, what
+   the Budgets page says after it fills a month, a tag rule in words, and the free alternatives. What the
+   index says of each program (`shared/freeAlternatives.json`) is still English.
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).
@@ -159,7 +162,8 @@ In the way:
    tries. And what the API alone answers: about a household and its invites (`householdAnswers.messages.ts`),
    signing in, an email address, passkeys and the second step (`accountAnswers.messages.ts`), what a plan
    doesn't hold, API tokens and paying (`planAnswers.messages.ts`), and a test of a reminder mail
-   (`reminderAnswers.messages.ts`). A refusal nobody can meet in the app stays in English. What a refused
+   (`reminderAnswers.messages.ts`). And what a request says that failed on the server's side
+   (`serverFailure.messages.ts`). A refusal nobody can meet in the app stays in English. What a refused
    or failed send says at a field keeps the language it was said in, until the field is changed or the form
    is sent again.
    The numbers written with `toFixed` (333 calls in 66 files) move with the text around them.
@@ -176,11 +180,8 @@ In the way:
    `householdOrder.ts`).
 6. **Code that decides by an English text** does something else once the text is in another language. Each
    of these gets a code, an id or a field of its own when its part moves:
-   - `pageAdds.ts` reads what a page adds from its label ("Add bill").
    - `AnalyticsRedesign.tsx` knows a card by its title ("Net Worth").
-   - `ImportMappingStep.tsx` knows pasted rows by the name of their sheet ("Pasted"), and
-     `TransactionsRedesign.tsx` a receipt that was not saved by its words ("its receipt").
-   - `DashboardCard.tsx` knows "no reason of its own" by the sentence that says so.
+   - `TransactionsRedesign.tsx` knows a receipt that was not saved by its words ("its receipt").
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.
    - A passkey is saved under the name "This device" (`PasskeySettings.tsx`, `PasskeyNudge.tsx`), so its

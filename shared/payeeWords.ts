@@ -27,7 +27,7 @@
  * (frontend/src/features/scanTracking.ts), they do not track a find that falls in the same months
  * as the bill's own charges (besideTheBill): a second plan at the same payee is its own find.
  *
- * A save of refused words is refused with PAYEE_WORDS_MESSAGES. Words saved before this guard that it
+ * A save of refused words is refused with PAYEE_WORDS_MESSAGES (payeeWords.messages.ts). Words saved before this guard that it
  * refuses are inert where they are read (keptPattern): they track and match nothing, the bill says
  * so, and the editor still shows them with Forget payee. Nothing is rewritten: the verdict is kept
  * with the bill (bills.payee_words_inert, migration 0068), worked out when the matcher runs on rows
@@ -73,13 +73,6 @@ export const TRANSFER_ROWS = 3;
 
 /** Why words name no payee. */
 export type PayeeWordsRefusal = 'holder' | 'transfers';
-
-/** What a save of refused words says, at its payee_pattern field, in both runtimes. */
-export const PAYEE_WORDS_MESSAGES: Record<PayeeWordsRefusal | 'transfer', string> = {
-  holder: "These words are on too many of this profile's entries to tell this bill apart.",
-  transfers: 'These words are on transfers between accounts, not on payments to a payee.',
-  transfer: 'Payee words are never taken from a transfer between accounts.',
-};
 
 /** A row of the profile as the guard reads it. */
 export interface PayeeWordRow extends PayeeTexts {

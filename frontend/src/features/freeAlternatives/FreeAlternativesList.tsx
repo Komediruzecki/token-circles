@@ -10,8 +10,11 @@ import { answersFor } from '../../../../shared/freeAlternatives'
 import index from '../../../../shared/freeAlternatives.json'
 import { formatDate } from '../../core/api'
 import { browserTimeZone } from '../../core/apiFetch'
+import { slots, withSlots } from '../../core/richText'
+import { WORDS } from '../../core/words.messages'
 import { matchBrand } from '../subscriptionBrands'
 import { FREE_ALTERNATIVES_TITLE } from './createFreeAlternatives'
+import { FREE_WAYS } from './freeAlternatives.messages'
 import styles from './FreeAlternatives.module.css'
 import type {
   AlternativeAnswers,
@@ -31,17 +34,7 @@ export function freeAlternativesFor(name: string, today: string): AlternativeAns
   })
 }
 
-const VERDICTS: Record<AlternativeVerdict, string> = {
-  replaces: 'Replaces it',
-  part: 'Replaces part of it',
-  none: 'No real replacement',
-}
-
-const MOVES: Record<AlternativeMove, { words: string; steps: number }> = {
-  easy: { words: 'Under an hour', steps: 1 },
-  evening: { words: 'An evening', steps: 2 },
-  project: { words: 'A project', steps: 3 },
-}
+const STEPS: Record<AlternativeMove, number> = { easy: 1, evening: 2, project: 3 }
 
 /** How far the free ways go, as a circle: closed, half closed, or only its outline. */
 function VerdictCircle(props: { verdict: AlternativeVerdict }) {
@@ -83,12 +76,12 @@ function Move(props: { move: AlternativeMove }) {
               width="5"
               height={step * 4 + 1}
               rx="1"
-              class={step <= MOVES[props.move].steps ? styles.step : styles.stepOff}
+              class={step <= STEPS[props.move] ? styles.step : styles.stepOff}
             />
           )}
         </For>
       </svg>
-      {MOVES[props.move].words}
+      {FREE_WAYS.move(props.move)}
     </span>
   )
 }
@@ -121,17 +114,26 @@ function OutLink(props: { link: string; name: string }) {
           stroke-linejoin="round"
         />
       </svg>
-      <span class={styles.hidden}> (website, opens in a new tab)</span>
+      <span class={styles.hidden}>{` ${FREE_WAYS.opens}`}</span>
     </a>
   )
 }
 
+/** What a program runs on that has a word for it. The rest are names. */
+const RUNS_ON = ['browser', 'e-readers', 'TV'] as const
+
 /** What a program runs on, and whether its source is open: what decides if it is of any use. */
 function about(tool: AlternativeTool): string {
-  const parts = [tool.runsOn.join(', ')]
-  if (tool.openSource) parts.unshift('Open source')
-  if (tool.server === 'yes') parts.push('needs a server')
-  return parts.join(' · ').replace(/^browser/, 'Browser')
+  const runsOn = tool.runsOn.map((name) => {
+    const word = RUNS_ON.find((one) => one === name)
+    return word === undefined ? name : FREE_WAYS.runsOn(word)
+  })
+  if (!tool.openSource && tool.runsOn[0] === 'browser')
+    runsOn[0] = runsOn[0]!.charAt(0).toUpperCase() + runsOn[0]!.slice(1)
+  const parts = [runsOn.join(', ')]
+  if (tool.openSource) parts.unshift(FREE_WAYS.openSource)
+  if (tool.server === 'yes') parts.push(FREE_WAYS.needsServer)
+  return parts.join(' · ')
 }
 
 /**
@@ -180,9 +182,9 @@ function Program(props: { id: string; answers: AlternativeAnswers; open: boolean
           <Show when={open()}>
             <div id={panel}>
               <dl class={styles.facts}>
-                <dt>You give up</dt>
+                <dt>{FREE_WAYS.giveUp}</dt>
                 <dd>{p().giveUp}</dd>
-                <dt>To switch</dt>
+                <dt>{FREE_WAYS.toSwitch}</dt>
                 <dd>{p().how}</dd>
               </dl>
               <div class={styles.foot}>
@@ -217,7 +219,7 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
         <button
           type="button"
           class={styles.headBtn}
-          aria-label={`Back to ${props.name}`}
+          aria-label={FREE_WAYS.back({ name: props.name })}
           data-read-only-ok="true"
           data-test-id="free-alternatives-back"
           onClick={() => {
@@ -236,12 +238,14 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
           </svg>
         </button>
         <h2 ref={title} id={FREE_ALTERNATIVES_TITLE} class={styles.title} tabIndex={-1}>
-          Free alternatives <span class={styles.titleOf}>to {props.name}</span>
+          {withSlots(FREE_WAYS.title(slots('to')), {
+            to: () => <span class={styles.titleOf}>{FREE_WAYS.to({ name: props.name })}</span>,
+          })}
         </h2>
         <button
           type="button"
           class={`tc-close ${styles.close}`}
-          aria-label="Close"
+          aria-label={WORDS.close}
           data-read-only-ok="true"
           data-test-id="free-alternatives-close"
           onClick={() => {
@@ -264,16 +268,18 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
         <VerdictCircle verdict={props.answers.verdict} />
         <div>
           <h3 class={styles.verdictWords} data-test-id="free-alternatives-verdict">
-            {VERDICTS[props.answers.verdict]}
+            {FREE_WAYS.verdict(props.answers.verdict)}
           </h3>
           <p class={styles.why}>{props.answers.why}</p>
         </div>
       </section>
       <div class={styles.pay} data-test-id="free-alternatives-yearly">
-        <Show when={props.yearly} fallback={<span>Paused, so you pay nothing now</span>}>
-          <span>You pay</span>
+        <Show when={props.yearly} fallback={<span>{FREE_WAYS.paused}</span>}>
+          <span>{FREE_WAYS.youPay}</span>
           <span>
-            <strong class={styles.paySum}>{props.yearly}</strong> a year
+            {withSlots(FREE_WAYS.aYear(slots('amount')), {
+              amount: () => <strong class={styles.paySum}>{props.yearly}</strong>,
+            })}
           </span>
         </Show>
       </div>
@@ -281,7 +287,7 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
       <Show when={props.answers.freePlan}>
         {(plan) => (
           <section class={styles.plan} data-test-id="free-alternatives-plan">
-            <h3 class={styles.label}>Its own free plan</h3>
+            <h3 class={styles.label}>{FREE_WAYS.freePlan}</h3>
             <div class={styles.planLine}>
               <div>
                 <h4 class={styles.name}>{plan().service}</h4>
@@ -295,7 +301,7 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
 
       <Show when={props.answers.programs.length > 0}>
         <section>
-          <h3 class={`${styles.label} ${styles.labelPrograms}`}>Instead of it</h3>
+          <h3 class={`${styles.label} ${styles.labelPrograms}`}>{FREE_WAYS.instead}</h3>
           <ul class={styles.items}>
             {/* Keyed by the program's id: a re-read of the bill makes the answers again, and a row
                 rebuilt under a finger loses the tap and the focus. */}
@@ -305,7 +311,9 @@ export default function FreeAlternativesList(props: FreeAlternativesListProps) {
           </ul>
         </section>
       </Show>
-      <p class={styles.checked}>Checked {formatDate(props.answers.checkedOn)}</p>
+      <p class={styles.checked}>
+        {FREE_WAYS.checked({ day: formatDate(props.answers.checkedOn) })}
+      </p>
     </div>
   )
 }

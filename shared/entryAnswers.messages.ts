@@ -12,6 +12,9 @@ const EN = {
   tooMany: 'Cannot update more than 1000 transactions at once',
   categoryElsewhere: 'Category does not belong to this profile',
   twoAccounts: 'Bulk conversion to transfer requires choosing two accounts',
+  oneHalf:
+    'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings, Household, which removes both halves together.',
+  changedElsewhere: 'This transaction was changed on another device. Reload and try again.',
   ownerDeletes: 'Only the profile owner can delete all transactions in this profile',
 
   // Tags and categories.

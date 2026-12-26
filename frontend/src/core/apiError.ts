@@ -11,6 +11,7 @@
  * (failures.messages.ts). It is the sentence as it was when the error was made, as a log wants it.
  * What stays on a screen asks `says()` (plainMessage), which reads it in the language of the moment.
  */
+import { SERVER_FAILURE } from '../../../shared/serverFailure.messages'
 import { FAILURE } from './failures.messages'
 import type { FieldErrors } from '../../../shared/refusal'
 
@@ -91,7 +92,7 @@ export function statusMessage(status: number): string {
   if (status === 413) return FAILURE.tooLarge
   if (status === 429) return FAILURE.tooMany
   if (status === 502 || status === 503 || status === 504) return FAILURE.notAnswering
-  if (status >= 500) return FAILURE.onOurSide
+  if (status >= 500) return SERVER_FAILURE.onOurSide
   return FAILURE.didNotWork
 }
 

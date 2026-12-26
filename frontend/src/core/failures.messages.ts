@@ -10,8 +10,6 @@ const EN = {
   tooLarge: "That's too large to send.",
   tooMany: "That's a lot of requests in a row. Wait a moment and try again.",
   notAnswering: "Token Circles isn't answering right now. Try again in a moment.",
-  // The same words as the server's own for a failure nobody foresaw (shared/genericError.ts).
-  onOurSide: 'Something went wrong on our side. Try again in a moment.',
   didNotWork: "That didn't work. Try again.",
 
   // A request that got no answer.

@@ -30,7 +30,6 @@ import {
   sendSession,
   requireAuth,
   SAME_TOKEN_VERSION,
-  TRY_AGAIN,
 } from '../auth';
 import { logAuthEvent } from '../authlog';
 import { derivedHmacKey } from '../derived-key';
@@ -289,7 +288,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, requirePro
         bound.tokenVersion
       )
       .run();
-    if ((written.meta.changes ?? 0) === 0) return c.json({ error: TRY_AGAIN }, 409);
+    if ((written.meta.changes ?? 0) === 0) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   } catch (err) {
     // The ceremony cookie lives 300s and a browser can double-submit; the credential id is the
     // primary key, so the second write must answer cleanly rather than leak a D1 error string.
@@ -391,7 +390,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
     { userAgent: c.req.header('user-agent') ?? null, ip: clientIp(c) }
   );
   c.header('Set-Cookie', cookie(WEBAUTHN_COOKIE, '', 0, c.env), { append: true });
-  if (!session) return c.json({ error: TRY_AGAIN }, 409);
+  if (!session) return c.json({ error: ACCOUNT_ANSWERS.tryAgain }, 409);
   logAuthEvent(c, {
     event: 'login',
     outcome: 'ok',

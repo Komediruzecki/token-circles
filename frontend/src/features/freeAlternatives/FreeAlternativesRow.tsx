@@ -1,6 +1,7 @@
 /** The way in to the free alternatives, under the figures of a subscription's sheet. */
 import { Show } from 'solid-js'
 import { iconSvgByKey } from '../../components/CategoryIcon'
+import { FREE_WAYS } from './freeAlternatives.messages'
 import styles from './FreeAlternatives.module.css'
 import type { FreeAlternativesOfSheet } from './createFreeAlternatives'
 
@@ -26,7 +27,7 @@ export default function FreeAlternativesRow(props: {
           <span class={styles.rowIcon} aria-hidden="true">
             {iconSvgByKey('gift', 18)}
           </span>
-          <span class={styles.rowLabel}>Free alternatives</span>
+          <span class={styles.rowLabel}>{FREE_WAYS.row}</span>
           <span class={styles.rowCount} data-test-id="free-alternatives-count">
             {answers().count}
           </span>

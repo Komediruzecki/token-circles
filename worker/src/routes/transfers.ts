@@ -25,9 +25,6 @@ import { loanCategoryDefaults, pickLoanCategoryName } from '../../../shared/peop
 
 export const transfersRoutes = new Hono<AppEnv>();
 
-const CONCURRENT_REVERSAL =
-  'This transfer was changed or reversed on another device. Reload and try again.';
-
 /**
  * "Every half read is still in this transfer", as SQL. A reversal moves balances by amounts read
  * before the write, so two reversals of one transfer (two tabs, two devices) each moved both
@@ -327,7 +324,7 @@ transfersRoutes.delete('/api/transfers/cross-profile/:groupId', requireAuth, asy
 
   const results = await db.batch(c.env.DB, stmts);
   if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
-    throw new HttpError(409, CONCURRENT_REVERSAL);
+    throw new HttpError(409, CROSS_PROFILE_TRANSFER.reversedElsewhere);
   }
   return c.json({ ok: true, deleted: legs.length });
 });

@@ -20,6 +20,7 @@ import {
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { DidNotLoad } from '../features/redesignShell/DidNotLoad'
+import { MULTI_SELECT } from './multiSelect.messages'
 import styles from './MultiSelectDropdown.module.css'
 import type { JSX } from 'solid-js'
 import type { ReadState } from './Figure'
@@ -117,7 +118,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
       const only = props.options.find((opt) => opt.id === props.selectedIds[0])
       if (only) return only.label
     }
-    return props.selectedCountLabel ? props.selectedCountLabel(count) : `${count} selected`
+    return props.selectedCountLabel ? props.selectedCountLabel(count) : MULTI_SELECT.selected(count)
   })
 
   const filteredOptions = createMemo(() => {
@@ -478,8 +479,8 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                   aria-expanded="true"
                   aria-autocomplete="list"
                   class={styles.searchInput}
-                  placeholder="Filter..."
-                  aria-label={`Search ${props.ariaLabel.toLowerCase()}`}
+                  placeholder={MULTI_SELECT.filter}
+                  aria-label={MULTI_SELECT.search({ what: props.ariaLabel.toLowerCase() })}
                   aria-controls={listboxId}
                   aria-activedescendant={activeDescendantId()}
                   data-test-id={`${props.testId}-search`}
@@ -494,7 +495,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                     ref={searchClearEl}
                     type="button"
                     class={styles.searchClear}
-                    aria-label="Clear search"
+                    aria-label={MULTI_SELECT.clearSearch}
                     onClick={() => {
                       setQuery('')
                       setActiveIndex(0)
@@ -574,7 +575,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                   </span>
                   <span class={styles.optionLabel}>{props.allLabel}</span>
                   <Show when={props.selectedIds.length > 0}>
-                    <span class={styles.clearHint}>Clear</span>
+                    <span class={styles.clearHint}>{MULTI_SELECT.clear}</span>
                   </Show>
                 </button>
                 <Show when={filteredOptions().length > 0}>
@@ -588,12 +589,14 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                   <Switch
                     fallback={
                       <div class={styles.emptyState}>
-                        {query().trim().length > 0 ? 'No matches' : 'No options available'}
+                        {query().trim().length > 0
+                          ? MULTI_SELECT.noMatches
+                          : MULTI_SELECT.noOptions}
                       </div>
                     }
                   >
                     <Match when={props.read === 'waiting'}>
-                      <div class={styles.emptyState}>Loading...</div>
+                      <div class={styles.emptyState}>{MULTI_SELECT.loading}</div>
                     </Match>
                     <Match when={props.read === 'failed'}>
                       <div class={styles.failedState}>

@@ -19,7 +19,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GENERIC_ERROR } from '../../../../shared/genericError'
+import { SERVER_FAILURE } from '../../../../shared/serverFailure.messages'
 import { networkError, statusMessage } from '../../core/apiError'
 import * as fetching from '../../core/apiFetch'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
@@ -315,7 +315,7 @@ describe('Goals, when an action fails', () => {
     )
     await deleteGoal()
 
-    await saidOnly(GENERIC_ERROR)
+    await saidOnly(SERVER_FAILURE.onOurSide)
     expect(toasts().map((t) => t.message)).not.toContainEqual(expect.stringContaining('IDB'))
   })
 })

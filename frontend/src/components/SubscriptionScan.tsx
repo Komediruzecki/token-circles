@@ -43,11 +43,11 @@ import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
 import { matchesPayeePattern } from '../../../shared/payeeText'
 import {
   keptPattern,
-  PAYEE_WORDS_MESSAGES,
   payeeWordSample,
   payeeWordStats,
   wordsRefusal,
 } from '../../../shared/payeeWords'
+import { PAYEE_WORDS_MESSAGES } from '../../../shared/payeeWords.messages'
 import { createdRow } from '../core/afterLostAnswer'
 import {
   apiGet,

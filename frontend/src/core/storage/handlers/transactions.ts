@@ -85,9 +85,6 @@ async function transactionDefaults(): Promise<TransactionDefaults> {
 const toCat = (v: unknown): number | null =>
   typeof v === 'number' ? v : typeof v === 'string' && v ? Number(v) : null
 
-const CROSS_PROFILE_LEG_CONFLICT =
-  'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings, Household, which removes both halves together.'
-
 const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes'])
 
 /**
@@ -678,7 +675,7 @@ export async function transactionsUpdate(
     unlink &&
     (await reversibleGroups([{ id, transfer_group_id: before.transfer_group_id }])).size > 0
   ) {
-    return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+    return json({ error: ENTRY_ANSWERS.oneHalf }, 409)
   }
   const foreign = await foreignLinks(patch, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
@@ -783,7 +780,7 @@ export async function transactionsDelete(
   const before = await currentProfileRecord('transactions', id, profileId)
   if (!before) return notFound('transaction')
   if ((await reversibleGroups([{ id, transfer_group_id: before.transfer_group_id }])).size > 0) {
-    return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+    return json({ error: ENTRY_ANSWERS.oneHalf }, 409)
   }
   // The soft lock (decision 4): a delete that changes a checked period asks first.
   const locked = await checkedPeriodRefusal(
@@ -954,7 +951,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
         }
       }
       if ((await reversibleGroups(halves)).size > 0) {
-        return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+        return json({ error: ENTRY_ANSWERS.oneHalf }, 409)
       }
       // The soft lock (decision 4), over the whole selection before anything is written.
       const locked = await checkedPeriodRefusal(moves, [], confirmsCheckChange(data))
@@ -1067,7 +1064,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       }
       // A half whose transfer can still be reversed refuses the whole request, before any write.
       if ((await reversibleGroups(halves)).size > 0) {
-        return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+        return json({ error: ENTRY_ANSWERS.oneHalf }, 409)
       }
       // The soft lock (decision 4), over the whole selection before anything is written.
       const locked = await checkedPeriodRefusal(movesBefore, movesAfter, confirmsCheckChange(data))
@@ -1169,7 +1166,7 @@ export async function transactionsMarkLoan(
     .filter((r) => Boolean(r.transfer_group_id))
     .map((r) => ({ id: r.id, transfer_group_id: r.transfer_group_id }))
   if ((await reversibleGroups(halves)).size > 0) {
-    return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+    return json({ error: ENTRY_ANSWERS.oneHalf }, 409)
   }
 
   let resolvedPerson: PersonRecord | null = null

@@ -1,12 +1,8 @@
 /**
  * Bills handlers — IndexedDB-backed implementations
  */
-import {
-  AUTOPAY_MESSAGES,
-  autopayAnswer,
-  autopayOn,
-  autopayThroughFrom,
-} from '../../../../../shared/billAutopay'
+import { autopayAnswer, autopayOn, autopayThroughFrom } from '../../../../../shared/billAutopay'
+import { AUTOPAY_MESSAGES } from '../../../../../shared/billAutopay.messages'
 import { newestChargeFirst } from '../../../../../shared/billMatcher'
 import {
   importedThroughFor,
@@ -39,7 +35,8 @@ import {
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../../../shared/billSchema'
 import { addDays } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
-import { PAYEE_WORDS_MESSAGES, wordsRefusal } from '../../../../../shared/payeeWords'
+import { wordsRefusal } from '../../../../../shared/payeeWords'
+import { PAYEE_WORDS_MESSAGES } from '../../../../../shared/payeeWords.messages'
 import { isoDate, localToday } from '../../../utils/period'
 import { ensureBaseCurrency } from '../baseCurrency'
 import {

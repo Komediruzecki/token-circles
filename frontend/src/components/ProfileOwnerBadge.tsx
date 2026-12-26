@@ -9,6 +9,7 @@
  */
 import { getProfiles } from '../core/appStore'
 import { initialsOf } from '../utils/profileInitials'
+import { OWNER_BADGE } from './profileOwnerBadge.messages'
 import styles from './ProfileOwnerBadge.module.css'
 
 /** The profile's name, or null when neither the row nor the profile list has it. */
@@ -46,11 +47,11 @@ export default function ProfileOwnerBadge(props: {
   class?: string
   testId?: string
 }) {
-  const name = () => profileNameOf(props.profileId, props.name) ?? 'Another profile'
+  const name = () => profileNameOf(props.profileId, props.name) ?? OWNER_BADGE.another
   return (
     <span
       class={`${styles.badge} ${props.class ?? ''}`}
-      title={`Belongs to ${name()}`}
+      title={OWNER_BADGE.belongsTo({ name: name() })}
       data-test-id={props.testId ?? 'row-owner'}
       data-profile-id={props.profileId ?? undefined}
     >

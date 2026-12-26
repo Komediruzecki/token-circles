@@ -6,6 +6,8 @@
  * a budget and kept it.
  */
 
+import { BUDGET_NOTICES } from './budgetNotices.messages'
+
 /** The answer of POST /api/budgets/from-expenses. */
 export interface FromSpendingAnswer {
   ok: boolean
@@ -21,9 +23,6 @@ export interface PageToast {
   kind: 'success' | 'info'
 }
 
-const budgets = (n: number) => (n === 1 ? '1 budget' : `${n} budgets`)
-const categories = (n: number) => (n === 1 ? '1 category' : `${n} categories`)
-
 /**
  * The toast for "From last month's spending". `lastMonth` is the month read ("March 2026") and
  * `month` the one set ("April 2026").
@@ -33,18 +32,14 @@ export function fromSpendingToast(
   lastMonth: string,
   month: string
 ): PageToast {
-  if (!answer.ok) return { text: `No spending in ${lastMonth} to set budgets from.`, kind: 'info' }
+  const before = lastMonth
+  if (!answer.ok) return { text: BUDGET_NOTICES.noSpending({ before }), kind: 'info' }
   const set = answer.count ?? 0
   const kept = answer.already_budgeted ?? 0
-  if (set === 0) {
-    return {
-      text: `Every category you spent on in ${lastMonth} already has a budget for ${month}. Nothing changed.`,
-      kind: 'info',
-    }
+  if (set === 0) return { text: BUDGET_NOTICES.allSet({ before, month }), kind: 'info' }
+  const done = BUDGET_NOTICES.set(set, { before, month })
+  return {
+    text: kept === 0 ? done : `${done} ${BUDGET_NOTICES.kept(kept)}`,
+    kind: 'success',
   }
-  const done = `Set ${budgets(set)} for ${month} from what you spent in ${lastMonth}.`
-  if (kept === 0) return { text: done, kind: 'success' }
-  const keeps =
-    kept === 1 ? 'already had a budget and keeps it' : 'already had budgets and keep them'
-  return { text: `${done} ${categories(kept)} ${keeps}.`, kind: 'success' }
 }
