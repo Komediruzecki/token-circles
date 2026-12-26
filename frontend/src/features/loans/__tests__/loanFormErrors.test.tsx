@@ -18,6 +18,7 @@ import {
   periodEndMessage,
   periodStartMessage,
 } from '../../../../../shared/loanSchema'
+import { asked, saidOf, type } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { pageAdds } from '../../../core/pageAddsRegistry'
@@ -132,38 +133,27 @@ async function openEdit(name: string): Promise<void> {
   })
 }
 
-/** The control under the label that reads `text`, as a person finds it, in `within`. */
-function field(text: string, within: HTMLElement = dialog()!): HTMLInputElement {
-  const label = Array.from(within.querySelectorAll('label')).find(
-    (l) => l.textContent?.trim() === text
+/** The control of the question asked in these words, as a person finds it. */
+const field = (text: string) => asked(dialog()!, text) as HTMLInputElement
+
+const rates = () =>
+  Array.from(
+    dialog()!.querySelectorAll<HTMLElement>('[data-line^="rate_periods."][data-line$=".rate"]')
   )
-  if (!label) throw new Error(`no ${text} field`)
-  return document.getElementById(label.getAttribute('for')!) as HTMLInputElement
-}
 
-const periodRows = () =>
-  Array.from(dialog()!.querySelectorAll<HTMLElement>('[data-test-id="loans-form-rate-period"]'))
-
-function type(el: HTMLInputElement, value: string): void {
-  el.focus()
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
+/** A question of one of the loan's new rates. Those under it are there once one is at it. */
+function ofRate(at: number, text: 'New rate' | 'From payment' | 'To payment'): HTMLInputElement {
+  if (text !== 'New rate') asked(rates()[at], 'New rate').focus()
+  return asked(rates()[at], text) as HTMLInputElement
 }
 
 function submit(): void {
   dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
 }
 
-function addPeriod(): void {
-  dialog()!.querySelector<HTMLElement>('[data-test-id="loans-form-period-add"]')!.click()
+function addRate(): void {
+  dialog()!.querySelector<HTMLElement>('[data-test-id="line-add-rates"]')!.click()
 }
-
-const describedBy = (el: HTMLElement): string =>
-  (el.getAttribute('aria-describedby') ?? '')
-    .split(' ')
-    .filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '')
-    .join(' | ')
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
 
@@ -185,8 +175,8 @@ const successToasts = () =>
 async function fillNewLoan(): Promise<void> {
   type(field('Name'), 'Boat')
   type(field('Amount borrowed'), '20000')
-  type(field('Interest rate (%)'), '6,25')
-  type(field('Term (months)'), '60')
+  type(field('Interest rate'), '6,25')
+  type(field('Term'), '60')
   type(field('First payment due'), '2026-03-01')
 }
 
@@ -199,11 +189,11 @@ describe('adding a loan', () => {
     await settle()
 
     expect(field('Name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Name'))).toBe(M.name)
-    expect(describedBy(field('Amount borrowed'))).toBe(M.principal)
-    expect(describedBy(field('Interest rate (%)'))).toBe(M.rate)
-    expect(describedBy(field('Term (months)'))).toBe(M.term)
-    expect(describedBy(field('First payment due'))).toBe(M.startDate)
+    expect(saidOf(field('Name'))).toBe(M.name)
+    expect(saidOf(field('Amount borrowed'))).toBe(M.principal)
+    expect(saidOf(field('Interest rate'))).toBe(M.rate)
+    expect(saidOf(field('Term'))).toBe(M.term)
+    expect(saidOf(field('First payment due'))).toBe(M.startDate)
     expect(document.activeElement).toBe(field('Name'))
     expect(await loans()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
@@ -214,13 +204,13 @@ describe('adding a loan', () => {
     await openAdd()
     await fillNewLoan()
     type(field('Amount borrowed'), 'lots')
-    type(field('Term (months)'), '1201')
+    type(field('Term'), '1201')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Amount borrowed'))).toBe(M.principalNumber)
-    expect(describedBy(field('Term (months)'))).toBe(M.termRange)
+    expect(saidOf(field('Amount borrowed'))).toBe(M.principalNumber)
+    expect(saidOf(field('Term'))).toBe(M.termRange)
     expect(document.activeElement).toBe(field('Amount borrowed'))
     expect(await loans()).toHaveLength(2)
   })
@@ -229,31 +219,36 @@ describe('adding a loan', () => {
     await mountPage()
     await openAdd()
     await fillNewLoan()
-    addPeriod()
-    addPeriod()
-    const [first, second] = periodRows()
-    type(field('From payment', second), '61')
-    type(field('To payment', first), '12')
+    addRate()
+    type(ofRate(0, 'New rate'), '5')
+    type(ofRate(0, 'From payment'), '1')
+    type(ofRate(0, 'To payment'), '12')
+    addRate()
+    type(ofRate(1, 'New rate'), '4')
+    type(ofRate(1, 'From payment'), '61')
+    // Nobody is at it as the form is sent: what is under it is out of sight.
+    field('Name').focus()
 
     submit()
     await settle()
 
-    expect(field('From payment', periodRows()[1]).getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('From payment', periodRows()[1]))).toBe(periodStartMessage(60))
-    expect(field('From payment', periodRows()[0]).getAttribute('aria-invalid')).toBeNull()
-    expect(document.activeElement).toBe(field('From payment', periodRows()[1]))
+    expect(document.activeElement).toBe(asked(rates()[1], 'From payment'))
+    expect(saidOf(asked(rates()[1], 'From payment'))).toBe(periodStartMessage(60))
+    expect(ofRate(0, 'From payment').getAttribute('aria-invalid')).toBeNull()
+    // Shut, it says itself what is wrong with it.
+    expect(saidOf(ofRate(1, 'New rate'))).toBe(periodStartMessage(60))
     expect(await loans()).toHaveLength(2)
 
-    // Removing the first row moves the refused one up, and its mark with it.
-    periodRows()[0]
-      .querySelector<HTMLButtonElement>('[aria-label="Remove this rate period"]')!
-      .click()
+    // Removing the first moves the refused one up, and its mark with it.
+    rates()[0].querySelector<HTMLElement>('[data-test-id="loans-form-period-remove"]')!.click()
     await settle()
-    expect(periodRows()).toHaveLength(1)
-    expect(describedBy(field('From payment', periodRows()[0]))).toBe(periodStartMessage(60))
+    expect(rates()).toHaveLength(1)
+    expect(document.activeElement).toBe(field('Interest rate'))
+    expect(ofRate(0, 'New rate').value).toBe('4')
+    expect(saidOf(ofRate(0, 'From payment'))).toBe(periodStartMessage(60))
 
-    type(field('From payment', periodRows()[0]), '13')
-    expect(field('From payment', periodRows()[0]).getAttribute('aria-invalid')).toBeNull()
+    type(ofRate(0, 'From payment'), '13')
+    expect(ofRate(0, 'From payment').getAttribute('aria-invalid')).toBeNull()
     expect(failureToasts()).toEqual([])
   })
 
@@ -261,9 +256,9 @@ describe('adding a loan', () => {
     await mountPage()
     await openAdd()
     await fillNewLoan()
-    addPeriod()
-    type(field('Rate (%)', periodRows()[0]), '3,9')
-    type(field('From payment', periodRows()[0]), '13')
+    addRate()
+    type(ofRate(0, 'New rate'), '3,9')
+    type(ofRate(0, 'From payment'), '13')
 
     submit()
 
@@ -287,7 +282,7 @@ describe('adding a loan', () => {
   it('starts empty after an edit was opened, with none of the edited loan’s rate periods', async () => {
     await mountPage()
     await openEdit('Car')
-    expect(periodRows()).toHaveLength(1)
+    expect(rates()).toHaveLength(1)
     Array.from(dialog()!.querySelectorAll('button'))
       .find((b) => b.textContent === 'Cancel')!
       .click()
@@ -297,7 +292,7 @@ describe('adding a loan', () => {
 
     await openAdd()
     expect(field('Name').value).toBe('')
-    expect(periodRows()).toHaveLength(0)
+    expect(rates()).toHaveLength(0)
     await fillNewLoan()
     submit()
 
@@ -310,7 +305,7 @@ describe('adding a loan', () => {
     await mountPage()
     await openAdd()
     await fillNewLoan()
-    type(field('Interest rate (%)'), '0')
+    type(field('Interest rate'), '0')
 
     submit()
 
@@ -360,14 +355,14 @@ describe('editing a loan', () => {
   it('marks what an edit changes and the rules refuse, under the field', async () => {
     await mountPage()
     await openEdit('Car')
-    type(field('Interest rate (%)'), '')
-    type(field('To payment', periodRows()[0]), '99')
+    type(field('Interest rate'), '')
+    type(ofRate(0, 'To payment'), '99')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Interest rate (%)'))).toBe(M.rate)
-    expect(describedBy(field('To payment', periodRows()[0]))).toBe(periodEndMessage(13, 60))
+    expect(saidOf(field('Interest rate'))).toBe(M.rate)
+    expect(saidOf(ofRate(0, 'To payment'))).toBe(periodEndMessage(13, 60))
     expect((await stored(CAR)).interest_rate).toBe(4.5)
     expect(failureToasts()).toEqual([])
   })
@@ -383,9 +378,9 @@ describe('editing a loan', () => {
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('From payment', periodRows()[0]))).toBe(periodStartMessage(60))
+      expect(ofRate(0, 'New rate').getAttribute('aria-invalid')).toBe('true')
     })
-    expect(field('Rate (%)', periodRows()[0]).getAttribute('aria-invalid')).toBe('true')
+    expect(saidOf(ofRate(0, 'From payment'))).toBe(periodStartMessage(60))
     expect(dialog()).not.toBeNull()
     expect((await stored(OLD)).name).toBe(LONG_NAME)
     expect(failureToasts()).toEqual([])

@@ -7,6 +7,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { answer, answerTo, saidOf } from '../../../components/lineForm/testing'
 import { apiDelete, apiGet, apiPost, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import { addToast, removeToastsByChannel, toasts } from '../../../core/toastStore'
@@ -84,11 +85,6 @@ async function open(picked: LoanPaymentSource) {
   )
   await settle()
   return { closed, bound }
-}
-
-function type(input: HTMLInputElement, text: string) {
-  input.value = text
-  input.dispatchEvent(new InputEvent('input', { bubbles: true }))
 }
 
 describe('with loans in the payment profile', () => {
@@ -310,8 +306,7 @@ describe('with no loan yet', () => {
     const modal = q('loans-modal')!
     expect(modal.textContent).toContain('Add a loan')
     expect(q('loans-form-bank-note')?.textContent).toBe('Your bank takes 640.00 a month.')
-    const name = modal.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!
-    expect(name.value).toBe('Northwind Bank')
+    expect(answerTo(modal, 'Name')).toBe('Northwind Bank')
     // The earliest charge found is often a payment in the middle of the loan, not its first.
     const due = modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-start-date"]')!
     expect(due.value).toBe('')
@@ -319,16 +314,10 @@ describe('with no loan yet', () => {
       'The earliest payment found is 9 Oct 2026.'
     )
     // The field names the hint, as its description.
-    const described = (due.getAttribute('aria-describedby') ?? '')
-      .split(' ')
-      .map((id) => document.getElementById(id)?.textContent ?? '')
-      .join(' | ')
-    expect(described).toContain('The earliest payment found is 9 Oct 2026.')
-    expect(modal.querySelector<HTMLInputElement>('input[placeholder="15000.00"]')!.value).toBe('')
-    expect(modal.querySelector<HTMLInputElement>('input[placeholder="5.5"]')!.value).toBe('')
-    expect(modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-term"]')!.value).toBe(
-      ''
-    )
+    expect(saidOf(due)).toContain('The earliest payment found is 9 Oct 2026.')
+    for (const question of ['Amount borrowed', 'Interest rate', 'Term']) {
+      expect(answerTo(modal, question), question).toBe('')
+    }
   })
 
   it('refuses a save without principal, rate, term and the first payment due', async () => {
@@ -344,13 +333,10 @@ describe('with no loan yet', () => {
     const { picked, bind } = source()
     const { closed } = await open(picked)
     const modal = q('loans-modal')!
-    type(modal.querySelector<HTMLInputElement>('input[placeholder="15000.00"]')!, '30000')
-    type(modal.querySelector<HTMLInputElement>('input[placeholder="5.5"]')!, '5.1')
-    type(modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-term"]')!, '60')
-    type(
-      modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-start-date"]')!,
-      '2024-10-09'
-    )
+    answer(modal, 'Amount borrowed', '30000')
+    answer(modal, 'Interest rate', '5.1')
+    answer(modal, 'Term', '60')
+    answer(modal, 'First payment due', '2024-10-09')
     modal.querySelector<HTMLFormElement>('form')!.requestSubmit()
     await settle()
 

@@ -22,7 +22,6 @@ import { hasToastOnChannel } from '../../core/toastStore'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
-import pageStyles from './LoanForm.module.css'
 import { readHistory, takeBackRun } from './loanHistoryApi'
 import { LoanIcon } from './LoanIcon'
 import { LOAN_PAYMENT } from './loanPayment.messages'
@@ -229,7 +228,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
           ref={(el) => {
             dialogFocus(el, { onEscape: props.onClose })
           }}
-          class={pageStyles.modalOverlay}
+          class={styles.modalOverlay}
           role="dialog"
           aria-modal="true"
           aria-labelledby="loan-payment-title"
@@ -238,11 +237,11 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
             if (e.target === e.currentTarget) props.onClose()
           }}
         >
-          <div class={pageStyles.modal}>
-            <div class={pageStyles.modalHeader}>
+          <div class={styles.modal}>
+            <div class={styles.modalHeader}>
               <h3
                 ref={title}
-                class={`${pageStyles.modalTitle} ${styles.title}`}
+                class={`${styles.modalTitle} ${styles.title}`}
                 id="loan-payment-title"
                 tabIndex={-1}
               >
@@ -250,7 +249,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
               </h3>
               <button
                 type="button"
-                class={pageStyles.modalClose}
+                class={styles.modalClose}
                 aria-label={WORDS.close}
                 onClick={() => {
                   props.onClose()
@@ -270,7 +269,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                 </svg>
               </button>
             </div>
-            <div class={pageStyles.modalBody}>
+            <div class={styles.modalBody}>
               <p class={styles.message} data-test-id="loan-payment-facts">
                 {facts()}
               </p>

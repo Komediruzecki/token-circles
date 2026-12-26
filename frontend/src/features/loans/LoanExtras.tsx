@@ -22,6 +22,7 @@ import { yearlyRate } from './loanCopy'
 import { LOAN_EXTRAS } from './loanExtras.messages'
 import styles from './Loans.module.css'
 import { dayLabel } from './LoanSchedule'
+import { ratePeriodWords } from './ratePeriodWords'
 import type { ExtraPaymentForm } from './extraPaymentForm'
 import type { Formats } from './loanCopy'
 import type { SavedExtra, StoredRatePeriod } from './loanData'
@@ -158,16 +159,8 @@ export default function LoanExtras(props: Props) {
     })
     return at
   })
-  // The day a period's interest starts, as a bank's plan states the rate: a rate from 1 March is
-  // first paid with the installment due 1 April. Payment k's interest runs from payment k - 1's day.
-  const periodLabel = (p: StoredRatePeriod) => {
-    const from = p.start_month
-    const to = p.end_month || null
-    const since = dateOf(from - 1)
-    if (!since) return to ? LOAN_EXTRAS.span({ from, to }) : LOAN_EXTRAS.spanOn({ from })
-    const day = dayLabel(since)
-    return to ? LOAN_EXTRAS.spanSince({ from, to, day }) : LOAN_EXTRAS.spanOnSince({ from, day })
-  }
+  const periodLabel = (p: StoredRatePeriod) =>
+    ratePeriodWords(props.startDate, p.start_month, p.end_month || null)
 
   // From a card's Add an extra payment: the payment it goes with is already the next one, so the
   // amount is what is left to type. Brought to the middle of the screen, past the saved ones.

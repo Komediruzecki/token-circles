@@ -4,12 +4,13 @@
  * The form is put on the page long after the page loaded, and the browser applies `autofocus`
  * only while a page loads: the name field's `autofocus` left focus on the button that opened the
  * form, behind the dialog. So the form focuses its first field itself, and when it shuts, focus
- * goes back to the button that opened it (utils/returnFocus.ts). Opened at its rate periods (the
- * Extra payments tab's "Edit rates"), it focuses the first rate field instead, where it scrolled.
+ * goes back to the button that opened it (utils/returnFocus.ts). Opened at its rates (the Extra
+ * payments tab's "Edit rates"), it focuses the first one that changes, or the loan's own with none.
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { asked } from '../../../components/lineForm/testing'
 import { toLoanRow } from '../loanData'
 import type { ListedLoan } from '../loanData'
 import type { FormState } from '../LoanForm'
@@ -48,8 +49,6 @@ beforeEach(async () => {
   setState(null)
   host = document.createElement('div')
   document.body.appendChild(host)
-  // jsdom has no scrollIntoView; the form scrolls its rate periods into view with it.
-  Element.prototype.scrollIntoView = vi.fn()
   const { FormHost } = await import('../LoanForm')
   dispose = render(
     () => (
@@ -72,7 +71,7 @@ afterEach(() => {
 
 const opener = () => host.querySelector<HTMLButtonElement>('[data-test-id="opener"]')!
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="loans-modal"]')
-const nameField = () => host.querySelector<HTMLInputElement>('input[placeholder^="e.g., Auto"]')
+const nameField = () => asked(dialog()!, 'Name') as HTMLInputElement
 
 async function openWith(next: FormState) {
   opener().focus()
@@ -99,7 +98,7 @@ describe('the loan form and focus', () => {
   it('does the same for Edit, shut with its Cancel', async () => {
     await openWith({ loan: toLoanRow(LISTED, '2026-06-15', 1) })
     expect(document.activeElement).toBe(nameField())
-    expect(nameField()!.value).toBe('Car loan')
+    expect(nameField().value).toBe('Car loan')
 
     const cancel = [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')
     cancel!.click()
@@ -108,13 +107,16 @@ describe('the loan form and focus', () => {
     expect(document.activeElement).toBe(opener())
   })
 
-  it('opened at its rate periods, focuses the first rate field', async () => {
+  it('opened at its rates, focuses the first one that changes, with its payments under it', async () => {
     await openWith({ loan: toLoanRow(LISTED, '2026-06-15', 1), focusRates: true })
-    const rate = host.querySelector<HTMLInputElement>(
-      '[data-test-id="loans-form-rate-period"] input[placeholder="Rate %"]'
-    )
-    expect(rate).not.toBeNull()
-    expect(document.activeElement).toBe(rate)
+    expect(document.activeElement).toBe(asked(dialog()!, 'New rate'))
+    expect((asked(dialog()!, 'From payment') as HTMLInputElement).value).toBe('1')
+  })
+
+  it("opened at its rates with none that changes, focuses the loan's own", async () => {
+    const loan = toLoanRow({ ...LISTED, rate_periods: [] }, '2026-06-15', 1)
+    await openWith({ loan, focusRates: true })
+    expect(document.activeElement).toBe(asked(dialog()!, 'Interest rate'))
   })
 
   it('leaves focus alone when it shuts after someone moved it elsewhere', async () => {

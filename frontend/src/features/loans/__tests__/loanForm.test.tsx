@@ -9,6 +9,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { answerTo, asked, type as typeInto } from '../../../components/lineForm/testing'
 import { toLoanRow } from '../loanData'
 import type { ListedLoan } from '../loanData'
 
@@ -74,12 +75,12 @@ async function openEdit() {
   await settle()
 }
 
-const principal = () => host.querySelector<HTMLInputElement>('input[placeholder="15000.00"]')!
+const principal = () => asked(host, 'Amount borrowed')
+const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)
+const failed = () => host.querySelector('[data-line="rates-failed"]')
 
-async function type(input: HTMLInputElement, text: string) {
-  input.focus()
-  input.value = text
-  input.dispatchEvent(new Event('input', { bubbles: true }))
+async function type(input: HTMLElement, text: string) {
+  typeInto(input, text)
   await settle()
 }
 
@@ -93,10 +94,18 @@ async function save() {
 describe('editing a loan whose rate periods are still loading', () => {
   it('opens filled in, before the loan read answers', async () => {
     await openEdit()
-    expect(principal().value).toBe('12000')
-    expect(host.querySelector('[data-test-id="loans-form-periods-pending"]')?.textContent).toBe(
-      "Loading this loan's rate periods."
-    )
+    expect(answerTo(host, 'Amount borrowed')).toBe('12000')
+    const more = button('line-add-rates')!
+    expect(more.textContent).toBe('Loading its rate changes…')
+    expect(more.getAttribute('aria-disabled')).toBe('true')
+    // One added now would be sent alone, and take the place of the loan's own.
+    more.click()
+    expect(host.querySelector('[data-line^="rate_periods."]')).toBeNull()
+
+    api.read!({ ...LISTED, rate_periods: [] })
+    await settle()
+    expect(button('line-add-rates')!.textContent).toBe('Rate change')
+    expect(button('line-add-rates')!.getAttribute('aria-disabled')).toBeNull()
   })
 
   it('keeps what was typed when the periods arrive, and saves both', async () => {
@@ -126,11 +135,30 @@ describe('editing a loan whose rate periods are still loading', () => {
     await openEdit()
     api.fail!(new Error('offline'))
     await settle()
-    expect(host.querySelector('[data-test-id="loans-form-periods-pending"]')?.textContent).toBe(
-      "This loan's rate periods did not load. Saving keeps them as they are."
+    expect(failed()?.textContent).toContain(
+      "This loan's rate changes did not load. Saving keeps them as they are."
     )
+    // Nor can one be added to a list that is not here.
+    expect(button('line-add-rates')).toBeNull()
     await save()
     const [, body] = api.put.mock.calls[0]
     expect('rate_periods' in body).toBe(false)
+  })
+
+  it('reads them again on Try again, and keeps what was typed', async () => {
+    await openEdit()
+    api.fail!(new Error('offline'))
+    await settle()
+    await type(principal(), '15000')
+
+    failed()!.querySelector('button')!.click()
+    await settle()
+    expect(failed()).toBeNull()
+    api.read!({ ...LISTED, rate_periods: [{ rate: 6, start_month: 13, end_month: null }] })
+    await settle()
+
+    expect(answerTo(host, 'New rate')).toBe('6')
+    expect(answerTo(host, 'Amount borrowed')).toBe('15000')
+    expect(button('line-add-rates')!.textContent).toBe('Rate change')
   })
 })

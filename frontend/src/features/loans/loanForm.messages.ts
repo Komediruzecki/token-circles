@@ -1,33 +1,35 @@
-/** Add a loan, or change one: LoanForm.tsx, its form (loanForm.ts). */
-import { defineCopy, select } from '../../../../shared/i18n/copy'
+/** Add a loan, or change one: LoanForm.tsx and its lines (RateLine.tsx, LoanBankLines.tsx), its form (loanForm.ts). */
+import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
   edit: 'Edit {name}',
   addALoan: 'Add a loan',
 
   name: 'Name',
-  namePlaceholder: 'e.g., Auto Loan, Student Loan',
   borrowed: 'Amount borrowed',
-  rate: 'Interest rate (%)',
-  term: 'Term (months)',
+  rate: 'Interest rate',
+  term: 'Term',
+  /** After the number of a term, and of the months that only pay interest: "84 months". */
+  months: plural({ one: 'month', other: 'months' }),
+  /** After that, when it is whole years: "84 months (7 years)". */
+  years: plural({ one: '({n} year)', other: '({n} years)' }),
   firstDue: 'First payment due',
   earliestFound: 'The earliest payment found is {day}.',
 
   // Rate periods.
-  periods: 'Rate periods',
+  /** Its button: one more rate. */
+  rateChange: 'Rate change',
+  newRate: 'New rate',
   periodsInfo:
     'A different rate for some of the payments, such as a fixed rate that ends. Leave the last payment empty to keep the rate to the end. A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr.',
-  periodsLoading: "Loading this loan's rate periods.",
-  periodsNotLoaded: "This loan's rate periods did not load. Saving keeps them as they are.",
-  periodRate: 'Rate (%)',
-  periodRatePlaceholder: 'Rate %',
+  /** What its button reads until they are here. */
+  periodsLoading: 'Loading its rate changes…',
+  periodsNotLoaded: "This loan's rate changes did not load. Saving keeps them as they are.",
   fromPayment: 'From payment',
   toPayment: 'To payment',
-  toTheEnd: 'end',
-  removePeriod: 'Remove this rate period',
-  addPeriod: 'Add a rate period',
-  // What its button reads, beside the heading.
-  addPeriodHere: 'Add',
+  /** Under "To payment" while it is empty. */
+  toTheEnd: 'To the end of the loan.',
+  removePeriod: 'Remove this rate',
   dueFrom: 'Due {day}, on interest from {from}.',
   dueLast: 'Due {day}, the last at this rate.',
 
@@ -50,33 +52,27 @@ const EN = {
   }),
   residual: 'Residual value',
   residualInfo: 'What the last installment repays on top. The plan lists it as the residual value.',
-  payout: 'Payout date (optional)',
+  payout: 'Payout date',
   payoutInfo:
     'The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest.',
-  interestOnly: 'Interest-only months (optional)',
+  interestOnly: 'Interest only at first',
   interestOnlyInfo:
     'Months at the start when you pay only interest. The plan shows them with no principal.',
   monthlyRate: 'Monthly rate',
   monthlyRateInfo:
-    'The plan names its monthly rate proportional or conformal. Most are proportional.',
+    'The plan names its monthly rate proportional or conformal. Most are proportional: the yearly rate divided by 12, cut to 8 decimals.',
   proportional: 'Proportional: yearly rate / 12',
   conformal: 'Conformal: compounded monthly',
-  rounding: 'Round to the cent each month, as the bank does',
+  rounding: 'Round each month to the cent',
   roundingInfo:
-    "Interest and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan.",
-  howTitle: 'How the app works it out.',
-  how: 'The monthly rate is the yearly rate divided by 12, cut to 8 decimals. Interest is rounded to the cent on all you owe, the residual included. After an extra payment, the loan takes the shortest term whose installment is no higher than before.',
-  differsTitle: 'Where your plan can still differ.',
+    "Interest, on all you owe with the residual, and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan.",
   differs:
-    "Fees the bank adds to an installment, a variable rate that resets on dates the app doesn't know, or a payment made late. Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet, so if yours differs, tell us.",
-  anotherType: 'Is your loan another type, or does your plan differ?',
-  tellUs: 'Tell us about it',
+    "Where your plan can still differ: fees the bank adds to an installment, a variable rate that resets on dates the app doesn't know, or a payment made late. Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet.",
+  anotherType: 'Another type, or a plan that differs?',
+  tellUs: 'Tell us',
   tellUsWhat:
     "Tell us what your bank calls the loan, and what its plan shows that this form can't take or where its figures differ from these. We'll write back to your email.",
 
-  adding: 'Adding…',
-  saveChanges: 'Save changes',
-  add: 'Add loan',
   added: 'Added "{name}" to your loans.',
   changed: 'Saved your changes to "{name}".',
   notSaved: "Couldn't save the loan. Try again.",

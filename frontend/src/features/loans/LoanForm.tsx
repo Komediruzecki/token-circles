@@ -1,48 +1,43 @@
 /**
- * Add a loan or edit one: its name, amount, rate, term, first due date and rate periods. Saving
- * goes through apiFetch, which bumps the `loans` data version, so the page reloads its list on its
- * own: nothing here reloads anything by hand.
+ * Add a loan or edit one: a form on a line (components/lineForm). Saving goes through apiFetch, which bumps
+ * the `loans` data version, so the page reloads its list on its own: nothing here reloads anything by hand.
  *
- * The form is `createLoanForm` (loanForm.ts) on the form kit: a refused save is said under the
- * field it is about, a rate period's under the field of its row, and what belongs to no field in
- * the notice at the top.
- *
- * "Match my bank to the cent" is shut until it is opened, or open for a loan that has the bank's
- * terms. It asks for the loan's type first, then only what that type needs, each with where the
- * bank's repayment plan shows it.
+ * What it asks from the start is what the schedule needs. A rate that changes (RateLine.tsx), the property
+ * it paid for and the bank's own terms (LoanBankLines.tsx) are buttons under the line until one is wanted,
+ * or the loan has it. The form, what it checks and what it sends are in loanForm.ts.
  */
-import { createEffect, createResource, createSignal, For, Index, on, Show } from 'solid-js'
+import { createResource, Index, Show } from 'solid-js'
 import { isPropertyAccount } from '../../../../shared/accountKinds'
-import { formatList } from '../../../../shared/i18n/format'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
-import InfoTip from '../../components/InfoTip'
-import SupportContact from '../../components/SupportContact'
-import ToggleField from '../../components/ToggleField'
+import { formatDate } from '../../../../shared/dateFormat'
+import { formatList, shortSymbol } from '../../../../shared/i18n/format'
+import {
+  AccountMark,
+  AmountMark,
+  ChoiceLine,
+  DateLine,
+  FactLine,
+  FormDialog,
+  LineForm,
+  LineIcon,
+  SwitchLine,
+  TextLine,
+} from '../../components/lineForm'
 import { answered } from '../../core/answered'
-import { apiGet, formatDate } from '../../core/api'
-import { useSheetViewport } from '../../core/visualViewport'
+import { apiGet, getLocalCurrency } from '../../core/api'
 import { WORDS } from '../../core/words.messages'
-import { dialogFocus } from '../../utils/dialogFocus'
-import { createLoanForm, hasBankTerms, periodDayHint, takesResidual } from './loanForm'
+import LoanBankLines from './LoanBankLines'
+import { createLoanForm, hasBankTerms, monthsUnit } from './loanForm'
 import { LOAN_FORM } from './loanForm.messages'
-import pageStyles from './LoanForm.module.css'
-import styles from './Loans.module.css'
+import RateLine from './RateLine'
+import type { MoreLine, MoreOf } from '../../components/lineForm'
 import type { NetWorthResponse } from '../../types/models'
 import type { LoanRow, StoredLoan } from './loanData'
-import type { LoanFormValues, LoanPrefill } from './loanForm'
-
-/** The loan types, as the section offers them. */
-const TYPES: readonly LoanFormValues['repayment_type'][] = [
-  '',
-  'annuity',
-  'annuity_residual',
-  'equal_principal',
-]
+import type { LoanPrefill } from './loanForm'
 
 interface Props {
-  /** The loan being edited, or null to add one. */
+  /** The loan being edited, or null to add one. The form is made for it: another loan, another form. */
   loan: LoanRow | null
-  /** Open with the rate periods in view: from the Extra payments tab's "Edit rates". */
+  /** Open at its rates: from the Extra payments tab's "Edit rates". */
   focusRates?: boolean
   /**
    * A new loan opened from a loan payment ("This is a loan payment" with no loan yet): its name
@@ -64,18 +59,14 @@ export default function LoanForm(props: Props) {
     profileId: () => props.profileId,
     onCreated: props.onCreated,
   })
-  useSheetViewport(() => true)
-  let ratesRef: HTMLDivElement | undefined
-  let nameRef: HTMLInputElement | undefined
-  // "Match my bank to the cent": open for a loan that has the bank's terms.
-  const [bankOpen, setBankOpen] = createSignal(false)
-  const type = () => form.values.repayment_type
+  const values = () => form.values
+  const { loan } = props
 
   // The homes and cars of the loan's profile, for "Property", and the loans that already name
   // each: one read of net worth's parts (`parts=1`, no transactions read). The switch says what
   // it takes along, since a property and its loans count together.
   const [netWorthRows] = createResource(
-    () => props.loan?.profile_id ?? props.profileId ?? 0,
+    () => loan?.profile_id ?? props.profileId ?? 0,
     async (profileId) => {
       const row = profileId ? { profileId } : undefined
       const worth = await apiGet<NetWorthResponse>(
@@ -90,665 +81,254 @@ export default function LoanForm(props: Props) {
     }
   )
   const properties = () => answered(netWorthRows)?.properties ?? []
+  /** A loan that names its property has the line from the start: added once the names are here, it would
+      come in under the lines after it. */
+  const asksProperty = () =>
+    properties().length > 0 || (netWorthRows.loading && values().property_account_id !== '')
   /** The loan's own answer as stored: 1, 0 or null (not answered yet). */
-  const ownAnswer = () => props.loan?.listed.in_net_worth ?? null
-  const storedProperty = () => props.loan?.listed.property_account_id ?? null
+  const ownAnswer = () => loan?.listed.in_net_worth ?? null
   /**
    * Whether the loan counts now: its own answer, and the switch of the property it names. A
    * property chosen in the form takes the loan's answer when it is saved.
    */
   const countsNow = () => {
-    if (!props.loan) return true
+    if (!loan) return true
     if (ownAnswer() !== 1) return false
-    const chosen = Number(form.values.property_account_id) || null
-    if (chosen === null || chosen !== storedProperty()) return true
+    const chosen = Number(values().property_account_id) || null
+    if (chosen === null || chosen !== (loan.listed.property_account_id ?? null)) return true
     return properties().find((p) => p.id === chosen)?.in_net_worth !== 0
   }
-  /** The switch as shown: what the person set, or whether the loan counts now. */
-  const switchOn = () => form.values.in_net_worth ?? countsNow()
   /** Every loan that moves with the switch: the property's other loans answered yes. */
   const takesAlong = (): string | undefined => {
-    const id = Number(form.values.property_account_id)
+    const id = Number(values().property_account_id)
     const home = properties().find((p) => p.id === id)
     if (!home) return undefined
     const others = (answered(netWorthRows)?.loans ?? [])
       .filter(
-        (line) => line.property_account_id === id && line.id !== props.loan?.id && line.answer === 1
+        (line) => line.property_account_id === id && line.id !== loan?.id && line.answer === 1
       )
       .map((line) => line.name)
     return LOAN_FORM.countsWithIt({ names: formatList([home.name, ...others]) })
   }
 
-  // Fill the form from the loan being edited, at once: it is typed into straight away. Its rate
-  // periods come with a local-first row; in cloud mode they come from the loan's own read, which
-  // then fills in the periods alone, so nothing typed meanwhile is overwritten.
-  createEffect(
-    on(
-      () => props.loan,
-      async (loan) => {
-        if (!loan) {
-          form.open(null, props.prefill)
-          return
-        }
-        const known = loan.listed.rate_periods
-        const bank = {
-          repayment_type: loan.listed.repayment_type,
-          residual_amount: loan.listed.residual_amount,
-          interest_method: loan.listed.interest_method,
-          bank_rounding: loan.listed.bank_rounding,
-          payout_date: loan.listed.payout_date,
-          interest_only_months: loan.listed.interest_only_months,
-        }
-        form.open({
-          id: loan.id,
-          name: loan.name,
-          principal: loan.principal,
-          interest_rate: loan.interest_rate,
-          term_months: loan.term_months,
-          start_date: loan.start_date,
-          rate_periods: known,
-          bank,
-          in_net_worth: loan.listed.in_net_worth ?? null,
-          property_account_id: loan.listed.property_account_id ?? null,
-        })
-        setBankOpen(hasBankTerms(bank))
-        if (props.focusRates) queueMicrotask(() => ratesRef?.scrollIntoView({ block: 'center' }))
-        if (known) return
-        try {
-          const read = await apiGet<StoredLoan>(`/api/loans/${loan.id}`)
-          if (props.loan?.id !== loan.id) return
-          form.periodsRead(read.rate_periods ?? [])
-        } catch {
-          if (props.loan?.id === loan.id) form.periodsFailed()
-        }
+  // The form is filled at once: it is typed into straight away. The rate periods come with a local-first
+  // row; in cloud mode they come from the loan's own read, which then fills in the periods alone, so
+  // nothing typed meanwhile is overwritten.
+  const bank = loan
+    ? {
+        repayment_type: loan.listed.repayment_type,
+        residual_amount: loan.listed.residual_amount,
+        interest_method: loan.listed.interest_method,
+        bank_rounding: loan.listed.bank_rounding,
+        payout_date: loan.listed.payout_date,
+        interest_only_months: loan.listed.interest_only_months,
       }
-    )
-  )
-
-  // Focus goes to the name when the form opens, and back to what opened it when it shuts
-  // (dialogFocus). Opened at its rate periods, the first rate field takes it instead, where the
-  // effect above scrolled. Escape shuts it as Cancel does, unless a dialog is open over it.
-  const takeFocus = (dialog: HTMLElement) => {
-    dialogFocus(dialog, {
-      first: props.focusRates
-        ? () =>
-            // The first rate, or with none yet the button that adds one, which stands over them.
-            ratesRef?.querySelector<HTMLElement>('input') ??
-            ratesRef?.querySelector<HTMLElement>('button:not(:disabled):not([data-info-tip])') ??
-            nameRef
-        : undefined,
-      preventScroll: props.focusRates === true,
-      onEscape: () => {
-        props.onClose()
-      },
+    : undefined
+  const readPeriods = async (id: number) => {
+    form.periodsAsked()
+    try {
+      const read = await apiGet<StoredLoan>(`/api/loans/${id}`)
+      form.periodsRead(read.rate_periods ?? [])
+    } catch {
+      form.periodsFailed()
+    }
+  }
+  if (loan) {
+    form.open({
+      id: loan.id,
+      name: loan.name,
+      principal: loan.principal,
+      interest_rate: loan.interest_rate,
+      term_months: loan.term_months,
+      start_date: loan.start_date,
+      rate_periods: loan.listed.rate_periods,
+      bank,
+      in_net_worth: loan.listed.in_net_worth ?? null,
+      property_account_id: loan.listed.property_account_id ?? null,
     })
+    if (!loan.listed.rate_periods) void readPeriods(loan.id)
+  } else {
+    form.open(null, props.prefill)
+  }
+
+  const rates: () => MoreOf = () => ({
+    name: 'rates',
+    label: form.periods() === 'loading' ? LOAN_FORM.periodsLoading : LOAN_FORM.rateChange,
+    waits: form.periods() === 'loading',
+    add: () => {
+      form.addPeriod()
+      return `rate_periods.${values().rate_periods.length - 1}.rate`
+    },
+  })
+  const property: MoreLine = {
+    name: 'property_account_id',
+    get label() {
+      return LOAN_FORM.property
+    },
+    filled: () => values().property_account_id !== '',
+    draw: () => (
+      <ChoiceLine
+        form={form}
+        name="property_account_id"
+        label={LOAN_FORM.property}
+        icon={<LineIcon name="account" />}
+        optional
+        none
+        testId="loans-form-property"
+        choices={properties().map((home) => ({
+          value: String(home.id),
+          label: home.name,
+          icon: () => <AccountMark type={home.type} />,
+        }))}
+        value={values().property_account_id}
+        onInput={(chosen) => {
+          form.set('property_account_id', chosen)
+          // A loan not answered yet, given its home, counts with it: in view, and the save answers it.
+          if (chosen && values().in_net_worth === null && ownAnswer() === null) {
+            form.set('in_net_worth', true)
+          }
+        }}
+      />
+    ),
+  }
+  const matchBank: MoreLine = {
+    name: 'repayment_type',
+    get label() {
+      return LOAN_FORM.matchBank
+    },
+    filled: () => values().repayment_type !== '' || hasBankTerms(bank),
+    draw: () => <LoanBankLines form={form} />,
   }
 
   return (
-    <div
-      ref={takeFocus}
-      data-test-id="loans-modal"
-      class={pageStyles.modalOverlay}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="loan-form-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
+    <FormDialog
+      form={form}
+      title={loan ? LOAN_FORM.edit({ name: loan.name }) : LOAN_FORM.addALoan}
+      titleId="loan-form-title"
+      testId="loans-modal"
+      overlayTestId="loans-modal-overlay"
+      noticeTestId="loans-form-notice"
+      closeLabel={WORDS.close}
+      onClose={() => {
+        props.onClose()
       }}
+      submit={loan ? WORDS.save : WORDS.add}
+      savingLabel={loan ? undefined : WORDS.adding}
+      submitTestId="loans-form-submit"
     >
-      <div class={pageStyles.modal}>
-        <div class={pageStyles.modalHeader}>
-          <h3 class={pageStyles.modalTitle} id="loan-form-title">
-            {props.loan ? LOAN_FORM.edit({ name: props.loan.name }) : LOAN_FORM.addALoan}
-          </h3>
-          <button
-            type="button"
-            class={pageStyles.modalClose}
-            aria-label={WORDS.close}
-            onClick={() => {
-              props.onClose()
+      <LineForm
+        start={
+          props.focusRates
+            ? values().rate_periods.length > 0
+              ? 'rate_periods.0.rate'
+              : 'interest_rate'
+            : undefined
+        }
+        more={[
+          ...(form.periods() === 'failed' ? [] : [rates()]),
+          ...(asksProperty() ? [property] : []),
+          matchBank,
+        ]}
+      >
+        <TextLine
+          form={form}
+          name="name"
+          label={LOAN_FORM.name}
+          icon={<LineIcon name="loan" />}
+          look="title"
+          testId="loans-form-name"
+          value={values().name}
+          onInput={(name) => form.set('name', name)}
+        />
+        <Show when={!loan && props.prefill}>
+          {(prefill) => (
+            <FactLine
+              name="bank-takes"
+              icon={<LineIcon name="receipt" />}
+              testId="loans-form-bank-note"
+            >
+              {prefill().note}
+            </FactLine>
+          )}
+        </Show>
+        <TextLine
+          form={form}
+          name="principal"
+          label={LOAN_FORM.borrowed}
+          icon={<AmountMark currency={getLocalCurrency()} />}
+          look="amount"
+          sign={shortSymbol(getLocalCurrency())}
+          testId="loans-form-principal"
+          value={values().principal}
+          onInput={(amount) => form.set('principal', amount)}
+        />
+        <TextLine
+          form={form}
+          name="interest_rate"
+          label={LOAN_FORM.rate}
+          icon={<LineIcon name="percent" />}
+          unit="%"
+          testId="loans-form-rate"
+          value={values().interest_rate}
+          onInput={(rate) => form.set('interest_rate', rate)}
+        />
+        <Index each={values().rate_periods}>
+          {(period, at) => <RateLine form={form} at={at} period={period()} />}
+        </Index>
+        <Show when={form.periods() === 'failed'}>
+          <FactLine
+            name="rates-failed"
+            icon={<LineIcon name="percent" />}
+            testId="loans-form-periods-failed"
+            action={{
+              label: WORDS.tryAgain,
+              run: () => {
+                if (loan) void readPeriods(loan.id)
+              },
             }}
           >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        <form class={pageStyles.modalBody} {...form.attrs}>
-          <FormNotice form={form} testId="loans-form-notice" />
-          <Show when={!props.loan && props.prefill}>
-            {(prefill) => (
-              <p class={pageStyles.bankNote} data-test-id="loans-form-bank-note">
-                {prefill().note}
-              </p>
-            )}
-          </Show>
-          <Field
-            form={form}
-            name="name"
-            label={LOAN_FORM.name}
-            class={pageStyles.formGroup}
-            labelClass={pageStyles.formLabel}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                class={pageStyles.formControl}
-                placeholder={LOAN_FORM.namePlaceholder}
-                value={form.values.name}
-                onInput={(e) => form.set('name', e.currentTarget.value)}
-                ref={nameRef}
-                required
-              />
-            )}
-          </Field>
-          <Field
-            form={form}
-            name="principal"
-            label={LOAN_FORM.borrowed}
-            class={pageStyles.formGroup}
-            labelClass={pageStyles.formLabel}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                inputmode="decimal"
-                class={pageStyles.formControl}
-                placeholder="15000.00"
-                value={form.values.principal}
-                onInput={(e) => form.set('principal', e.currentTarget.value)}
-                required
-              />
-            )}
-          </Field>
-          <Field
-            form={form}
-            name="interest_rate"
-            label={LOAN_FORM.rate}
-            class={pageStyles.formGroup}
-            labelClass={pageStyles.formLabel}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                inputmode="decimal"
-                class={pageStyles.formControl}
-                placeholder="5.5"
-                value={form.values.interest_rate}
-                onInput={(e) => form.set('interest_rate', e.currentTarget.value)}
-                required
-              />
-            )}
-          </Field>
-          <Field
-            form={form}
-            name="term_months"
-            label={LOAN_FORM.term}
-            class={pageStyles.formGroup}
-            labelClass={pageStyles.formLabel}
-          >
-            {(control) => (
-              <input
-                {...control}
-                type="text"
-                inputmode="numeric"
-                class={pageStyles.formControl}
-                data-test-id="loans-form-term"
-                placeholder="60"
-                value={form.values.term_months}
-                onInput={(e) => form.set('term_months', e.currentTarget.value)}
-                required
-              />
-            )}
-          </Field>
-          <Field
-            form={form}
-            name="start_date"
-            label={LOAN_FORM.firstDue}
-            class={pageStyles.formGroup}
-            labelClass={pageStyles.formLabel}
-            hint={
-              !props.loan && props.prefill?.earliest ? (
-                <span data-test-id="loans-form-start-date-hint">
-                  {LOAN_FORM.earliestFound({ day: formatDate(props.prefill.earliest) })}
-                </span>
-              ) : undefined
-            }
-          >
-            {(control) => (
-              <input
-                {...control}
-                data-test-id="loans-form-start-date"
-                type="date"
-                class={pageStyles.formControl}
-                value={form.values.start_date}
-                onInput={(e) => form.set('start_date', e.currentTarget.value)}
-                required
-              />
-            )}
-          </Field>
-
-          <div class={pageStyles.formGroup} ref={ratesRef}>
-            <div class={pageStyles.periodsHead}>
-              <div class={pageStyles.formLabel}>
-                <span>{LOAN_FORM.periods}</span>
-                <InfoTip text={LOAN_FORM.periodsInfo} testId="loans-form-periods-info" onLabel />
-              </div>
-              <button
-                type="button"
-                class={pageStyles.periodsAdd}
-                aria-label={LOAN_FORM.addPeriod}
-                data-test-id="loans-form-period-add"
-                disabled={form.periods() !== 'ready'}
-                onClick={() => {
-                  form.addPeriod()
-                }}
-              >
-                {LOAN_FORM.addPeriodHere}
-              </button>
-            </div>
-            <Show when={form.periods() !== 'ready'}>
-              <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-pending">
-                {form.periods() === 'loading'
-                  ? LOAN_FORM.periodsLoading
-                  : LOAN_FORM.periodsNotLoaded}
-              </p>
-            </Show>
-            <div class={pageStyles.periods}>
-              <Index each={form.values.rate_periods}>
-                {(period, i) => (
-                  <div class={pageStyles.period} data-test-id="loans-form-rate-period">
-                    <Field
-                      form={form}
-                      name={`rate_periods.${i}.rate`}
-                      label={LOAN_FORM.periodRate}
-                      class={pageStyles.periodField}
-                      labelClass={pageStyles.periodLabel}
-                    >
-                      {(control) => (
-                        <input
-                          {...control}
-                          type="text"
-                          inputmode="decimal"
-                          class={styles.input}
-                          placeholder={LOAN_FORM.periodRatePlaceholder}
-                          value={period().rate}
-                          onInput={(e) => {
-                            form.setPeriod(i, 'rate', e.currentTarget.value)
-                          }}
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      form={form}
-                      name={`rate_periods.${i}.start_month`}
-                      label={LOAN_FORM.fromPayment}
-                      class={pageStyles.periodField}
-                      labelClass={pageStyles.periodLabel}
-                      hintClass={pageStyles.periodHint}
-                      hint={periodDayHint(
-                        form.values.start_date,
-                        period().start_month,
-                        'from',
-                        form.values.term_months
-                      )}
-                    >
-                      {(control) => (
-                        <input
-                          {...control}
-                          type="text"
-                          inputmode="numeric"
-                          class={styles.input}
-                          placeholder="1"
-                          value={period().start_month}
-                          onInput={(e) => {
-                            form.setPeriod(i, 'start_month', e.currentTarget.value)
-                          }}
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      form={form}
-                      name={`rate_periods.${i}.end_month`}
-                      label={LOAN_FORM.toPayment}
-                      class={pageStyles.periodField}
-                      labelClass={pageStyles.periodLabel}
-                      hintClass={pageStyles.periodHint}
-                      hint={periodDayHint(
-                        form.values.start_date,
-                        period().end_month,
-                        'to',
-                        form.values.term_months
-                      )}
-                    >
-                      {(control) => (
-                        <input
-                          {...control}
-                          type="text"
-                          inputmode="numeric"
-                          class={styles.input}
-                          placeholder={LOAN_FORM.toTheEnd}
-                          value={period().end_month}
-                          onInput={(e) => {
-                            form.setPeriod(i, 'end_month', e.currentTarget.value)
-                          }}
-                        />
-                      )}
-                    </Field>
-                    <button
-                      type="button"
-                      class={`${styles.buttonQuiet} ${pageStyles.periodRemove}`}
-                      aria-label={LOAN_FORM.removePeriod}
-                      onClick={() => {
-                        form.removePeriod(i)
-                      }}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
-              </Index>
-            </div>
-          </div>
-
-          <Show when={properties().length > 0}>
-            <Field
-              form={form}
-              name="property_account_id"
-              label={LOAN_FORM.property}
-              class={pageStyles.formGroup}
-              labelClass={pageStyles.formLabel}
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  class={pageStyles.formControl}
-                  data-test-id="loans-form-property"
-                  value={form.values.property_account_id}
-                  onChange={(e) => {
-                    const chosen = e.currentTarget.value
-                    form.set('property_account_id', chosen)
-                    // A loan not answered yet, given its home, counts with it: in view, and the
-                    // save answers it.
-                    if (chosen && form.values.in_net_worth === null && ownAnswer() === null) {
-                      form.set('in_net_worth', true)
-                    }
-                  }}
-                >
-                  <option value="" selected={form.values.property_account_id === ''}>
-                    {LOAN_FORM.noProperty}
-                  </option>
-                  <For each={properties()}>
-                    {(home) => (
-                      <option
-                        value={String(home.id)}
-                        selected={form.values.property_account_id === String(home.id)}
-                      >
-                        {home.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              )}
-            </Field>
-          </Show>
-
-          <div class={pageStyles.netWorth}>
-            <ToggleField
-              title={LOAN_FORM.countsInNetWorth}
-              description={takesAlong()}
-              checked={switchOn}
-              onChange={(value) => form.set('in_net_worth', value)}
-              data-test-id="loans-form-in-net-worth"
-            />
-          </div>
-
-          <div class={pageStyles.bank} data-test-id="loans-form-bank">
-            <button
-              type="button"
-              class={pageStyles.bankToggle}
-              aria-expanded={bankOpen()}
-              aria-controls="loan-form-bank"
-              data-test-id="loans-form-bank-toggle"
-              onClick={() => setBankOpen(!bankOpen())}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                class={pageStyles.bankChevron}
-              >
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-              {LOAN_FORM.matchBank}
-            </button>
-            <Show when={bankOpen()}>
-              <div id="loan-form-bank" class={pageStyles.bankBody}>
-                <Field
-                  form={form}
-                  name="repayment_type"
-                  label={LOAN_FORM.type}
-                  class={pageStyles.formGroup}
-                  labelClass={pageStyles.formLabel}
-                  info={LOAN_FORM.typeInfo}
-                  infoTestId="loans-form-type-info"
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={pageStyles.formControl}
-                      data-test-id="loans-form-type"
-                      value={type()}
-                      onChange={(e) =>
-                        form.set(
-                          'repayment_type',
-                          e.currentTarget.value as LoanFormValues['repayment_type']
-                        )
-                      }
-                    >
-                      {TYPES.map((option) => (
-                        <option value={option} selected={option === type()}>
-                          {LOAN_FORM.types(option || 'unset')}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-                <Show when={type()}>
-                  <Show when={takesResidual(type())}>
-                    <Field
-                      form={form}
-                      name="residual_amount"
-                      label={LOAN_FORM.residual}
-                      class={pageStyles.formGroup}
-                      labelClass={pageStyles.formLabel}
-                      info={LOAN_FORM.residualInfo}
-                      infoTestId="loans-form-residual-info"
-                    >
-                      {(control) => (
-                        <input
-                          {...control}
-                          type="text"
-                          inputmode="decimal"
-                          class={pageStyles.formControl}
-                          data-test-id="loans-form-residual"
-                          placeholder="30000.00"
-                          value={form.values.residual_amount}
-                          onInput={(e) => form.set('residual_amount', e.currentTarget.value)}
-                        />
-                      )}
-                    </Field>
-                  </Show>
-                  <Field
-                    form={form}
-                    name="payout_date"
-                    label={LOAN_FORM.payout}
-                    class={pageStyles.formGroup}
-                    labelClass={pageStyles.formLabel}
-                    info={LOAN_FORM.payoutInfo}
-                    infoTestId="loans-form-payout-info"
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="date"
-                        class={pageStyles.formControl}
-                        data-test-id="loans-form-payout"
-                        value={form.values.payout_date}
-                        onInput={(e) => form.set('payout_date', e.currentTarget.value)}
-                      />
-                    )}
-                  </Field>
-                  <Field
-                    form={form}
-                    name="interest_only_months"
-                    label={LOAN_FORM.interestOnly}
-                    class={pageStyles.formGroup}
-                    labelClass={pageStyles.formLabel}
-                    info={LOAN_FORM.interestOnlyInfo}
-                    infoTestId="loans-form-interest-only-info"
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="text"
-                        inputmode="numeric"
-                        class={pageStyles.formControl}
-                        data-test-id="loans-form-interest-only"
-                        placeholder="0"
-                        value={form.values.interest_only_months}
-                        onInput={(e) => form.set('interest_only_months', e.currentTarget.value)}
-                      />
-                    )}
-                  </Field>
-                  <Field
-                    form={form}
-                    name="interest_method"
-                    label={LOAN_FORM.monthlyRate}
-                    class={pageStyles.formGroup}
-                    labelClass={pageStyles.formLabel}
-                    info={LOAN_FORM.monthlyRateInfo}
-                    infoTestId="loans-form-method-info"
-                  >
-                    {(control) => (
-                      <select
-                        {...control}
-                        class={pageStyles.formControl}
-                        data-test-id="loans-form-method"
-                        value={form.values.interest_method}
-                        onChange={(e) =>
-                          form.set(
-                            'interest_method',
-                            e.currentTarget.value === 'conformal' ? 'conformal' : 'proportional'
-                          )
-                        }
-                      >
-                        <option
-                          value="proportional"
-                          selected={form.values.interest_method === 'proportional'}
-                        >
-                          {LOAN_FORM.proportional}
-                        </option>
-                        <option
-                          value="conformal"
-                          selected={form.values.interest_method === 'conformal'}
-                        >
-                          {LOAN_FORM.conformal}
-                        </option>
-                      </select>
-                    )}
-                  </Field>
-                  <Field
-                    form={form}
-                    name="bank_rounding"
-                    label={LOAN_FORM.rounding}
-                    class={pageStyles.check}
-                    labelClass={pageStyles.checkLabel}
-                    info={LOAN_FORM.roundingInfo}
-                    infoTestId="loans-form-rounding-info"
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="checkbox"
-                        class={pageStyles.checkBox}
-                        data-test-id="loans-form-rounding"
-                        checked={form.values.bank_rounding}
-                        onChange={(e) => form.set('bank_rounding', e.currentTarget.checked)}
-                      />
-                    )}
-                  </Field>
-                  <div class={pageStyles.bankHow} data-test-id="loans-form-bank-how">
-                    <p>
-                      <strong>{LOAN_FORM.howTitle}</strong> {LOAN_FORM.how}
-                    </p>
-                    <p>
-                      <strong>{LOAN_FORM.differsTitle}</strong> {LOAN_FORM.differs}
-                    </p>
-                  </div>
-                </Show>
-                <p class={pageStyles.bankAsk}>
-                  {LOAN_FORM.anotherType}{' '}
-                  <SupportContact
-                    inForm
-                    class={pageStyles.bankAskButton}
-                    label={LOAN_FORM.tellUs}
-                    intro={LOAN_FORM.tellUsWhat}
-                  />
-                </p>
-              </div>
-            </Show>
-          </div>
-
-          <div class={pageStyles.modalFooter}>
-            <button
-              type="button"
-              class={pageStyles.cancel}
-              onClick={() => {
-                props.onClose()
-              }}
-            >
-              {WORDS.cancel}
-            </button>
-            <SubmitButton
-              class={styles.buttonPrimary}
-              busy={form.submitting()}
-              savingLabel={props.loan ? undefined : LOAN_FORM.adding}
-            >
-              {props.loan ? LOAN_FORM.saveChanges : LOAN_FORM.add}
-            </SubmitButton>
-          </div>
-        </form>
-      </div>
-    </div>
+            {LOAN_FORM.periodsNotLoaded}
+          </FactLine>
+        </Show>
+        <TextLine
+          form={form}
+          name="term_months"
+          label={LOAN_FORM.term}
+          icon={<LineIcon name="time" />}
+          unit={monthsUnit(values().term_months)}
+          inputmode="numeric"
+          testId="loans-form-term"
+          value={values().term_months}
+          onInput={(months) => form.set('term_months', months)}
+        />
+        <DateLine
+          form={form}
+          name="start_date"
+          label={LOAN_FORM.firstDue}
+          icon={<LineIcon name="date" />}
+          looks="ahead"
+          testId="loans-form-start-date"
+          hint={
+            !loan && props.prefill?.earliest ? (
+              <span data-test-id="loans-form-start-date-hint">
+                {LOAN_FORM.earliestFound({ day: formatDate(props.prefill.earliest) })}
+              </span>
+            ) : undefined
+          }
+          value={values().start_date}
+          onInput={(day) => form.set('start_date', day)}
+        />
+        <SwitchLine
+          name="in_net_worth"
+          label={LOAN_FORM.countsInNetWorth}
+          icon={<LineIcon name="plus" />}
+          hint={takesAlong()}
+          testId="loans-form-in-net-worth"
+          on={values().in_net_worth ?? countsNow()}
+          onChange={(on) => form.set('in_net_worth', on)}
+        />
+      </LineForm>
+    </FormDialog>
   )
 }
 

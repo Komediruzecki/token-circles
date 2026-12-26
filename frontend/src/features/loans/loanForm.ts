@@ -123,6 +123,8 @@ export type LoanForm = Form<LoanFormValues> & {
   open: (loan?: EditableLoan | null, prefill?: LoanPrefill) => void
   /** The rate periods of the loan being edited arrived from its own read. */
   periodsRead: (periods: StoredRatePeriod[]) => void
+  /** They are being read, for the first time or again. */
+  periodsAsked: () => void
   /** They could not be read: a save leaves them as they are. */
   periodsFailed: () => void
   periods: () => PeriodsState
@@ -278,6 +280,15 @@ export function periodDayHint(
     : LOAN_FORM.dueLast({ day: formatDate(due) })
 }
 
+/** What stands after a number of months: "months", and for whole years how many: "months (7 years)". */
+export function monthsUnit(typed: string): string {
+  const n = readQuantity(typed)
+  if (n === null || !Number.isInteger(n)) return LOAN_FORM.months(0)
+  return n >= 12 && n % 12 === 0
+    ? `${LOAN_FORM.months(n)} ${LOAN_FORM.years(n / 12)}`
+    : LOAN_FORM.months(n)
+}
+
 /** A stored rate period as the form shows it. An end of 0, as older versions stored it, is none. */
 export function periodValues(period: StoredRatePeriod): RatePeriodValues {
   return {
@@ -415,13 +426,14 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
   return Object.assign(form, {
     open,
     periodsRead,
+    periodsAsked: () => setPeriods('loading'),
     periodsFailed: () => setPeriods('failed'),
     periods,
-    // A new period starts at the loan's own rate, from the first payment, as it always has.
+    // Blank: neither its rate nor the payment it starts with is known before it is asked.
     addPeriod: () =>
       form.set('rate_periods', [
         ...form.values.rate_periods,
-        { rate: form.values.interest_rate, start_month: '1', end_month: '' },
+        { rate: '', start_month: '', end_month: '' },
       ]),
     setPeriod,
     removePeriod: (index: number) =>

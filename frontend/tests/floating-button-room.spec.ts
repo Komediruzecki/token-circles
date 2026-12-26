@@ -191,7 +191,7 @@ test.describe('the floating add button, under what opens over the page', () => {
     const dialog = page.getByTestId('loans-modal')
     await expect(dialog).toBeVisible()
     const { reaches, x, y } = await pressAtButton(page)
-    expect(reaches, 'under the dialog').toBe('loans-modal')
+    expect(reaches, 'under the dialog').toBe('loans-modal-overlay')
 
     // The press lands on the dialog's backdrop, which shuts it; the Guided Orbit stays shut. Shut,
     // the orbit stays on the page to fade, so it is told by its aria-modal, set only while open.

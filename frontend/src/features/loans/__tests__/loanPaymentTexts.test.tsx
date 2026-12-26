@@ -16,6 +16,7 @@ import {
   settle,
   words,
 } from '../../../__tests__/scenes'
+import { give } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setProfiles } from '../../../core/appStore'
 import { invalidateEntity } from '../../../core/dataVersions'
 import { toasts } from '../../../core/toastStore'
@@ -262,11 +263,11 @@ const SCENES: readonly Scene[] = [
     bind: () => Promise.reject(new TypeError('Unforeseen')),
     act: async () => {
       await press('loan-payment-new')
-      const fields = byId('loans-modal').querySelectorAll('input')
-      for (const [at, value] of ['LOAN-B', '9000', '4', '48', '2027-01-05'].entries()) {
-        fields[at].value = value
-        fields[at].dispatchEvent(new Event('input', { bubbles: true }))
-      }
+      give(byId('loans-form-name'), 'LOAN-B')
+      give(byId('loans-form-principal'), '9000')
+      give(byId('loans-form-rate'), '4')
+      give(byId('loans-form-term'), '48')
+      give(byId('loans-form-start-date'), '2027-01-05')
       one('[data-test-id="loans-modal"] form').dispatchEvent(
         new Event('submit', { bubbles: true, cancelable: true })
       )
