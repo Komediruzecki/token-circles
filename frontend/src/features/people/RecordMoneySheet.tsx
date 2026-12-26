@@ -22,6 +22,7 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { PEOPLE } from './people.messages'
 import styles from './PeoplePage.module.css'
@@ -222,9 +223,9 @@ export default function RecordMoneySheet(props: RecordMoneySheetProps) {
   return (
     <div
       class={shell.modalOverlay}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

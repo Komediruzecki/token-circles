@@ -62,6 +62,7 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import ForgiveSheet from './ForgiveSheet'
@@ -1273,9 +1274,9 @@ export default function PeoplePage() {
       <Show when={personModalOpen()}>
         <div
           class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPersonModalOpen(false)
-          }}
+          {...pressBeside(() => {
+            setPersonModalOpen(false)
+          })}
         >
           <div
             ref={(el) => {
@@ -1407,9 +1408,9 @@ export default function PeoplePage() {
         {(ids) => (
           <div
             class={shell.modalOverlay}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setNameModalIds(null)
-            }}
+            {...pressBeside(() => {
+              setNameModalIds(null)
+            })}
           >
             <div
               ref={(el) => {
@@ -1553,9 +1554,9 @@ export default function PeoplePage() {
         {(d) => (
           <div
             class={shell.modalOverlay}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setMergeSource(null)
-            }}
+            {...pressBeside(() => {
+              setMergeSource(null)
+            })}
           >
             <div
               ref={(el) => {

@@ -13,6 +13,7 @@ import { getLocalCurrency } from '../core/shownCurrency'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import styles from './BalanceCheck.module.css'
 import type { JSX } from 'solid-js'
 import type { FieldControl, Form, FormValues } from '../components/form'
@@ -33,9 +34,9 @@ export function AccountSheet(props: {
   return (
     <div
       class={styles.overlay}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

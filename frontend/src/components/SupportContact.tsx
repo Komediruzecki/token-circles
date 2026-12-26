@@ -9,6 +9,7 @@ import { slots, withSlots } from '../core/richText'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
@@ -154,9 +155,9 @@ export default function SupportContact(props: {
       <Show when={open()}>
         {dialog(() => (
           <div
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setOpen(false)
-            }}
+            {...pressBeside(() => {
+              setOpen(false)
+            })}
             class={dialogStyles.overlay}
           >
             <div

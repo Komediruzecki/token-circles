@@ -7,6 +7,7 @@ import { For, Show } from 'solid-js'
 import { singleKeyShortcuts } from '../core/singleKeySwitch'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import styles from './KeyboardShortcutsModal.module.css'
 import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
 
@@ -81,7 +82,12 @@ function Keys(props: { combos: string[][] }) {
 export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
   useSheetViewport(() => true)
   return (
-    <div class={styles.overlay} onClick={props.onClose}>
+    <div
+      class={styles.overlay}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
+    >
       {/* Modal, and says so: a page that shuts something of its own on Escape (Transactions'
           entry form, the loan chart) leaves Escape to a dialog that is over it. */}
       <div

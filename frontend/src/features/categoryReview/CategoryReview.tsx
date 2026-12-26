@@ -25,6 +25,7 @@ import { formatNumber } from '../../../../shared/i18n/format'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { CategoryDeck } from './CategoryDeck'
 import styles from './CategoryReview.module.css'
 import {
@@ -717,9 +718,9 @@ function PayeeSheet(props: { label: string; onClose: () => void; children: JSX.E
     <Portal>
       <div
         class={styles.overlay}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          props.onClose()
+        })}
       >
         <div
           ref={(el) => {

@@ -14,6 +14,7 @@ import { apiGet, listRows } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { LOAN_PAYMENT } from './loanPayment.messages'
 import { pickWindow } from './loanReview'
@@ -92,9 +93,9 @@ export function LoanPickPayment(props: Props) {
     <Portal>
       <div
         class={shell.modalOverlay}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          props.onClose()
+        })}
       >
         <div
           ref={(el) => {

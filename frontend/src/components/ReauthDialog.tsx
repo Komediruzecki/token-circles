@@ -8,6 +8,7 @@ import { useSheetViewport } from '../core/visualViewport'
 import { provePasskey } from '../core/webauthn'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import card from './ConfirmDialog.module.css'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
@@ -161,17 +162,12 @@ function Asked(props: { question: ReauthQuestion }) {
     }
   }
 
-  let pressedOutside = false
   return (
     <div
       class={card.overlay}
-      // A press that began outside and ended there: selecting text in a field can end on it.
-      onPointerDown={(e) => {
-        pressedOutside = e.target === e.currentTarget
-      }}
-      onClick={(e) => {
-        if (pressedOutside && e.target === e.currentTarget) answer(false)
-      }}
+      {...pressBeside(() => {
+        answer(false)
+      })}
     >
       <div
         ref={(el) => {

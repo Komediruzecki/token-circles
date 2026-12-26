@@ -74,6 +74,7 @@ import {
   shift,
   toRange,
 } from '../../utils/period'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -1537,9 +1538,9 @@ export default function AnalyticsRedesign() {
             aria-modal="true"
             aria-labelledby="analytics-day-modal-title"
             data-test-id="analytics-day-modal"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setDayModalDate(null)
-            }}
+            {...pressBeside(() => {
+              setDayModalDate(null)
+            })}
           >
             <div class={shell.modal}>
               <div class={shell.modalHeader}>

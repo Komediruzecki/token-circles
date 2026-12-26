@@ -31,6 +31,7 @@ import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
+import { pressBeside } from '../utils/pressBeside'
 import CategoryDot from './CategoryDot'
 import { reducedMotion } from './dividerMotion'
 import styles from './GuidedOrbit.module.css'
@@ -523,9 +524,9 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       // Mounted while shut so it can fade, and inert then: out of the accessibility tree and the
       // tab order, so no screen reader finds a modal dialog nobody can see.
       inert={!props.isOpen()}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       {/* Modal only while open: the sheet stays in the page when closed, and an open dialog is
           what sends a phone's toasts to the top, clear of the keypad (Toast.module.css). */}

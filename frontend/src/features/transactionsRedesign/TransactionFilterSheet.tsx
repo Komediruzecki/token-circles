@@ -12,6 +12,7 @@ import { knownAccountType } from '../../core/accountTypes'
 import { ownColour, tagColour } from '../../core/categoryColour'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
@@ -103,9 +104,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
     <div
       class={styles.overlay}
       data-test-id="tx-filter-sheet-overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

@@ -410,7 +410,7 @@ none` as a declaration without a value, so in the build every date row kept its 
   `formatShortCurrency` is in `core/shortCurrency.ts`.
 - **A press that began in a form or ended there doesn't shut it** (`utils/pressBeside.ts`). The browser clicks what the
   press and its end are both in: a name selected with the mouse and let go beside the sheet was a click on the ground,
-  which shut the form. Only the forms on a line have it so far: some thirty other sheets compare the click's target alone.
+  which shut the form. The other windows of the app have it since "Windows over the page" below.
 - **Nothing moves under a press.** An answer that was about to land waits until what is pressed meanwhile is let go
   (`hold` and `release` in `lines.ts`): a second quick tap landed on whatever had slid under the finger.
 - **A scroll to a question is looked at again once all stands still.** A list that shuts leaves the sheet shorter than
@@ -418,6 +418,18 @@ none` as a declaration without a value, so in the build every date row kept its 
   over the questions too. With one list gone and the next not drawn yet, Safari took it to its start, and the form
   jumped: it stands where it stood. Where Safari still stops a scroll short, the question is brought back, unless the person has
   pressed, scrolled or used a key since (`settle` and `put`).
+
+### Windows over the page
+
+- **A window holds the page's scroll only while its own page is on screen** (`core/pageShown.ts`, `useSheetViewport`). A
+  page that was visited stays mounted and is hidden, with the window open in it. The lock on `<html>` stayed, so after the
+  browser's Back with a form open the page one came to couldn't be scrolled. App.tsx says to each page whether it is
+  shown. The light on the ground goes to and fro with the page as well (`followPage` in `utils/dialogFocus.ts`). A window
+  put into `<body>` isn't hidden with its page, and says so: `useSheetViewport(open, { overPages: true })`.
+- **Every window shuts by `pressBeside`**, forty-one grounds in thirty-six files. Eight of them shut on any click that
+  reached the ground. `src/__tests__/windowsOverThePage.test.ts` fails on a new one that doesn't.
+- **The picker of a loan for a payment and the preview of a sheet hold the page behind them**, which they didn't when they
+  were opened from the page itself. The same test asks it of every `aria-modal`.
 
 ### A loan and what goes with it on the line
 

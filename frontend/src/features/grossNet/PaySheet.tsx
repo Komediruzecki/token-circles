@@ -4,6 +4,7 @@ import { Portal } from 'solid-js/web'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import styles from './GrossNet.module.css'
 import type { JSX } from 'solid-js'
 
@@ -21,9 +22,9 @@ export default function PaySheet(props: Props) {
     <Portal>
       <div
         class={styles.veil}
-        onClick={() => {
+        {...pressBeside(() => {
           props.onClose()
-        }}
+        })}
       >
         <div
           ref={(el) => {

@@ -26,6 +26,7 @@ import { writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import { WAITING } from './waitingEntries.messages'
 import styles from './WaitingEntriesDialog.module.css'
 import { entryStatus } from './waitingEntryStatus'
@@ -105,7 +106,12 @@ export default function WaitingEntriesDialog() {
   useSheetViewport(() => true)
   const online = () => connection() === 'online'
   return (
-    <div class={styles.overlay} onClick={closeWaitingEntries}>
+    <div
+      class={styles.overlay}
+      {...pressBeside(() => {
+        closeWaitingEntries()
+      })}
+    >
       <div
         ref={(el) => {
           dialogFocus(el, { onEscape: closeWaitingEntries })

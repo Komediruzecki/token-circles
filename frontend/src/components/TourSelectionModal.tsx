@@ -28,6 +28,7 @@ import {
 import { useSheetViewport } from '../core/visualViewport'
 import { WORDS } from '../core/words.messages'
 import { dialogFocus } from '../utils/dialogFocus'
+import { pressBeside } from '../utils/pressBeside'
 import { menuIcon } from './menuIcon'
 import SheetMenu from './SheetMenu'
 import MoneyBasics from './tours/MoneyBasics'
@@ -237,7 +238,12 @@ export default function TourSelectionModal() {
   )
 
   return (
-    <div class={styles.overlay} onClick={closeModal}>
+    <div
+      class={styles.overlay}
+      {...pressBeside(() => {
+        closeModal()
+      })}
+    >
       <div
         ref={(el) => {
           dialogFocus(el, {

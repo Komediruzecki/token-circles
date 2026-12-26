@@ -10,6 +10,7 @@ import { formatDate } from '../../../../shared/dateFormat'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { LOAN_PAYMENT } from './loanPayment.messages'
 import { chargeText, monthLinks } from './loanReview'
@@ -56,9 +57,9 @@ export function LoanPaidSheet(props: Props) {
     <Portal>
       <div
         class={shell.modalOverlay}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          props.onClose()
+        })}
       >
         <div
           ref={(el) => {

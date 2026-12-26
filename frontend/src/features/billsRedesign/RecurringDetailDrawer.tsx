@@ -19,6 +19,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { handFocusOn } from '../../utils/returnFocus'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import { paymentLine } from '../billPayment'
@@ -157,9 +158,9 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
     <div
       class={styles.overlay}
       data-test-id="recurring-detail-drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) props.onClose()
-      }}
+      {...pressBeside(() => {
+        props.onClose()
+      })}
     >
       <div
         ref={(el) => {

@@ -9,6 +9,7 @@ import { RUNNING_PARTS } from '../../../../shared/carCosts/model'
 import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { pressBeside } from '../../utils/pressBeside'
 import { CAR_FOUND } from './carFound.messages'
 import { whole } from './carWords'
 import styles from './FoundSheet.module.css'
@@ -172,9 +173,9 @@ export default function FoundSheet(props: {
     <Portal>
       <div
         class={styles.veil}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) props.onClose()
-        }}
+        {...pressBeside(() => {
+          props.onClose()
+        })}
       >
         <div
           ref={(el) => {
