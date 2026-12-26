@@ -135,13 +135,15 @@ export default function LineForm(
     pressed = true
   }
   const ENDS = ['pointerup', 'pointercancel', 'mouseup'] as const
+  const ACTS = ['wheel', 'keydown'] as const
   window.addEventListener('pointerdown', lines.hold, true)
-  window.addEventListener('wheel', lines.scrolled, { capture: true, passive: true })
+  for (const act of ACTS)
+    window.addEventListener(act, lines.acted, { capture: true, passive: true })
   for (const end of ENDS) window.addEventListener(end, release, true)
   onCleanup(() => {
     clearTimeout(letGo)
     window.removeEventListener('pointerdown', lines.hold, true)
-    window.removeEventListener('wheel', lines.scrolled, true)
+    for (const act of ACTS) window.removeEventListener(act, lines.acted, true)
     for (const end of ENDS) window.removeEventListener(end, release, true)
   })
 
