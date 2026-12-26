@@ -20,12 +20,6 @@ import { expect, it } from 'vitest'
 
 const SRC = join(__dirname, '..')
 
-/** Files that shut on a plain click, with the reason. */
-const PLAIN: Record<string, string> = {
-  'features/whereItWent/builder/BottomSheet.tsx':
-    "the sheets of the two cards' makers on a phone: nothing in them is selected with a mouse",
-}
-
 /** Windows whose page is held by something else. */
 const HELD: Record<string, string> = {
   'components/onboarding/OnboardingWizard.tsx': 'App.tsx holds the page while the setup is open',
@@ -100,9 +94,7 @@ it('shuts on a press beside it, never on one that began in it or ended there', (
       )
       .map(({ at }) => at),
   ])
-  expect(plain.filter(but(PLAIN))).toEqual([])
-  // One that was put right goes off the list.
-  for (const file of Object.keys(PLAIN)) expect(plain.join()).toContain(file)
+  expect(plain).toEqual([])
 })
 
 it('holds the page behind it', () => {
@@ -113,6 +105,7 @@ it('holds the page behind it', () => {
     )
     .map(({ file }) => file)
   expect(free.filter(but(HELD))).toEqual([])
+  // One that was put right goes off the list.
   for (const file of Object.keys(HELD)) expect(free).toContain(file)
 })
 

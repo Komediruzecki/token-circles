@@ -70,6 +70,13 @@ describe('the confirm dialog', () => {
     expect(lines).toEqual(['Nothing syncs.', 'The account stays.'])
   })
 
+  it('takes a press beside it as a no', async () => {
+    const answer = showConfirm('Delete it?')
+    const { dialog } = shown()
+    dialog.parentElement!.click()
+    expect(await answer).toBe(false)
+  })
+
   it('shows a confirm with no title as one paragraph, and names it by that paragraph', () => {
     void showConfirm('Delete it?')
     const { dialog, heading, lines } = shown()

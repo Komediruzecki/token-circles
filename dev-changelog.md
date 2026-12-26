@@ -426,8 +426,9 @@ none` as a declaration without a value, so in the build every date row kept its 
   browser's Back with a form open the page one came to couldn't be scrolled. App.tsx says to each page whether it is
   shown. The light on the ground goes to and fro with the page as well (`followPage` in `utils/dialogFocus.ts`). A window
   put into `<body>` isn't hidden with its page, and says so: `useSheetViewport(open, { overPages: true })`.
-- **Every window shuts by `pressBeside`**, forty-one grounds in thirty-six files. Eight of them shut on any click that
-  reached the ground. `src/__tests__/windowsOverThePage.test.ts` fails on a new one that doesn't.
+- **Every window shuts by `pressBeside`**, forty-two grounds in thirty-seven files. Eight of them shut on any click that
+  reached the ground. A press that began before the window was there, a second tap on the button that opened it, doesn't
+  shut it either. `src/__tests__/windowsOverThePage.test.ts` fails on a new window that shuts another way.
 - **The picker of a loan for a payment and the preview of a sheet hold the page behind them**, which they didn't when they
   were opened from the page itself. The same test asks it of every `aria-modal`.
 
