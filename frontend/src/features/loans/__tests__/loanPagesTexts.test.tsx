@@ -10,18 +10,19 @@ import { Refusal, serverNowSays } from '../../../__tests__/fakeServer'
 import {
   agree,
   byId,
-  choose,
   click,
   draw,
   noPlainWordIsLeft,
   one,
   play,
   press,
+  pressButton,
   setTheStage,
   settle,
   type,
   words,
 } from '../../../__tests__/scenes'
+import { give } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { invalidateEntity } from '../../../core/dataVersions'
 import { setOrbitAddFailed } from '../../../core/orbitAdd'
@@ -471,11 +472,11 @@ const form = (
   },
 ]
 const filled = async () => {
-  const fields = byId('loans-modal').querySelectorAll('input')
-  for (const [at, value] of ['LOAN-C', '9000', '4', '48', '2027-01-05'].entries()) {
-    fields[at].value = value
-    fields[at].dispatchEvent(new Event('input', { bubbles: true }))
-  }
+  give(byId('loans-form-name'), 'LOAN-C')
+  give(byId('loans-form-principal'), '9000')
+  give(byId('loans-form-rate'), '4')
+  give(byId('loans-form-term'), '48')
+  give(byId('loans-form-start-date'), '2027-01-05')
   await settle()
 }
 const saved = async () => {
@@ -493,17 +494,18 @@ const FORM: readonly Scene[] = [
   form('a loan to change, its rate periods not read', LISTED as StoredLoan, undefined, {
     'GET /api/loans/1': 'breaks',
   }),
-  form('the bank section, with no type yet', null, on('loans-form-bank-toggle')),
-  form('the bank section, for a residual value', HOME, () =>
-    choose('[data-test-id="loans-form-type"]', 'annuity_residual')
-  ),
+  form('the bank section, with no type yet', null, on('line-add-repayment_type')),
+  form('the bank section, for a residual value', HOME, async () => {
+    give(byId('loans-form-type'), 'annuity_residual')
+    await settle()
+  }),
   form('a loan added', null, then(filled, saved)),
   form('a loan being added', null, then(filled, saved), { 'POST /api/loans': 'waits' }),
   form('a loan not added', null, then(filled, saved), { 'POST /api/loans': 'breaks' }),
   form('a loan refused', null, then(filled, saved), { 'POST /api/loans': REFUSED }),
   form('a loan changed', HOME, saved),
   form('the bank section, to tell us more', HOME, () =>
-    click('[data-test-id="loans-modal"] p button')
+    pressButton('[data-test-id="loans-form-bank-ask"]')
   ),
   [
     'a loan added for a payment, its answer lost',
@@ -1199,11 +1201,11 @@ describe('in English', () => {
     ],
     ['a loan with no costs added', ['No extra payments saved on this loan.']],
     ['a policy and a fee being changed', ['Save changes', 'Cancel']],
-    ['a new loan', ['Add a loan', 'Add loan']],
-    ['a loan to change, its rate periods not read yet', ["Loading this loan's rate periods."]],
+    ['a new loan', ['Add a loan', 'Add']],
+    ['a loan to change, its rate periods not read yet', ['Loading its rate changes…']],
     [
       'a loan to change, its rate periods not read',
-      ["This loan's rate periods did not load. Saving keeps them as they are."],
+      ["This loan's rate changes did not load. Saving keeps them as they are."],
     ],
     ['a loan being added', ['Adding…']],
     ['a loan not added', ["Couldn't save the loan. Try again."]],
@@ -1317,75 +1319,56 @@ describe('in English', () => {
   it('the form, with the bank section', async () => {
     expect(await says('the bank section, for a residual value', at('loans-modal')))
       .toMatchInlineSnapshot(`
-      [
-        "Edit Home loan",
-        "Close",
-        "Name",
-        "e.g., Auto Loan, Student Loan",
-        "Amount borrowed",
-        "15000.00",
-        "Interest rate (%)",
-        "5.5",
-        "Term (months)",
-        "60",
-        "First payment due",
-        "Rate periods",
-        "A different rate for some of the payments, such as a fixed rate that ends. Leave the last payment empty to keep the rate to the end. A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr.",
-        "Add a rate period",
-        "Add",
-        "Rate (%)",
-        "Rate %",
-        "From payment",
-        "1",
-        "Due 10 Jan 2025, on interest from 10 Dec 2024.",
-        "To payment",
-        "end",
-        "Due 10 Dec 2025, the last at this rate.",
-        "Remove this rate period",
-        "Rate (%)",
-        "Rate %",
-        "From payment",
-        "1",
-        "Due 10 Jan 2029, on interest from 10 Dec 2028.",
-        "To payment",
-        "end",
-        "Remove this rate period",
-        "Property",
-        "None",
-        "HOUSE-A",
-        "Counts in net worth",
-        "HOUSE-A and LOAN-B with it",
-        "Match my bank to the cent",
-        "Loan type",
-        "Named at the top of your bank's repayment plan: annuity, annuity with a residual value, or equal principal. Equal principal repays the same principal each month, so its installments fall.",
-        "Not set: the app's own estimate",
-        "Annuity: equal installments",
-        "Annuity with a residual value",
-        "Equal principal",
-        "Residual value",
-        "What the last installment repays on top. The plan lists it as the residual value.",
-        "30000.00",
-        "Payout date (optional)",
-        "The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest.",
-        "Interest-only months (optional)",
-        "Months at the start when you pay only interest. The plan shows them with no principal.",
-        "0",
-        "Monthly rate",
-        "The plan names its monthly rate proportional or conformal. Most are proportional.",
-        "Proportional: yearly rate / 12",
-        "Conformal: compounded monthly",
-        "Round to the cent each month, as the bank does",
-        "Interest and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan.",
-        "The monthly rate is the yearly rate divided by 12, cut to 8 decimals. Interest is rounded to the cent on all you owe, the residual included. After an extra payment, the loan takes the shortest term whose installment is no higher than before.",
-        "How the app works it out.",
-        "Fees the bank adds to an installment, a variable rate that resets on dates the app doesn't know, or a payment made late. Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet, so if yours differs, tell us.",
-        "Where your plan can still differ.",
-        "Is your loan another type, or does your plan differ?",
-        "Tell us about it",
-        "Cancel",
-        "Save changes",
-      ]
-    `)
+        [
+          "Edit Home loan",
+          "Close",
+          "Name",
+          "€",
+          "Amount borrowed",
+          "Interest rate",
+          "%",
+          "New rate",
+          "%",
+          "A different rate for some of the payments, such as a fixed rate that ends. Leave the last payment empty to keep the rate to the end. A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr.",
+          "Payments 13 to 24, interest from 10 Dec 2024",
+          "New rate",
+          "%",
+          "From payment 61, interest from 10 Dec 2028",
+          "Term",
+          "months (20 years)",
+          "First payment due",
+          "Counts in net worth",
+          "HOUSE-A and LOAN-B with it",
+          "Property",
+          "HOUSE-A",
+          "Loan type",
+          "Annuity with a residual value",
+          "Named at the top of your bank's repayment plan: annuity, annuity with a residual value, or equal principal. Equal principal repays the same principal each month, so its installments fall.",
+          "Not set: the app's own estimate",
+          "Annuity: equal installments",
+          "Annuity with a residual value",
+          "Equal principal",
+          "€",
+          "Residual value",
+          "What the last installment repays on top. The plan lists it as the residual value.",
+          "Payout date",
+          "The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest.",
+          "Interest only at first",
+          "months",
+          "Months at the start when you pay only interest. The plan shows them with no principal.",
+          "Monthly rate",
+          "Proportional: yearly rate / 12",
+          "The plan names its monthly rate proportional or conformal. Most are proportional: the yearly rate divided by 12, cut to 8 decimals.",
+          "Round each month to the cent",
+          "Interest, on all you owe with the residual, and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan.",
+          "Another type, or a plan that differs?",
+          "Tell us",
+          "Where your plan can still differ: fees the bank adds to an installment, a variable rate that resets on dates the app doesn't know, or a payment made late. Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet.",
+          "Rate change",
+          "Cancel",
+          "Save",
+        ]
+      `)
   })
 
   it.each([

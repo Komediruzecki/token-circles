@@ -1,18 +1,20 @@
 /**
- * The Loans dialog and a loan's extra payments, in both storage modes: a refused loan, rate period
+ * The Loans dialog and a loan's extra payments, in both storage modes: a refused loan, rate change
  * or extra payment is said under the field it is about, and a good one is added, changed and
  * removed with a toast that says which.
  *
  * The dialog said "The loan was not saved. Check your connection and try again." in a toast for
  * every refusal, with nothing marked, and an extra payment's refusal was a toast too. Now both
  * check with the rules both runtimes run (shared/loanSchema.ts), mark the field in its own words,
- * a rate period's under the field of its row, focus it, and send nothing. What only the runtime can
+ * a rate change's under its own field, focus it, and send nothing. What only the runtime can
  * tell, like a payment past the end of a loan another tab shortened, is marked the same way.
  *
  * Every case runs signed in (the Worker) and local-first (the IndexedDB router). Pull requests run
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
+import { amountSays } from './line-form'
+import { addRate, fillLoan, fillRate, rateLines } from './loan-form'
 import {
   E2E_BASE,
   gotoServerless,
@@ -57,9 +59,8 @@ const MODES: Mode[] = [
 ]
 
 const dialog = (page: Page): Locator => page.getByTestId('loans-modal')
-const field = (page: Page, label: string): Locator =>
-  dialog(page).getByLabel(label, { exact: true })
-const periodRows = (page: Page): Locator => dialog(page).getByTestId('loans-form-rate-period')
+/** A question of the dialog, by the end of its test id. */
+const field = (page: Page, id: string): Locator => dialog(page).getByTestId(`loans-form-${id}`)
 const submit = (page: Page) => dialog(page).locator('button[type="submit"]').click()
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
@@ -209,7 +210,7 @@ for (const mode of MODES) {
       await sweep(page, mode, stamp)
     })
 
-    test(`a loan without its figures is marked at each field, a rate period at its row, and nothing is sent${cloudSmoke}`, async ({
+    test(`a loan without its figures is marked at each field, a rate change at its own, and nothing is sent${cloudSmoke}`, async ({
       page,
     }) => {
       const writes = watchLoanWrites(page)
@@ -219,65 +220,75 @@ for (const mode of MODES) {
 
       await submit(page)
 
-      for (const [label, said] of [
-        ['Name', 'Give the loan a name.'],
-        ['Amount borrowed', 'Enter the amount you borrowed.'],
-        ['Interest rate (%)', 'Enter the interest rate, or 0 for an interest-free loan.'],
-        ['Term (months)', 'Enter the term in months, like 60.'],
-        ['First payment due', 'Choose the date the first payment is due.'],
+      // What an amount, a rate and a term are counted in is said with them, before what is wrong.
+      for (const [id, label, said] of [
+        ['name', 'Name', 'Give the loan a name.'],
+        ['principal', 'Amount borrowed', amountSays('Enter the amount you borrowed.')],
+        ['rate', 'Interest rate', '% Enter the interest rate, or 0 for an interest-free loan.'],
+        ['term', 'Term', 'months Enter the term in months, like 60.'],
+        ['start-date', 'First payment due', 'Choose the date the first payment is due.'],
       ] as const) {
-        await expect(field(page, label)).toHaveAttribute('aria-invalid', 'true')
-        await expect(field(page, label)).toHaveAccessibleDescription(said)
+        await expect(field(page, id)).toHaveAccessibleName(label)
+        await expect(field(page, id)).toHaveAttribute('aria-invalid', 'true')
+        await expect(field(page, id)).toHaveAccessibleDescription(said)
       }
-      await expect(field(page, 'Name')).toBeFocused()
+      await expect(field(page, 'name')).toBeFocused()
 
-      await field(page, 'Name').fill(name)
-      await field(page, 'Amount borrowed').fill('20000')
-      await field(page, 'Interest rate (%)').fill('6,25')
-      await field(page, 'Term (months)').fill('60')
-      await field(page, 'First payment due').fill('2026-03-01')
-      // A rate period with no rate, starting after the last payment.
-      await dialog(page).getByRole('button', { name: 'Add a rate period' }).click()
-      const row = periodRows(page).first()
-      await row.getByLabel('Rate (%)', { exact: true }).fill('')
-      await row.getByLabel('From payment', { exact: true }).fill('61')
+      await fillLoan(dialog(page), {
+        name,
+        principal: '20000',
+        rate: '6,25',
+        term: '60',
+        start: '2026-03-01',
+      })
+      // A rate change with no rate, from after the last payment.
+      const line = await addRate(dialog(page), { from: '61' })
+      const rate = line.getByTestId('loans-form-period-rate')
+      const from = line.getByTestId('loans-form-period-from')
 
       await submit(page)
 
-      await expect(field(page, 'Name')).not.toHaveAttribute('aria-invalid', 'true')
-      await expect(row.getByLabel('Rate (%)', { exact: true })).toHaveAccessibleDescription(
-        'Enter the rate for these payments.'
-      )
-      await expect(row.getByLabel('From payment', { exact: true })).toHaveAccessibleDescription(
-        'Enter a payment from 1 to 60.'
-      )
-      await expect(row.getByLabel('Rate (%)', { exact: true })).toBeFocused()
-      // The message sits under its own field: the row's two marked fields start level.
-      const rate = await row.getByLabel('Rate (%)', { exact: true }).boundingBox()
-      const from = await row.getByLabel('From payment', { exact: true }).boundingBox()
-      expect(Math.abs((rate?.y ?? 0) - (from?.y ?? 1))).toBeLessThanOrEqual(1)
+      await expect(field(page, 'name')).not.toHaveAttribute('aria-invalid', 'true')
+      await expect(rate).toHaveAccessibleDescription('% Enter the rate for these payments.')
+      await expect(from).toHaveAccessibleDescription('Enter a payment from 1 to 60.')
+      await expect(rate).toBeFocused()
+      // Each message sits under its own field.
+      const said = async (text: string) => (await line.getByText(text).boundingBox())!
+      const above = (await rate.boundingBox())!
+      const below = (await from.boundingBox())!
+      const first = await said('Enter the rate for these payments.')
+      expect(first.y).toBeGreaterThanOrEqual(above.y + above.height - 1)
+      expect(first.y).toBeLessThan(below.y)
+      expect((await said('Enter a payment from 1 to 60.')).y).toBeGreaterThan(below.y)
+
+      // Shut, the line says what is wrong under it.
+      await field(page, 'name').click()
+      await expect(from).toHaveCount(0)
+      await fillRate(dialog(page), 0, { rate: '4' })
+      await field(page, 'name').click()
+      await expect(rate).toHaveAccessibleDescription(/Enter a payment from 1 to 60\./)
+      await expect(line).toContainText('Enter a payment from 1 to 60.')
 
       expect(writes).toEqual([])
       expect(await loanNamed(page, name)).toBeUndefined()
       await expect(errorToasts(page)).toHaveCount(0)
     })
 
-    test('a loan is added with a rate period, changed, and deleted, and each step names it', async ({
+    test('a loan is added with a rate change, changed, and deleted, and each step names it', async ({
       page,
     }) => {
       const errors = watchErrors(page)
       const name = `zz-loan-${stamp}`
 
       await openPageAdd(page, 'add-loan-btn')
-      await field(page, 'Name').fill(name)
-      await field(page, 'Amount borrowed').fill('20000')
-      await field(page, 'Interest rate (%)').fill('6,25')
-      await field(page, 'Term (months)').fill('60')
-      await field(page, 'First payment due').fill('2026-03-01')
-      await dialog(page).getByRole('button', { name: 'Add a rate period' }).click()
-      await periodRows(page).first().getByLabel('Rate (%)', { exact: true }).fill('3,9')
-      await periodRows(page).first().getByLabel('From payment', { exact: true }).fill('13')
-      await periodRows(page).first().getByLabel('To payment', { exact: true }).fill('24')
+      await fillLoan(dialog(page), {
+        name,
+        principal: '20000',
+        rate: '6,25',
+        term: '60',
+        start: '2026-03-01',
+      })
+      await addRate(dialog(page), { rate: '3,9', from: '13', to: '24' })
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -287,17 +298,19 @@ for (const mode of MODES) {
         expect.objectContaining({ rate: 3.9, start_month: 13, end_month: 24 }),
       ])
 
-      // Changed: renamed, its rate period moved, and a second one added.
+      // Changed: renamed, its other rate changed, and one more added.
       await card(page, name).getByTestId('loans-item-menu').click()
       await page.getByTestId('loans-item-edit').click()
       await expect(dialog(page)).toBeVisible()
-      await expect(field(page, 'Name')).toHaveValue(name)
-      await expect(periodRows(page)).toHaveCount(1)
-      await field(page, 'Name').fill(`${name}-renamed`)
-      await periodRows(page).first().getByLabel('Rate (%)', { exact: true }).fill('4,1')
-      await dialog(page).getByRole('button', { name: 'Add a rate period' }).click()
-      await periodRows(page).nth(1).getByLabel('Rate (%)', { exact: true }).fill('5')
-      await periodRows(page).nth(1).getByLabel('From payment', { exact: true }).fill('37')
+      await expect(field(page, 'name')).toHaveValue(name)
+      await expect(rateLines(dialog(page))).toHaveCount(1)
+      // Shut, a rate says which payments it is for.
+      await expect(rateLines(dialog(page))).toContainText(
+        'Payments 13 to 24, interest from 1 Feb 2027'
+      )
+      await field(page, 'name').fill(`${name}-renamed`)
+      await fillRate(dialog(page), 0, { rate: '4,1' })
+      await addRate(dialog(page), { rate: '5', from: '37' })
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -307,15 +320,13 @@ for (const mode of MODES) {
         expect.objectContaining({ rate: 5, start_month: 37, end_month: null }),
       ])
 
-      // A rate period removed: the other one stays.
+      // A rate removed: the other one stays.
       await card(page, `${name}-renamed`).getByTestId('loans-item-menu').click()
       await page.getByTestId('loans-item-edit').click()
-      await expect(periodRows(page)).toHaveCount(2)
-      await periodRows(page)
-        .first()
-        .getByRole('button', { name: 'Remove this rate period' })
-        .click()
-      await expect(periodRows(page)).toHaveCount(1)
+      await expect(rateLines(dialog(page))).toHaveCount(2)
+      const goes = await fillRate(dialog(page), 0, {})
+      await goes.getByTestId('loans-form-period-remove').click()
+      await expect(rateLines(dialog(page))).toHaveCount(1)
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -325,8 +336,8 @@ for (const mode of MODES) {
 
       // A new loan opened after that edit starts empty.
       await openPageAdd(page, 'add-loan-btn')
-      await expect(field(page, 'Name')).toHaveValue('')
-      await expect(periodRows(page)).toHaveCount(0)
+      await expect(field(page, 'name')).toHaveValue('')
+      await expect(rateLines(dialog(page))).toHaveCount(0)
       await dialog(page).getByRole('button', { name: 'Cancel' }).click()
 
       // Deleted from the card's menu, once it is confirmed.

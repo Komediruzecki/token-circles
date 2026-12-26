@@ -9,6 +9,7 @@
  * network, so there the visible outcome is the whole check.
  */
 import { choose, pickKind, setAmount, setDay } from '../line-form'
+import { fillLoan } from '../loan-form'
 import { openPageAdd, pressInMenu } from '../test-helpers'
 import {
   acceptConfirm,
@@ -405,11 +406,13 @@ for (const [pass, test] of both) {
       const addGets = await getsDuring(m, LOANS, async () => {
         await openPageAdd(page, 'add-loan-btn')
         await expect(modal).toBeVisible()
-        await modal.getByPlaceholder('e.g., Auto Loan, Student Loan').fill(name)
-        await modal.getByPlaceholder('15000.00').fill('12000')
-        await modal.getByPlaceholder('5.5').fill('4')
-        await modal.getByTestId('loans-form-term').fill('48')
-        await modal.getByTestId('loans-form-start-date').fill(localIso(-30))
+        await fillLoan(modal, {
+          name,
+          principal: '12000',
+          rate: '4',
+          term: '48',
+          start: localIso(-30),
+        })
         await modal.locator('button[type="submit"]').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
         await expect(loan).toHaveCount(1)
@@ -420,7 +423,7 @@ for (const [pass, test] of both) {
         await loan.getByTestId('loans-item-menu').click()
         await page.getByTestId('loans-item-edit').click()
         await expect(modal).toBeVisible()
-        await modal.getByPlaceholder('15000.00').fill('15000')
+        await fillLoan(modal, { principal: '15000' })
         await modal.locator('button[type="submit"]').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
         await expect(loan.getByTestId('loans-item-principal')).toHaveText(money(15000))

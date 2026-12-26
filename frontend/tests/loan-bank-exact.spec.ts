@@ -13,6 +13,8 @@
  * 390x655 and 1280x800: no sideways scroll, fingertip targets on a phone, nothing clipped.
  */
 import { expect, test } from '@playwright/test'
+import { choose, expectValue, setAmount, setDay, sheetAtRest } from './line-form'
+import { addRate, fillLoan } from './loan-form'
 import { gotoServerless, login, navigateToRoute, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -55,20 +57,18 @@ const WIDTHS = [
 ] as const
 
 const dialog = (page: Page): Locator => page.getByTestId('loans-modal')
-const field = (page: Page, label: string): Locator =>
-  dialog(page).getByLabel(label, { exact: true })
-/** The "i" beside a field's label: its name is what it explains. */
-const explained = (page: Page, field: string): Locator =>
-  dialog(page).getByTestId(`loans-form-${field}-info`)
+/** A question of the dialog, by the end of its test id. */
+const field = (page: Page, id: string): Locator => dialog(page).getByTestId(`loans-form-${id}`)
+/** The "i" beside a question: its name is what it explains. */
+const explained = (page: Page, id: string): Locator => field(page, `${id}-info`)
 const submit = (page: Page) => dialog(page).locator('button[type="submit"]').click()
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 
-/** The labels of the details each type asks for, in the order they show. */
-const RESIDUAL = 'Residual value'
-const PAYOUT = 'Payout date (optional)'
-const INTEREST_ONLY = 'Interest-only months (optional)'
-const METHOD = 'Monthly rate'
-const ROUNDING = 'Round to the cent each month, as the bank does'
+/** The details the types ask for, in the order they show. */
+const DETAILS = ['residual', 'payout', 'interest-only', 'method', 'rounding'] as const
+/** Chooses the loan's type by its value. */
+const setType = (page: Page, value: string) =>
+  choose(dialog(page), 'loans-form-type', { value }).then(() => undefined)
 
 type Method = 'GET' | 'POST' | 'DELETE'
 
@@ -175,65 +175,61 @@ for (const mode of MODES) {
         await openPageAdd(page, 'add-loan-btn')
         await expect(dialog(page)).toBeVisible()
 
-        // The basic form is as it was: the section is shut and asks for nothing.
-        const toggle = dialog(page).getByTestId('loans-form-bank-toggle')
-        await expect(toggle).toHaveText('Match my bank to the cent')
-        await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-        await expect(field(page, 'Loan type')).toHaveCount(0)
+        // The basic form asks for nothing of it: there is a button for it under the line.
+        const matchBank = dialog(page).getByTestId('line-add-repayment_type')
+        await expect(matchBank).toHaveText('Match my bank to the cent')
+        await expect(field(page, 'type')).toHaveCount(0)
 
-        // Opened, it asks for the type first, and nothing else until there is one.
-        await toggle.click()
-        await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-        await expect(field(page, 'Loan type')).toHaveValue('')
+        // Pressed, it asks for the type first, and nothing else until there is one.
+        await matchBank.click()
+        await expect(matchBank).toHaveCount(0)
+        await expectValue(field(page, 'type'), '')
         await expect(explained(page, 'type')).toHaveAccessibleName(
           /annuity, annuity with a residual value, or equal principal/
         )
-        for (const label of [RESIDUAL, PAYOUT, INTEREST_ONLY, METHOD, ROUNDING]) {
-          await expect(field(page, label), label).toHaveCount(0)
-        }
-        await expect(dialog(page).getByRole('button', { name: 'Tell us about it' })).toBeVisible()
+        for (const id of DETAILS) await expect(field(page, id), id).toHaveCount(0)
+        await expect(field(page, 'bank-ask').getByRole('button', { name: 'Tell us' })).toBeVisible()
 
         // Each type asks for what it needs, each detail saying where the plan shows it.
-        await field(page, 'Loan type').selectOption('annuity_residual')
+        await setType(page, 'annuity_residual')
         await expect(explained(page, 'residual')).toHaveAccessibleName(/residual value/)
         await expect(explained(page, 'payout')).toHaveAccessibleName(/paid the loan out/)
         await expect(explained(page, 'interest-only')).toHaveAccessibleName(/only interest/)
         await expect(explained(page, 'method')).toHaveAccessibleName(/proportional or conformal/)
-        await expect(field(page, ROUNDING)).toBeChecked()
-        await expect(dialog(page).getByTestId('loans-form-bank-how')).toContainText(
-          "Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet"
+        await expect(field(page, 'rounding')).toBeChecked()
+        await expect(field(page, 'bank-how')).toHaveAccessibleName(
+          /Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet/
         )
-        await field(page, 'Loan type').selectOption('annuity')
-        await expect(field(page, RESIDUAL)).toHaveCount(0)
-        await expect(field(page, PAYOUT)).toBeVisible()
-        await field(page, 'Loan type').selectOption('equal_principal')
-        await expect(field(page, RESIDUAL)).toHaveCount(0)
-        await field(page, 'Loan type').selectOption('annuity_residual')
+        await setType(page, 'annuity')
+        await expect(field(page, 'residual')).toHaveCount(0)
+        await expect(field(page, 'payout')).toBeVisible()
+        await setType(page, 'equal_principal')
+        await expect(field(page, 'residual')).toHaveCount(0)
+        await setType(page, 'annuity_residual')
 
-        await field(page, 'Name').fill(name)
-        await field(page, 'Amount borrowed').fill('100000')
-        await field(page, 'Interest rate (%)').fill('3')
-        await field(page, 'Term (months)').fill('120')
-        await field(page, 'First payment due').fill('2040-02-15')
-        await field(page, PAYOUT).fill('2040-01-08')
+        await fillLoan(dialog(page), {
+          name,
+          principal: '100000',
+          rate: '3',
+          term: '120',
+          start: '2040-02-15',
+        })
+        await setDay(field(page, 'payout'), '2040-01-08')
 
         // A residual as large as the loan is refused under its field.
-        await field(page, RESIDUAL).fill('100000')
+        await setAmount(field(page, 'residual'), '100000')
         await submit(page)
-        await expect(field(page, RESIDUAL)).toHaveAttribute('aria-invalid', 'true')
-        await expect(field(page, RESIDUAL)).toHaveAccessibleDescription(
+        await expect(field(page, 'residual')).toHaveAttribute('aria-invalid', 'true')
+        await expect(field(page, 'residual')).toHaveAccessibleDescription(
           /Keep the residual value below the amount borrowed\./
         )
-        await field(page, RESIDUAL).fill('30000')
+        await setAmount(field(page, 'residual'), '30000')
         // A rate change, for an "i" of its own.
-        await dialog(page).getByRole('button', { name: 'Add a rate period' }).click()
-        const period = dialog(page).getByTestId('loans-form-rate-period').first()
-        await period.getByLabel('Rate (%)', { exact: true }).fill('4.2')
-        await period.getByLabel('From payment', { exact: true }).fill('25')
+        const change = await addRate(dialog(page), { rate: '4.2', from: '25' })
         // The day on the plan is the day on the screen: payment 25's interest runs from 15 Jan.
-        await expect(
-          period.getByLabel('From payment', { exact: true })
-        ).toHaveAccessibleDescription('Due 15 Feb 2042, on interest from 15 Jan 2042.')
+        await expect(change.getByTestId('loans-form-period-from')).toHaveAccessibleDescription(
+          'Due 15 Feb 2042, on interest from 15 Jan 2042.'
+        )
         await expect(explained(page, 'periods')).toHaveAccessibleName(
           /A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr\.$/
         )
@@ -336,13 +332,10 @@ for (const mode of MODES) {
           .getByTestId('loans-item-menu')
           .click()
         await page.getByTestId('loans-item-edit').click()
-        await expect(dialog(page).getByTestId('loans-form-bank-toggle')).toHaveAttribute(
-          'aria-expanded',
-          'true'
-        )
-        await expect(field(page, 'Loan type')).toHaveValue('annuity_residual')
-        await expect(field(page, RESIDUAL)).toHaveValue('30000')
-        await field(page, 'Loan type').selectOption('')
+        // The bank's questions are there from the start for a loan that has answers to them.
+        await expectValue(field(page, 'type'), 'annuity_residual')
+        await expectValue(field(page, 'residual'), '30000')
+        await setType(page, '')
         await submit(page)
         await expect(dialog(page)).toHaveCount(0)
         expect(await loanNamed(page, name)).toMatchObject({
@@ -373,57 +366,53 @@ test.describe('Match my bank to the cent fits the screen', () => {
         await leaveOnboarding(page)
         await gotoServerless(page, 'loans', 'loans-header')
         await openPageAdd(page, 'add-loan-btn')
-        await dialog(page).getByTestId('loans-form-bank-toggle').click()
-        await field(page, 'Loan type').selectOption('annuity_residual')
-        const section = dialog(page).getByTestId('loans-form-bank')
-        await expect(field(page, RESIDUAL)).toBeVisible()
-        await expectNoSidewaysScroll(page, 'the dialog with the section open')
+        await dialog(page).getByTestId('line-add-repayment_type').click()
+        await setType(page, 'annuity_residual')
+        await addRate(dialog(page), { rate: '4.2', from: '25' })
+        await expect(field(page, 'residual')).toBeVisible()
+        await sheetAtRest(dialog(page))
+        await expectNoSidewaysScroll(page, 'the dialog with every question open')
 
-        const measured = await section.evaluate((root) => {
-          const sheet = root.closest('[data-test-id="loans-modal"]')!.firstElementChild!
-          const overflowing = sheet.scrollWidth - sheet.clientWidth
-          const controls = [
-            ...root.querySelectorAll<HTMLElement>('button, select, input:not([type="checkbox"])'),
-          ].map((el) => {
-            const box = el.getBoundingClientRect()
-            return {
-              what: el.textContent?.trim() || el.getAttribute('aria-label') || el.id,
-              h: box.height,
-              w: box.width,
-            }
-          })
-          // The checkbox is pressed through its label, on the same row.
-          const check = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-          const label = check.labels![0].getBoundingClientRect()
-          const clipped = [...root.querySelectorAll<HTMLElement>('label, span, p, button')]
-            .filter(
-              (el) =>
-                el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible'
+        const measured = await dialog(page).evaluate((sheet) => {
+          const shown = (el: HTMLElement) => el.checkVisibility() && el.getClientRects().length > 0
+          const all = (what: string) => [...sheet.querySelectorAll<HTMLElement>(what)].filter(shown)
+          // What is pressed can be larger than what is drawn: a field's whole row is its label, and a small
+          // button has more room around it (::before, or ::after for an "i").
+          const target = (el: HTMLElement) => {
+            const around = ['::before', '::after'].map((which) => {
+              const more = getComputedStyle(el, which)
+              const grown = more.content !== 'none' && more.position === 'absolute'
+              return grown ? parseFloat(more.height) || 0 : 0
+            })
+            const row = el.matches('input, textarea') ? el.closest('label') : null
+            return Math.max(
+              el.getBoundingClientRect().height,
+              row?.getBoundingClientRect().height ?? 0,
+              ...around
             )
-            .map((el) => el.textContent?.trim())
-          // A select shows its chosen option on one line: every option has to fit the box.
-          const pen = document.createElement('canvas').getContext('2d')!
-          for (const select of root.querySelectorAll('select')) {
-            const style = getComputedStyle(select)
-            pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-            const room =
-              select.clientWidth -
-              parseFloat(style.paddingLeft) -
-              parseFloat(style.paddingRight) -
-              20
-            for (const option of select.options) {
-              if (pen.measureText(option.text).width > room) clipped.push(option.text)
-            }
           }
-          const edges = [...root.querySelectorAll<HTMLElement>('select, input, label, p')].map(
-            (el) => el.getBoundingClientRect().right
-          )
+          // The part that scrolls: the questions, between the title and the buttons.
+          const scrolls = [...sheet.querySelectorAll<HTMLElement>('form > *')].find((el) =>
+            ['auto', 'scroll'].includes(getComputedStyle(el).overflowY)
+          )!
           return {
-            overflowing,
-            controls,
-            checkRow: label.height,
-            clipped,
-            rightmost: Math.max(...edges),
+            overflowing: scrolls.scrollWidth - scrolls.clientWidth,
+            controls: all('button, input, textarea').map((el) => ({
+              what: el.dataset.testId || el.getAttribute('aria-label') || el.textContent?.trim(),
+              h: target(el),
+            })),
+            clipped: all('label, span, p, button')
+              .filter((el) => el.children.length === 0 && (el.textContent ?? '').trim() !== '')
+              .filter(
+                (el) =>
+                  el.scrollWidth > el.clientWidth + 1 &&
+                  el.clientWidth > 1 &&
+                  !['visible', 'inline'].includes(getComputedStyle(el).overflowX)
+              )
+              .map((el) => el.textContent?.trim()),
+            rightmost: Math.max(
+              ...all('button, input, textarea, p').map((el) => el.getBoundingClientRect().right)
+            ),
             sheetRight: sheet.getBoundingClientRect().right,
           }
         })
@@ -436,7 +425,6 @@ test.describe('Match my bank to the cent fits the screen', () => {
           for (const control of measured.controls) {
             expect(control.h, `${control.what} height`).toBeGreaterThanOrEqual(44)
           }
-          expect(measured.checkRow, 'the rounding row').toBeGreaterThanOrEqual(44)
         }
       })
     })

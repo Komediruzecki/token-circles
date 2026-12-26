@@ -13,6 +13,7 @@
  * 14 months sooner, saving 5,236.32 in interest, or instead lowers the installment from 1,060.66
  * to 945.48 from payment 13, saving 2,438.66. Only the month names depend on the date.
  */
+import { fillLoan } from '../loan-form'
 import { openPageAdd } from '../test-helpers'
 import { money, reloadOn } from './follow-helpers'
 import { both, expect } from './release-fixtures'
@@ -99,11 +100,7 @@ for (const [pass, test] of both) {
       await test.step('add the loan through the form', async () => {
         await openPageAdd(page, 'add-loan-btn')
         await expect(modal).toBeVisible()
-        await modal.getByPlaceholder('e.g., Auto Loan, Student Loan').fill(name)
-        await modal.getByPlaceholder('15000.00').fill('100000')
-        await modal.getByPlaceholder('5.5').fill('5')
-        await modal.getByTestId('loans-form-term').fill('120')
-        await modal.getByTestId('loans-form-start-date').fill(start)
+        await fillLoan(modal, { name, principal: '100000', rate: '5', term: '120', start })
         await modal.locator('button[type="submit"]').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
         const card = loanCard(page, name)

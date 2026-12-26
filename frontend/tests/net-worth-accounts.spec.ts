@@ -9,7 +9,7 @@
 import { expect, test } from '@playwright/test'
 import { aSpaceOnly, go } from './circles-fixture'
 import { viaApp } from './form-errors-helpers'
-import { choicesOf, choose, setAmount } from './line-form'
+import { choicesOf, choose, ensureLine, expectValue, setAmount } from './line-form'
 import { openPageAdd } from './test-helpers'
 import type { Page } from '@playwright/test'
 
@@ -207,15 +207,15 @@ test.describe('net worth with loans and a home on Accounts', () => {
     await go(page, `loans/${loan}/compare`)
     await page.getByTestId('loans-detail-edit').click()
     const form = page.getByTestId('loans-modal')
-    await expect(form.getByTestId('loans-form-property')).toHaveValue(/\d+/)
+    await expectValue(form.getByTestId('loans-form-property'), /\d+/)
     const toggle = form.getByTestId('loans-form-in-net-worth')
     await expect(toggle).toBeChecked()
     await expect(form).toContainText('Sample Flat with it')
-    // The switch sits above "Match my bank to the cent".
+    // The switch sits above the questions of "Match my bank to the cent", which this loan has answers to.
     const switchBox = (await toggle.boundingBox())!
-    const bankBox = (await form.getByTestId('loans-form-bank-toggle').boundingBox())!
+    const bankBox = (await form.getByTestId('loans-form-type').boundingBox())!
     expect(switchBox.y).toBeLessThan(bankBox.y)
-    await form.getByTestId('loans-form-bank-toggle').scrollIntoViewIfNeeded()
+    await form.getByTestId('loans-form-type').scrollIntoViewIfNeeded()
     await shootWidths(page, 'loan-form')
     // Off, the home goes out with it.
     await toggle.click()
@@ -416,7 +416,8 @@ test.describe('net worth with loans and a home on Accounts', () => {
     const form = page.getByTestId('loans-modal')
     const toggle = form.getByTestId('loans-form-in-net-worth')
     await expect(toggle).not.toBeChecked()
-    await form.getByTestId('loans-form-property').selectOption(String(flat))
+    await ensureLine(form, 'property_account_id', form.getByTestId('loans-form-property'))
+    await choose(form, 'loans-form-property', { value: String(flat) })
     await expect(toggle).toBeChecked()
     await form.getByRole('button', { name: /Save/ }).click()
     await expect(form).toHaveCount(0)
