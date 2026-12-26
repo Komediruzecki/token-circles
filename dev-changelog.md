@@ -406,6 +406,9 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **The script every page waits for is 99.5 kB gzip**, of 100.00. It had 100 bytes left, and a new chunk takes about 40 for
   its name. `shared/receiptFiles.ts` (1.1 kB) is loaded by the one method of `core/api.ts` that uses it, and
   `formatShortCurrency` is in `core/shortCurrency.ts`.
+- **A press that began in a form doesn't shut it** (`utils/pressBeside.ts`). The browser clicks what the press and its
+  end are both in: a name selected with the mouse and let go beside the sheet was a click on the ground, which shut the
+  form. The step-up dialog already told the two apart (`ReauthDialog.tsx`).
 
 ### A loan and what goes with it on the line
 
