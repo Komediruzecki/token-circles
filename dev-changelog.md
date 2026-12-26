@@ -373,6 +373,7 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **A new tag takes the next of the five category colours** (`defaultTagColor`, `shared/tagSchema.ts`), in the app, the
   API and the MCP endpoint alike. It was a colour out of a list of its own.
 - **Housing's due month and day are one question** and two fields of the body still. A refusal of either is said there.
+  It starts on the next 1st, where it was this month's, past on all but one day.
 - **Merging a buy into a holding is an answer of the form** (`with_held`), asked once its ticker names one. It was
   `showChoice` after the submit, which the entry queue alone uses now.
 - **A transfer between profiles is `features/profileTransferForm.ts`.** An account says which profile it is in, and To
