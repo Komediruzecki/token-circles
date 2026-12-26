@@ -17,7 +17,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { formatDate } from '../../../../shared/dateFormat'
 import { HOUSING_MESSAGES as M } from '../../../../shared/housingSchema'
 import { refusalOf } from '../../../../shared/refusal'
-import { answer, asked, choicesOf, saidOf, type, valueOf } from '../../components/lineForm/testing'
+import { answer, asked, choicesOf, saidOf, type } from '../../components/lineForm/testing'
 import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
@@ -25,6 +25,7 @@ import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import { localMonth, localToday } from '../../utils/period'
+import { createHousingForm } from '../housingForm'
 import type { apiPost as ApiPost } from '../../core/api'
 
 /** Set to a refusal to have the next POST answer it, as a newer runtime would. */
@@ -172,9 +173,28 @@ describe('adding a housing expense', () => {
     expect(saidOf(field('Monthly amount'))).toBe(M.amount)
   })
 
+  it('offers the next 1st there is as the day it falls due', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      for (const [today, due] of [
+        ['2026-12-26', '2027-01-01'],
+        ['2026-12-01', '2026-12-01'],
+        ['2026-02-02', '2026-03-01'],
+      ] as const) {
+        vi.setSystemTime(new Date(`${today}T10:00:00`))
+        const form = createHousingForm({ onSaved: () => {} })
+        expect(form.values.due).toBe(due)
+        form.set('due', '')
+        form.open()
+        expect(form.values.due).toBe(due)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('adds an expense with a comma for the cents, due this month, says so, and closes', async () => {
     await openDialog()
-    expect(valueOf(field('Due date'))).toBe(`${localMonth()}-01`)
     type(field('Name'), 'Flat on the corner')
     type(field('Monthly amount'), '850,50')
     type(field('Due date'), `5 ${formatDate(localToday(), 'dayMonth').replace(/[\d.\s]/g, '')}`)

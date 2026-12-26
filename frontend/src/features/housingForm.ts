@@ -9,6 +9,7 @@
  * question here, a day, and two fields of the body, its month and its day: what either is refused for is
  * said at that question.
  */
+import { shiftMonth } from '../../../shared/calendarMonths'
 import { calendarDay, formatDate } from '../../../shared/dateFormat'
 import { checkHousingCreate } from '../../../shared/housingSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
@@ -32,18 +33,24 @@ export interface HousingFormValues {
 }
 
 export type HousingForm = Form<HousingFormValues> & {
-  /** Fill the form for a new expense: rent, due on the 1st of this month. */
+  /** Fill the form for a new expense: rent, due on the next 1st. */
   open: () => void
 }
 
 /** This month on the person's calendar, 1 to 12. */
 const thisMonth = (): number => Number(localMonth().slice(5, 7))
 
+/** The next 1st there is: today, or next month's. */
+function nextFirst(): string {
+  const today = localToday()
+  return today.endsWith('-01') ? today : `${shiftMonth(today.slice(0, 7), 1)}-01`
+}
+
 const blank = (): HousingFormValues => ({
   type: 'rent',
   property_name: '',
   monthly_amount: '',
-  due: `${localMonth()}-01`,
+  due: nextFirst(),
   autopay: false,
   notes: '',
 })
