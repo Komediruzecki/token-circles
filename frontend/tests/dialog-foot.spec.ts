@@ -7,16 +7,11 @@ import { atRest, gotoServerless } from './test-helpers'
  * high: over the last field once the form was scrolled down, with fields going by below them.
  */
 test.describe('the buttons of a dialog taller than the window', () => {
-  test.use({ viewport: { width: 1280, height: 400 } })
+  test.use({ viewport: { width: 1280, height: 260 } })
 
   test('stay at its lower edge, and cover no field at the end', async ({ page }) => {
-    await gotoServerless(page, 'dashboard', 'dashboard-header')
-    await page.evaluate(() => {
-      window.location.hash = 'people'
-    })
-    await page.getByTestId('person-row-toggle').first().click()
-    await page.getByTestId('person-panel-menu').click()
-    await page.getByTestId('person-edit-btn').click()
+    await gotoServerless(page, 'bills', 'bills-header')
+    await page.locator('[data-test-id^="row-mark-paid-"]:visible').first().click()
     const dialog = page.locator('[role="dialog"][aria-modal="true"]')
     await expect(dialog).toBeVisible()
     await atRest(page)

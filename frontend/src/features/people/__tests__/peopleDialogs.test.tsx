@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Refusal, sentTo, serverSays } from '../../../__tests__/fakeServer'
 import { byId, click, draw, press, setTheStage, settle, type } from '../../../__tests__/scenes'
-import { answerTo, asked, give } from '../../../components/lineForm/testing'
+import { answerTo, asked, give, saidOf } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { toasts } from '../../../core/toastStore'
 import type { Answer } from '../../../__tests__/fakeServer'
@@ -155,9 +155,22 @@ describe('loan rows that name nobody', () => {
     expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_id: 2 }])
   })
 
+  it('go to somebody new who was typed but not added, not to whoever was chosen before', async () => {
+    await onThePage([PIA, BEN], ANSWERS)
+    await assign()
+    await answer('name-person-modal', 'Person', '2')
+    await press('name-person-new')
+    await type('[data-test-id="name-person-new-name"]', 'Kai')
+    await press('name-person-submit')
+    expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_name: 'Kai' }])
+  })
+
   it('go to the first person there is by the name alone, without the spaces round it', async () => {
     await onThePage([], ANSWERS)
     await assign()
+    await press('name-person-submit')
+    expect(saidOf(byId('name-person-new-input')!)).not.toBe('')
+    expect(sentTo(ASSIGN)).toEqual([])
     await type('[data-test-id="name-person-new-input"]', ' Kai ')
     await press('name-person-submit')
     expect(sentTo(ASSIGN)).toEqual([{ ids: [201], person_name: 'Kai' }])
@@ -303,8 +316,11 @@ describe('a person who is changed', () => {
     expect(sentTo(EDIT)).toEqual([{ note: 'From school' }])
   })
 
-  it('sends what changed, and after an answer that never came all of it', async () => {
-    await onThePage([PIA, BEN], { [EDIT]: 'lost' })
+  it.each<[string, Answer]>([
+    ['without an answer', 'lost'],
+    ['to a server that broke off', new Refusal(500, { error: 'Something went wrong.' })],
+  ])('sends what changed, and again what was sent before %s', async (_how, said) => {
+    await onThePage([PIA, BEN], { [EDIT]: said })
     await fromMenu('person-edit-btn')
     // Their note is on the line, the profile they have none of waits under it.
     expect(answerTo(byId('person-modal'), 'Note')).toBe('From work')
@@ -312,10 +328,40 @@ describe('a person who is changed', () => {
     await press('person-save-btn')
     expect(sentTo(EDIT)).toEqual([{ name: 'Pia Example' }])
 
-    // The first may have landed, so putting the old name back has to be said.
+    // The first may have landed, so putting the old name back has to be said. Of the note nothing was said:
+    // another tab may have changed it since.
     await answer('person-modal', 'Name', 'Pia')
     await press('person-save-btn')
-    expect(sentTo(EDIT)[1]).toEqual({ name: 'Pia', note: 'From work', linked_profile_id: null })
+    expect(sentTo(EDIT)[1]).toEqual({ name: 'Pia' })
+  })
+
+  it('sends only what changed after a refusal, which wrote nothing', async () => {
+    const taken = new Refusal(409, { error: 'Taken.', fields: { name: 'Taken.' } })
+    await onThePage([PIA, BEN], { [EDIT]: taken })
+    await fromMenu('person-edit-btn')
+    await answer('person-modal', 'Name', 'Ben')
+    await press('person-save-btn')
+    expect(saidOf(asked(byId('person-modal'), 'Name'))).toBe('Taken.')
+    await answer('person-modal', 'Name', 'Pia')
+    await answer('person-modal', 'Note', 'From school')
+    await press('person-save-btn')
+    expect(sentTo(EDIT)).toEqual([{ name: 'Ben' }, { note: 'From school' }])
+  })
+
+  it('is asked for a name only: a note of any length and a profile are left empty as one likes', async () => {
+    await onThePage([PIA, BEN])
+    await fromMenu('person-edit-btn')
+    await press('line-add-linked_profile_id')
+    const [name, note, profile] = ['Name', 'Note', 'Household profile'].map((question) =>
+      asked(byId('person-modal'), question)
+    )
+    const required = (el: HTMLElement) =>
+      el.hasAttribute('required') || el.getAttribute('aria-required') === 'true'
+    expect([name!, note!, profile!].map(required)).toEqual([true, false, false])
+    expect(name!.getAttribute('autocapitalize')).toBe('words')
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    note!.dispatchEvent(enter)
+    expect(enter.defaultPrevented, 'a new line of the note').toBe(false)
   })
 })
 

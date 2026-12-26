@@ -1,6 +1,6 @@
 /**
- * Record money, from a person's open row: what happened (one track, the likeliest first), how much, in
- * which currency, when, on which account, and what to call it. It is saved as a row in a category that
+ * Record money, from a person's open row: what happened (a switch at the top, the likeliest first), how much,
+ * in which currency, when, on which account, and what to call it. It is saved as a row in a category that
  * holds loans, which is made on the way when there is none yet.
  *
  * GIVEN something is open with them
@@ -11,6 +11,7 @@
 import { batch, createMemo } from 'solid-js'
 import { shortSymbol } from '../../../../shared/i18n/format'
 import { loanCategoryDefaults, pickLoanCategoryName } from '../../../../shared/peopleLedger'
+import { isCalendarDate, TRANSACTION_MESSAGES as ENTRY } from '../../../../shared/transactionSchema'
 import { createForm } from '../../components/form'
 import {
   AmountMark,
@@ -109,7 +110,8 @@ export default function RecordMoneySheet(props: RecordMoneySheetProps) {
     check: (values) => {
       const errors: FieldErrors = {}
       if ((readAmount(values.amount) ?? 0) <= 0) errors.amount = PEOPLE.amountNeeded
-      if (!values.date.trim()) errors.date = PEOPLE.dateNeeded
+      const date = values.date.trim()
+      if (!isCalendarDate(date)) errors.date = date === '' ? PEOPLE.dateNeeded : ENTRY.date
       if (!parseInt(values.account_id, 10)) errors.account_id = PEOPLE.accountNeeded
       return errors
     },
