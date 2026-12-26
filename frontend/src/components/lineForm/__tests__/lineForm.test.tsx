@@ -19,6 +19,7 @@ import {
   TextLine,
 } from '../index'
 import { answer, answerTo, asked, choicesOf, give, saidOf, shownOf, type } from '../testing'
+import { lowSheet, windowWithKeys } from './lowSheet'
 import type { Choice, NewChoice } from '../index'
 
 const TODAY = '2026-12-10'
@@ -398,6 +399,44 @@ describe('a choice pressed with a finger', () => {
     expect(focused()).toBe(asked(host, 'Amount'))
   })
 
+  it('opens a choice after it only once it has landed: there is no keyboard to be in time for', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    mount({ initial: { name: 'Rent', amount: '12' } })
+    asked(host, 'Repeats').click()
+    options()[0]!.click()
+    expect(asked(host, 'Due date').closest('[data-line]')!.contains(focused())).toBe(false)
+    landed()
+    expect(open()).toBe('due')
+    expect(asked(host, 'Due date').closest('[data-line]')!.contains(focused())).toBe(true)
+  })
+
+  it('has that field in sight when the keyboard comes before the answer has landed', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    const turn = windowWithKeys()
+    const went = lowSheet(host, (el) => (el.dataset.line === 'amount' ? 500 : 0))
+    dispose = render(Pair, host)
+    asked(host, 'Category').click()
+    options()[1]!.click()
+    turn(400)
+    expect(open()).toBe('category')
+    expect(went).toEqual([{ top: 500, behavior: 'auto' }])
+  })
+
+  it('waits with its landing while something is pressed, and lets that press decide', () => {
+    dispose = render(Pair, host)
+    const press = (kind: string) => host.dispatchEvent(new Event(kind, { bubbles: true }))
+    asked(host, 'Category').click()
+    options()[1]!.click()
+    // A finger goes down on something else before the answer has landed: nothing moves under it.
+    press('pointerdown')
+    landed()
+    expect(open()).toBe('category')
+    press('pointerup')
+    landed()
+    expect(open()).toBeUndefined()
+    expect(at()).toBe('amount')
+  })
+
   it('leaves it to the end of its landing under a mouse', () => {
     dispose = render(Pair, host)
     asked(host, 'Category').click()
@@ -765,29 +804,10 @@ describe('choices', () => {
 describe('a sheet lower than its questions', () => {
   // Safari lets go of a smooth scroll when a field's text is selected in the same frame, and the press on a
   // day selects it: on a phone on its side the calendar opened under the foot.
-  const lowSheet = () => {
-    const sheet = host.parentElement!
-    sheet.style.overflowY = 'auto'
-    const size = (name: string, of: (el: HTMLElement) => unknown) =>
-      vi.spyOn(HTMLElement.prototype, name as 'offsetTop', 'get').mockImplementation(function (
-        this: HTMLElement
-      ) {
-        return of(this) as number
-      })
-    size('offsetParent', (el) => (el === sheet ? null : sheet))
-    size('offsetTop', (el) => (el.dataset.line === 'due' ? 500 : 0))
-    size('offsetHeight', () => 300)
-    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(900)
-    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
-    const went: unknown[] = []
-    sheet.scrollTo = ((to: unknown) => went.push(to)) as typeof sheet.scrollTo
-    return went
-  }
-
   it('goes to the question pressed in a frame of its own', () => {
     const frames: FrameRequestCallback[] = []
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
-    const went = lowSheet()
+    const went = lowSheet(host, (el) => (el.dataset.line === 'due' ? 500 : 0))
     mount({ initial: { due: '2026-12-20' } })
     asked(host, 'Due date').focus()
     asked(host, 'Due date').click()
@@ -798,13 +818,8 @@ describe('a sheet lower than its questions', () => {
 
   it('keeps the question one is at in sight as the keyboard comes up, and lets one be as it goes', () => {
     vi.stubGlobal('requestAnimationFrame', () => 0)
-    const view = Object.assign(new EventTarget(), { height: 800 })
-    vi.stubGlobal('visualViewport', view)
-    const went = lowSheet()
-    const turn = (height: number) => {
-      view.height = height
-      view.dispatchEvent(new Event('resize'))
-    }
+    const turn = windowWithKeys()
+    const went = lowSheet(host, (el) => (el.dataset.line === 'due' ? 500 : 0))
     mount({ initial: { due: '2026-12-20' } })
     turn(400)
     expect(went, 'at no question yet').toEqual([])
@@ -813,6 +828,90 @@ describe('a sheet lower than its questions', () => {
     expect(went).toEqual([])
     turn(400)
     expect(went).toEqual([{ top: 500, behavior: 'auto' }])
+  })
+
+  it('stands at its end, not past it, before what a shut list leaves slides up', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    mount({ initial: { due: '2026-12-20' } })
+    asked(host, 'Category').click()
+    lowSheet(host, (el) =>
+      el.dataset.line === 'autopay' ? (open() === 'category' ? 640 : 340) : 0
+    )
+    const sheet = host.parentElement!
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() =>
+      open() === 'category' ? 900 : 600
+    )
+    sheet.scrollTop = 650
+    const slides: [string | undefined, string][] = []
+    HTMLElement.prototype.animate = function (this: HTMLElement, steps: unknown) {
+      const first = (steps as Keyframe[])[0]!
+      if (this.dataset.line && first.transform)
+        slides.push([this.dataset.line, String(first.transform)])
+      return {} as Animation
+    }
+    asked(host, 'Autopay').click()
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+    expect(open()).toBeUndefined()
+    expect(sheet.scrollTop).toBe(400)
+    // 250 px less to scroll, and 300 px less over it: it slides the 50 px it is seen to move.
+    expect(slides).toContainEqual(['autopay', 'translateY(50px)'])
+    expect(slides).toContainEqual(['name', 'translateY(-250px)'])
+    sheet.scrollTop = 0
+  })
+
+  it('is looked at again once all stands still, unless the person has scrolled on', async () => {
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(0)
+      return 0
+    })
+    mount({ initial: { due: '2026-12-20' } })
+    const went = lowSheet(host, (el) =>
+      el.dataset.line === 'autopay' && open() !== 'category' ? 500 : 0
+    )
+    let still = () => {}
+    const finished = () =>
+      new Promise<void>((done) => {
+        still = done
+      })
+    let slide = finished()
+    HTMLElement.prototype.animate = () => ({ finished: slide }) as unknown as Animation
+    const goes = async (by?: Event) => {
+      asked(host, 'Category').click()
+      went.length = 0
+      slide = finished()
+      asked(host, 'Autopay').click()
+      expect(went).toEqual([{ top: 500, behavior: 'smooth' }])
+      if (by) window.dispatchEvent(by)
+      still()
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+      return went.length
+    }
+    // The browser stopped short of it (the sheet here never moves), so it is sent there once more.
+    expect(await goes()).toBe(2)
+    expect(await goes(new Event('wheel'))).toBe(1)
+    expect(await goes(new Event('pointerdown'))).toBe(1)
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+  })
+
+  it('keeps the field itself in sight when its list is higher than what is left', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    const turn = windowWithKeys()
+    const went = lowSheet(host, (el) => (el.dataset.testId === 'new-category-name' ? 450 : 0))
+    mount({
+      add: {
+        label: 'New',
+        ask: 'Its name',
+        testId: 'new-category',
+        make: async () => ({ value: 'x' }),
+      },
+    })
+    asked(host, 'Category').click()
+    host.querySelector<HTMLElement>('[data-test-id="new-category"]')!.click()
+    expect(focused().dataset.testId).toBe('new-category-name')
+    turn(400)
+    expect(went.at(-1)).toEqual({ top: 450, behavior: 'auto' })
   })
 })
 
@@ -986,6 +1085,32 @@ describe('a day', () => {
       name: 'Last day',
       last: true,
     })
+  })
+
+  it('offered from days of its own has today among them once', () => {
+    dispose = render(() => {
+      form = makeForm({})
+      return (
+        <LineForm start={false}>
+          <DateLine
+            form={form}
+            name="due"
+            label="Due date"
+            icon={<LineIcon name="date" />}
+            looks="ahead"
+            days={[TODAY, '2026-12-20']}
+            testId="due"
+            value={form.values.due}
+            onInput={(value) => form.set('due', value)}
+          />
+        </LineForm>
+      )
+    }, host)
+    asked(host, 'Due date').click()
+    const offered = [...host.querySelectorAll('[data-test-id="due-calendar"] button')]
+      .filter((button) => !button.hasAttribute('data-value') && !button.hasAttribute('aria-label'))
+      .map((button) => button.textContent)
+    expect(offered).toEqual(['Today', '20 Dec'])
   })
 
   it('that is months or years away is offered as such, on a day that month has', () => {

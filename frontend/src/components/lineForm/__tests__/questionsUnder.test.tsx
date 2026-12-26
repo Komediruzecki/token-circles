@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createForm } from '../../form'
 import { LineForm, LineIcon, TextLine } from '../index'
 import { asked, saidOf, type } from '../testing'
+import { lowSheet, windowWithKeys } from './lowSheet'
 
 interface Rate {
   rate: string
@@ -42,7 +43,7 @@ function makeForm(initial: Partial<Values>) {
   })
 }
 
-function mount(initial: Partial<Values> = {}): void {
+function mount(initial: Partial<Values> = {}, start: string | false = false): void {
   dispose = render(() => {
     form = makeForm(initial)
     const change = (at: number, field: keyof Rate, text: string) =>
@@ -53,7 +54,7 @@ function mount(initial: Partial<Values> = {}): void {
     return (
       <form {...form.attrs}>
         <LineForm
-          start={false}
+          start={start}
           more={[
             {
               name: 'rates',
@@ -153,6 +154,8 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('a question with questions of its own', () => {
@@ -193,20 +196,39 @@ describe('a question with questions of its own', () => {
     expect(line('rates.1.from')).not.toBeNull()
   })
 
-  it('shuts them on Escape, with the focus on it, and leaves the next one to the dialog', () => {
+  it('keeps them there on Escape, which is for the dialog: nothing was opened', () => {
     mount({ rates: [later] })
     rate(0).focus()
-    const from = asked(host, 'From payment')
-    from.focus()
-    const escape = () => {
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      focused().dispatchEvent(event)
-      return event.defaultPrevented
-    }
-    expect(escape()).toBe(true)
-    expect(line('rates.0.from')).toBeNull()
+    asked(host, 'From payment').focus()
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    focused().dispatchEvent(escape)
+    expect(escape.defaultPrevented).toBe(false)
+    expect(focused()).toBe(asked(host, 'From payment'))
+  })
+
+  it('keeps the one of them that is typed in in sight as the keyboard comes up', () => {
+    vi.stubGlobal('requestAnimationFrame', () => 0)
+    const turn = windowWithKeys()
+    mount({ rates: [later] })
+    rate(0).focus()
+    asked(host, 'To payment').focus()
+    const went = lowSheet(host, (el) => (el.dataset.line === 'rates.0.to' ? 400 : 0))
+    turn(400)
+    expect(went.at(-1)).toEqual({ top: 400, behavior: 'auto' })
+  })
+
+  it('opens at it and them where the form is asked to: ready to type, on a phone after a press', () => {
+    mount({ rates: [later] }, 'rates.0.rate')
+    expect(at()).toBe('rates.0.rate')
+    expect(line('rates.0.from')).not.toBeNull()
     expect(focused()).toBe(rate(0))
-    expect(escape()).toBe(false)
+    dispose?.()
+
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    mount({ rates: [later] }, 'rates.0.rate')
+    expect(at()).toBe('rates.0.rate')
+    expect(line('rates.0.from')).not.toBeNull()
+    expect(focused()).toBe(document.body)
   })
 
   it('has no circle for them: the ring stays at the question they belong to', () => {

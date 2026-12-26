@@ -5,7 +5,8 @@
  * only while a page loads: the name field's `autofocus` left focus on the button that opened the
  * form, behind the dialog. So the form focuses its first field itself, and when it shuts, focus
  * goes back to the button that opened it (utils/returnFocus.ts). Opened at its rates (the Extra
- * payments tab's "Edit rates"), it focuses the first one that changes, or the loan's own with none.
+ * payments tab's "Edit rates"), it focuses the first one that changes, or the loan's own with none; on
+ * a phone it stands there and waits for the press that brings the keyboard, as every edit does.
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
@@ -117,6 +118,17 @@ describe('the loan form and focus', () => {
     const loan = toLoanRow({ ...LISTED, rate_periods: [] }, '2026-06-15', 1)
     await openWith({ loan, focusRates: true })
     expect(document.activeElement).toBe(asked(dialog()!, 'Interest rate'))
+  })
+
+  it('opened at its rates on a phone, stands there without a keyboard over it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    await openWith({ loan: toLoanRow(LISTED, '2026-06-15', 1), focusRates: true })
+    expect(document.activeElement).toBe(dialog())
+    expect(dialog()!.querySelector<HTMLElement>('[data-at]')?.dataset.line).toBe(
+      'rate_periods.0.rate'
+    )
+    expect((asked(dialog()!, 'From payment') as HTMLInputElement).value).toBe('1')
+    vi.unstubAllGlobals()
   })
 
   it('leaves focus alone when it shuts after someone moved it elsewhere', async () => {

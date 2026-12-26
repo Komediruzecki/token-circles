@@ -71,7 +71,8 @@ type Of =
   | {
       /**
        * True for something new: the form begins at its first question without an answer, on a phone with the
-       * keyboard for it. A name begins there and opens it: one to choose at, before there is anything to type.
+       * keyboard for it. A name begins there: its choices are open, where nothing can be typed before one is
+       * chosen. A field of an edit (a loan's rates) is in sight, and on a phone waits for its press.
        */
       start: string | boolean
       of?: undefined
@@ -126,6 +127,7 @@ export default function LineForm(
     letGo = setTimeout(() => {
       pressed = false
       if (path.contains(document.activeElement)) arrive(document.activeElement)
+      lines.release()
     })
   }
   const press = () => {
@@ -133,13 +135,18 @@ export default function LineForm(
     pressed = true
   }
   const ENDS = ['pointerup', 'pointercancel', 'mouseup'] as const
+  window.addEventListener('pointerdown', lines.hold, true)
+  window.addEventListener('wheel', lines.scrolled, { capture: true, passive: true })
   for (const end of ENDS) window.addEventListener(end, release, true)
   onCleanup(() => {
     clearTimeout(letGo)
+    window.removeEventListener('pointerdown', lines.hold, true)
+    window.removeEventListener('wheel', lines.scrolled, true)
     for (const end of ENDS) window.removeEventListener(end, release, true)
   })
 
-  // The keyboard came up and the sheet is lower: the question one is at stays in sight.
+  // The keyboard came up and the sheet is lower: the field one is in stays in sight, also one of a question
+  // under a question.
   if (of === undefined)
     onMount(() => {
       const view = window.visualViewport
