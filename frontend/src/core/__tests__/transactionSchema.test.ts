@@ -469,6 +469,25 @@ describe('an edit', () => {
       })
     })
 
+    it('takes the local amount the row has beside a new amount, when the edit says it is meant', () => {
+      const stored = { ...STORED, amount: 100, amount_local: 92 }
+      const sent = { amount: 105, amount_local: 92 }
+      expect(edit(sent, stored)).toEqual({ ok: true, value: { amount: 105 } })
+      expect(edit({ ...sent, keepsLocalAmount: true }, stored)).toEqual({
+        ok: true,
+        value: { amount: 105, amount_local: 92 },
+      })
+      // With none named it moves along with the amount, and beside the old amount nothing changes.
+      expect(edit({ amount: 105, keepsLocalAmount: true }, stored)).toEqual({
+        ok: true,
+        value: { amount: 105 },
+      })
+      const half = { ...stored, type: 'transfer', transfer_account_id: null }
+      expect(
+        edit({ amount: 100, amount_local: 92, keepsLocalAmount: true, notes: 'x' }, half)
+      ).toEqual({ ok: true, value: { notes: 'x' } })
+    })
+
     it('clears the local amount when it is sent blank', () => {
       expect(edit({ amount_local: '' }, STORED)).toEqual({
         ok: true,

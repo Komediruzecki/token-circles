@@ -406,6 +406,44 @@ export const transactions = [
   }),
 
   scenario(
+    'a new amount takes the local amount along, unless the edit says that the one it names is meant',
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 1000);
+      const body = entry({
+        description: 'Hotel',
+        amount: 100,
+        amount_local: 92,
+        currency: 'USD',
+        exchange_rate: 0.92,
+        account_id: everyday,
+      });
+      const id = await added(api, expect, '/api/transactions', body);
+      const edit = async (fields: Record<string, unknown>, local: number, balance: number) => {
+        const row = (await api.get(`/api/transactions/${id}`)).body;
+        const answer = await api.put(`/api/transactions/${id}`, { ...row, ...fields });
+        expectOk(expect, answer, 'PUT the transaction');
+        const after = (await api.get(`/api/transactions/${id}`)).body;
+        expectMoney(expect, after.amount_local, local, 'the local amount');
+        expectMoney(expect, await balanceOf(api, expect, everyday), balance, 'balance');
+      };
+      // The row sent back whole with another amount: its local amount is only there because it was.
+      await edit({ amount: 110 }, 101.2, 898.8);
+      // The form, where the person typed the same sum beside the new amount.
+      await edit({ amount: 105, keepsLocalAmount: true }, 101.2, 898.8);
+      // Said of a sum that is no other, it is no change, and it asks for the one it names.
+      await edit({ description: 'Hotel, two nights', keepsLocalAmount: true }, 101.2, 898.8);
+      await edit({ amount: 200, amount_local: undefined, keepsLocalAmount: true }, 184, 816);
+      const wrong = await api.put(`/api/transactions/${id}`, {
+        amount: 210,
+        amount_local: 0,
+        keepsLocalAmount: true,
+      });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body.fields).toEqual({ amount_local: TRANSACTION_MESSAGES.amountLocal });
+    }
+  ),
+
+  scenario(
     'a category named like an account links the account on the Worker only',
     async (api, expect) => {
       const everyday = await account(api, expect, 'Everyday', 500);

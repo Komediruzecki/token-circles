@@ -55,7 +55,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
 - **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
-- **An entry in another currency counts at the rate you give.** $100 at 0.92 counted as €100 until you worked out the €92 and typed it. The form does that now and says so, and an entry put back into your own currency counts as its amount. A copy counts as much as the entry it's made from.
+- **An entry in another currency counts at the rate you give.** $100 at 0.92 counted as €100 until you worked out the €92 and typed it. The form does that now and says so, and an entry put back into your own currency counts as its amount. A sum you type yourself always stands, and a copy keeps the rate and the sum saved with the first.
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
 - **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so the form of an account, Balance check and the rows that wait at one have a button for it: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
 - **Entries no longer show through the heading of their day** when Transactions opens at a place far down the list.
