@@ -766,6 +766,9 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
 - **The Worker's own failures are said in the language of the request** (`shared/serverFailure.messages.ts`, which
   the page and the local-first router read too), and so is a change that another device got to first, autopay's
   question and a joined line that can't be separated.
+- **Analytics has moved** (`features/analyticsRedesign/analytics.messages.ts`, `shared/cashFlow.messages.ts`): the
+  overview, the trends, the cash flow, a day of the heatmap and what a figure opens to. An open figure keeps its amount and its days, and its words follow the language. "Top 1
+  categories account for" is "Top 1 category accounts for".
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

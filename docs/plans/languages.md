@@ -150,6 +150,8 @@ In the way:
    filter of several choices, whose row it is, the wheel of a month's renewals, how often a bill comes, what
    the Budgets page says after it fills a month, a tag rule in words, and the free alternatives. What the
    index says of each program (`shared/freeAlternatives.json`) is still English.
+   And Analytics: its three views, a day of its heatmap and what a figure of it opens to, with what the cash
+   flow calls the rows no entry made (`shared/cashFlow.messages.ts`).
    And the calculators: Compound interest, Emergency fund, Rent vs buy, and Gross to net with Croatia's
    counties (`shared/pay/counties.messages.ts`). A town keeps its own name. And Car costs, with where each
    typical figure is from and what is said of it (`shared/carCosts/typical.messages.ts`).
@@ -180,7 +182,6 @@ In the way:
    `householdOrder.ts`).
 6. **Code that decides by an English text** does something else once the text is in another language. Each
    of these gets a code, an id or a field of its own when its part moves:
-   - `AnalyticsRedesign.tsx` knows a card by its title ("Net Worth").
    - `TransactionsRedesign.tsx` knows a receipt that was not saved by its words ("its receipt").
    - Two look for a name in a person's data: the "Cash" account (`TransactionsRedesign.tsx`) and the
      "Other" category (`core/storage/handlers/categories.ts`), like the default categories in 2.

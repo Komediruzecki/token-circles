@@ -18,10 +18,10 @@
  * large one ran off its bottom. Small sources and categories now fold into one "N more" row.
  */
 
-/** The name an entry without a category goes under, as the app writes it elsewhere. */
+import { CASH_FLOW } from './cashFlow.messages';
+
+/** The name both runtimes answer for the entries without a category. The page calls them its own way. */
 export const UNCATEGORISED_NAME = 'Uncategorized';
-export const FROM_SAVINGS_NAME = 'From savings';
-export const KEPT_NAME = 'Kept';
 
 /** A side with more items than this folds them, so it shows this many rows at most. */
 export const FLOW_FOLD_ABOVE = 7;
@@ -109,6 +109,7 @@ export interface FlowItem {
   /** Stable within its side: the category's name, or the kind for the rows the chart adds. */
   key: string;
   kind: FlowItemKind;
+  /** A category's own name, or what the page calls the row, in the language it is worked out in. */
   name: string;
   cents: number;
   amount: number;
@@ -151,7 +152,7 @@ function foldSide(items: FlowItem[], open: boolean, totalCents: number): FlowIte
     {
       key: 'more',
       kind: 'more',
-      name: `${folded.length} more`,
+      name: CASH_FLOW.more({ n: String(folded.length) }),
       cents,
       amount: toAmount(cents),
       share: totalCents > 0 ? cents / totalCents : 0,
@@ -166,7 +167,7 @@ export function cashFlowSides(reply: CashFlowReply, options: FlowSidesOptions = 
     return {
       key: c.uncategorised ? 'uncategorised' : `category:${c.name}`,
       kind: c.uncategorised ? 'uncategorised' : 'category',
-      name: c.name,
+      name: c.uncategorised ? CASH_FLOW.uncategorised : c.name,
       cents,
       amount: toAmount(cents),
       share: totalCents > 0 ? cents / totalCents : 0,
@@ -178,7 +179,7 @@ export function cashFlowSides(reply: CashFlowReply, options: FlowSidesOptions = 
   const extra = (kind: 'savings' | 'kept', cents: number): FlowItem => ({
     key: kind,
     kind,
-    name: kind === 'savings' ? FROM_SAVINGS_NAME : KEPT_NAME,
+    name: kind === 'savings' ? CASH_FLOW.fromSavings : CASH_FLOW.kept,
     cents,
     amount: toAmount(cents),
     share: totalCents > 0 ? cents / totalCents : 0,

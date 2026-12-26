@@ -13,6 +13,8 @@
  */
 import { formatDate, monthNames } from '../../../../shared/dateFormat'
 import { monthsSpanned } from '../../../../shared/dateWindow'
+import { TRACE } from '../../components/TraceDrawer.messages'
+import { ANALYTICS } from './analytics.messages'
 import type { HeatDay } from '../../components/charts'
 
 export interface MonthlyStatsRow {
@@ -162,7 +164,7 @@ export function rankCategoryTotals(
 
 /** The expense categories for "Where it went", largest first. */
 export function topExpenseCategories(datasets: readonly CategoryTrendsRow[]): RankedAmount[] {
-  return rankCategoryTotals(datasets, 'Uncategorized')
+  return rankCategoryTotals(datasets, TRACE.noCategory)
 }
 
 /**
@@ -205,7 +207,8 @@ export function buildQuarters(months: readonly YearMonthPoint[], year: number): 
     const income = slice.reduce((s, m) => s + m.income, 0)
     const expense = slice.reduce((s, m) => s + m.expense, 0)
     const kept = income - expense
-    return { label: `Q${q + 1} ${year}`, income, expense, kept, rate: savingsRatePct(income, kept) }
+    const label = ANALYTICS.quarterOf({ n: String(q + 1), year: String(year) })
+    return { label, income, expense, kept, rate: savingsRatePct(income, kept) }
   })
 }
 
@@ -298,9 +301,14 @@ export function buildWindowQuarters(months: readonly YearMonthPoint[]): QuarterS
     const kept = income - expense
     const first = g.months[0]!.label
     const last = g.months[g.months.length - 1]!.label
-    const part = g.months.length === 3 ? '' : first === last ? ` (${first})` : ` (${first}–${last})`
+    const at = { n: String(g.q), year: g.year }
     return {
-      label: `Q${g.q} ${g.year}${part}`,
+      label:
+        g.months.length === 3
+          ? ANALYTICS.quarterOf(at)
+          : first === last
+            ? ANALYTICS.quarterMonth({ ...at, month: first })
+            : ANALYTICS.quarterMonths({ ...at, first, last }),
       income,
       expense,
       kept,

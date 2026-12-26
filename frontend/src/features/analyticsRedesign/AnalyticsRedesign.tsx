@@ -54,6 +54,7 @@ import { getProfileVersion, setPage, useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { setHashParam } from '../../core/hashRoute'
 import { describeFailure, withinTime } from '../../core/loadFailure'
+import { PAGES } from '../../core/pages.messages'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
@@ -76,6 +77,7 @@ import {
 } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import { ANALYTICS } from './analytics.messages'
 import {
   analyticsQuerySuffix,
   availableYearList,
@@ -120,14 +122,18 @@ interface HeatmapResponse {
   dataScope?: DataScopeSummary
 }
 
-const ANALYTICS_TABS: readonly { id: AnalyticsTab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'trends', label: 'Trends' },
-  { id: 'flow', label: 'Flow & heatmap' },
-]
+const ANALYTICS_TABS: readonly AnalyticsTab[] = ['overview', 'trends', 'flow']
 
 const wholeMoney = (amount: number) =>
   stripZeroCents(formatCurrency(Math.round(amount), getLocalCurrency()))
+/** A savings rate, always with one decimal: "7.0%". */
+const rateText = (rate: number) =>
+  formatPercent(Number(rate.toFixed(1)), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  })
+const targetText = () => formatPercent(SAVINGS_TARGET_PCT)
 
 function readHashTagId(): number | null {
   const raw = window.location.hash.replace(/^#/, '')
@@ -165,10 +171,10 @@ export default function AnalyticsRedesign() {
   /** The days the figures count: to today while the period runs (countedWindow). */
   const counted = createMemo(() => countedWindow(figuresWindow(), localToday()))
   /** The day the figures are counted to, while the period runs past it. */
-  const countedFacts = (): TraceFact[] =>
-    counted().to === figuresWindow().to
-      ? []
-      : [{ label: TRACE.countedUpTo, value: formatDate(counted().to) }]
+  const countedTo = () => (counted().to === figuresWindow().to ? null : counted().to)
+  const upTo = (day: string | null): TraceFact[] =>
+    day === null ? [] : [{ label: TRACE.countedUpTo, value: formatDate(day) }]
+  const countedFacts = () => upTo(countedTo())
   const chartMonths = createMemo(() => chartWindow(period()))
   const isYear = () => period().mode === 'year'
   const periodText = () => periodLabel(period())
@@ -214,7 +220,8 @@ export default function AnalyticsRedesign() {
   useSheetViewport(() => dayModalDate() !== null)
   const [dayRows, setDayRows] = createSignal<Transaction[]>([])
   const [dayLoading, setDayLoading] = createSignal(false)
-  const [dayNote, setDayNote] = createSignal<string | null>(null)
+  /** Why the day did not load. */
+  const [dayError, setDayError] = createSignal<{ error: unknown } | null>(null)
 
   // The month to inspect on the income and expenses chart: the month picked, else this month, else
   // the last month drawn.
@@ -462,7 +469,7 @@ export default function AnalyticsRedesign() {
   const perMonthOf = (total: number) => perMonth(total, avgMonths())
   /** Under an amount: its monthly average, or the period's name when it is one month. */
   const averageNote = (total: number) =>
-    avgMonths() > 1 ? `${wholeMoney(perMonthOf(total))} / mo avg` : periodText()
+    avgMonths() > 1 ? ANALYTICS.average({ amount: wholeMoney(perMonthOf(total)) }) : periodText()
 
   const prevYearKept = createMemo<number | null>(() => {
     const rows = answered(previousRes)
@@ -480,7 +487,7 @@ export default function AnalyticsRedesign() {
     if (!prev) return ''
     if (prev.mode === 'year') return String(prev.year)
     if (prev.mode === 'month') return formatDate(new Date(prev.year, prev.month ?? 0, 1), 'month')
-    return prev.preset === 'custom' ? 'the period before' : periodLabel(prev)
+    return prev.preset === 'custom' ? ANALYTICS.periodBefore : periodLabel(prev)
   }
 
   const totals = createMemo(() => yearTotals(figureMonths()))
@@ -549,7 +556,7 @@ export default function AnalyticsRedesign() {
     const flow = cashFlowData()
     const whole = flow !== undefined && Math.abs(flow.expense - total) < 0.01
     return (whole ? flow.expenseCategories : ranked).map((part) => ({
-      label: part.name,
+      label: part.uncategorised ? TRACE.noCategory : part.name,
       value: exact(part.amount),
       ...(total > 0 ? { share: shareText(part.amount, total) } : {}),
       filter: countedEntries({
@@ -658,15 +665,22 @@ export default function AnalyticsRedesign() {
     openTrace(() => metricTrace(metric))
   }
 
+  /** A category that was pressed keeps its figure and its days. Only the words follow the language. */
+  const openPressed = (title: () => string, amount: number, entries: TransactionFilterParams) => {
+    const shown = period()
+    const day = countedTo()
+    const filter = countedEntries(entries)
+    openTrace(() => ({
+      title: title(),
+      days: periodLabel(shown),
+      total: exact(amount),
+      facts: upTo(day),
+      filter,
+    }))
+  }
+
   const openCategoryTrace = (item: RankedBarItem) => {
-    const pressed: CalcTrace = {
-      title: item.label,
-      days: periodText(),
-      total: exact(item.amount),
-      facts: countedFacts(),
-      filter: countedEntries({ type: 'expense', category: item.label }),
-    }
-    openTrace(() => pressed)
+    openPressed(() => item.label, item.amount, { type: 'expense', category: item.label })
   }
 
   const activeTrace = createMemo<CalcTrace | null>(() => {
@@ -701,7 +715,7 @@ export default function AnalyticsRedesign() {
   const openDayDrillDown = async (day: HeatDay) => {
     setDayModalDate(day.date)
     setDayRows([])
-    setDayNote(null)
+    setDayError(null)
     const plan = planDayDrillDown(day.date, selectedTagId(), activeIsTotalsOnly())
     // Single entries are not shared on a Totals only profile: the dialog's TotalsOnlyNote says so.
     if (plan.kind === 'totals-only') return
@@ -710,7 +724,7 @@ export default function AnalyticsRedesign() {
       const res = await apiHouseholdGet<Transaction[] | { rows: Transaction[] }>(plan.path)
       setDayRows(listRows<Transaction>(res))
     } catch (e) {
-      setDayNote(describeFailure(e).message)
+      setDayError({ error: e })
     } finally {
       setDayLoading(false)
     }
@@ -726,6 +740,27 @@ export default function AnalyticsRedesign() {
     setDayModalDate(null)
     window.location.hash = hash
     setPage('transactions')
+  }
+
+  /** "You kept €900 in 2026, averaging €75 a month." One month has no average. */
+  const keptText = () => {
+    const amount = wholeMoney(totalKept())
+    const average = wholeMoney(perMonthOf(totalKept()))
+    if (isYear()) return ANALYTICS.keptInYear({ amount, year: String(period().year), average })
+    return avgMonths() > 1
+      ? ANALYTICS.keptEach({ amount, period: periodText(), average })
+      : ANALYTICS.kept({ amount, period: periodText() })
+  }
+  const topText = () => {
+    const n = topFiveCategories().length
+    const said = {
+      n: String(n),
+      share: formatPercent(topFiveSharePct()),
+      amount: wholeMoney(totalExpenses()),
+    }
+    return isYear()
+      ? ANALYTICS.topOfYear(n, said)
+      : ANALYTICS.topOfPeriod(n, { ...said, period: periodText() })
   }
 
   const chartedMonths = createMemo(() =>
@@ -749,7 +784,7 @@ export default function AnalyticsRedesign() {
     else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + count) % count
     else if (e.key === 'Home') nextIndex = 0
     else if (e.key === 'End') nextIndex = count - 1
-    const nextTab = ANALYTICS_TABS[nextIndex]!.id
+    const nextTab = ANALYTICS_TABS[nextIndex]!
     setTab(nextTab)
     tabRefs[nextTab]?.focus()
   }
@@ -770,17 +805,21 @@ export default function AnalyticsRedesign() {
     const income = Math.round(reply.income * 100)
     const expense = Math.round(reply.expense * 100)
     if (income === 0 && expense === 0) return ''
-    if (income === 0)
-      return `No income in ${periodText()}. ${flowMoney(expense)} out, from savings.`
-    if (expense > income) {
-      return `${flowMoney(income)} in, ${flowMoney(expense)} out, ${flowMoney(expense - income)} from savings.`
+    if (income === 0) {
+      return ANALYTICS.flowNoIncome({ period: periodText(), spent: flowMoney(expense) })
     }
-    return `${flowMoney(income)} in, ${flowMoney(expense)} out, ${flowMoney(income - expense)} kept.`
+    return (expense > income ? ANALYTICS.flowOverspent : ANALYTICS.flowKept)({
+      income: flowMoney(income),
+      spent: flowMoney(expense),
+      left: flowMoney(Math.abs(income - expense)),
+    })
   }
   const flowMiddleLabel = (reply: CashFlowReply): string => {
     const income = Math.round(reply.income * 100)
     const expense = Math.round(reply.expense * 100)
-    return expense > income ? `Spending ${flowMoney(expense)}` : `Income ${flowMoney(income)}`
+    return expense > income
+      ? ANALYTICS.flowSpending({ amount: flowMoney(expense) })
+      : ANALYTICS.flowIncome({ amount: flowMoney(income) })
   }
   /** A source or a category opens its entries for the days the figures count; Kept and From
    * savings, which are income minus spending, open that sum. */
@@ -789,17 +828,11 @@ export default function AnalyticsRedesign() {
       openMetricTrace('kept')
       return
     }
-    const pressed: CalcTrace = {
-      title: item.name,
-      days: periodText(),
-      total: exact(item.amount),
-      facts: countedFacts(),
-      filter: countedEntries({
-        type: side === 'left' ? 'income' : 'expense',
-        ...(item.kind === 'uncategorised' ? { uncategorised: true } : { category: item.name }),
-      }),
-    }
-    openTrace(() => pressed)
+    const none = item.kind === 'uncategorised'
+    openPressed(() => (none ? TRACE.noCategory : item.name), item.amount, {
+      type: side === 'left' ? 'income' : 'expense',
+      ...(none ? { uncategorised: true } : { category: item.name }),
+    })
   }
 
   return (
@@ -815,14 +848,14 @@ export default function AnalyticsRedesign() {
         data-tour="analytics-header"
       >
         <div class={shell.titleWrap}>
-          <PageTitle>Analytics</PageTitle>
+          <PageTitle>{PAGES.analytics}</PageTitle>
         </div>
 
-        <div class={shell.periodCtrl} role="group" aria-label="Select year">
+        <div class={shell.periodCtrl} role="group" aria-label={ANALYTICS.selectYear}>
           <button
             type="button"
             class={shell.periodStep}
-            aria-label="Previous year"
+            aria-label={ANALYTICS.previousYear}
             disabled={!canStepPrev()}
             onClick={() => {
               stepYear(-1)
@@ -841,7 +874,7 @@ export default function AnalyticsRedesign() {
           </button>
           <select
             class={styles.yearSelect}
-            aria-label="Select year"
+            aria-label={ANALYTICS.selectYear}
             data-test-id="analytics-trends-year"
             value={isYear() ? String(selectedYear()) : 'period'}
             onChange={(e) => {
@@ -866,7 +899,7 @@ export default function AnalyticsRedesign() {
           <button
             type="button"
             class={shell.periodStep}
-            aria-label="Next year"
+            aria-label={ANALYTICS.nextYear}
             disabled={!canStepNext()}
             onClick={() => {
               stepYear(1)
@@ -886,32 +919,32 @@ export default function AnalyticsRedesign() {
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div class={shell.tabPills} role="tablist" aria-label="Analytics views">
+          <div class={shell.tabPills} role="tablist" aria-label={ANALYTICS.views}>
             <For each={ANALYTICS_TABS}>
-              {(item, index) => {
-                const active = () => tab() === item.id
+              {(id, index) => {
+                const active = () => tab() === id
                 return (
                   <button
                     ref={(el) => {
-                      tabRefs[item.id] = el
+                      tabRefs[id] = el
                     }}
                     type="button"
                     role="tab"
-                    id={`analytics-tab-${item.id}`}
+                    id={`analytics-tab-${id}`}
                     class={shell.tabPill}
                     classList={{ [shell.tabPillActive]: active() }}
                     aria-selected={active()}
-                    aria-controls={`analytics-panel-${item.id}`}
+                    aria-controls={`analytics-panel-${id}`}
                     tabIndex={active() ? 0 : -1}
-                    data-test-id={`analytics-tab-${item.id}`}
+                    data-test-id={`analytics-tab-${id}`}
                     onClick={() => {
-                      setTab(item.id)
+                      setTab(id)
                     }}
                     on:keydown={(e) => {
                       handleTabKeyDown(e, index())
                     }}
                   >
-                    {item.label}
+                    {ANALYTICS.view(id)}
                   </button>
                 )
               }}
@@ -923,7 +956,7 @@ export default function AnalyticsRedesign() {
           <Show when={dataScope()}>
             {(scope) => (
               <DataScopeInfo
-                text="Annual analytics data scope"
+                text={ANALYTICS.scope}
                 scope={scope()}
                 profiles={selectedProfileNames()}
                 tagName={activeTag()?.name ?? null}
@@ -937,7 +970,7 @@ export default function AnalyticsRedesign() {
           <select
             class={shell.ctrlSelect}
             data-test-id="analytics-tag-filter"
-            aria-label="Filter analytics by tag"
+            aria-label={ANALYTICS.pickTag}
             value={selectedTagId() === null ? '' : String(selectedTagId())}
             onChange={(e) => {
               const raw = e.currentTarget.value
@@ -945,7 +978,7 @@ export default function AnalyticsRedesign() {
             }}
           >
             <option value="" selected={selectedTagId() === null}>
-              All tags
+              {ANALYTICS.allTags}
             </option>
             <For each={answered(tags) ?? []}>
               {(tag) => (
@@ -962,7 +995,7 @@ export default function AnalyticsRedesign() {
       <Show when={activeTag()}>
         {(tag) => (
           <div class={shell.tagBanner} data-test-id="analytics-tag-banner">
-            <span>Filtering analytics by tag #{tag().name}.</span>
+            <span>{ANALYTICS.byTag({ tag: tag().name })}</span>
             <div class={shell.tagBannerActions}>
               <button
                 type="button"
@@ -978,7 +1011,7 @@ export default function AnalyticsRedesign() {
                   setPage('transactions')
                 }}
               >
-                View tagged transactions
+                {ANALYTICS.tagged}
               </button>
               <button
                 type="button"
@@ -988,7 +1021,7 @@ export default function AnalyticsRedesign() {
                   setSelectedTagId(null)
                 }}
               >
-                Clear
+                {ANALYTICS.clearTag}
               </button>
             </div>
           </div>
@@ -1015,11 +1048,8 @@ export default function AnalyticsRedesign() {
                 data-tour="analytics-trends"
                 data-tour-empty="true"
               >
-                <h2 class={shell.emptyTitle}>No analytics data for {periodText()}</h2>
-                <p class={shell.emptyCopy}>
-                  Record or import transactions for {periodText()} to see monthly income, spending
-                  breakdown, and daily spending intensity.
-                </p>
+                <h2 class={shell.emptyTitle}>{ANALYTICS.nothing({ period: periodText() })}</h2>
+                <p class={shell.emptyCopy}>{ANALYTICS.nothingYet({ period: periodText() })}</p>
                 <button
                   type="button"
                   class={shell.btnPrimary}
@@ -1028,7 +1058,7 @@ export default function AnalyticsRedesign() {
                     setPage('transactions')
                   }}
                 >
-                  Open Transactions
+                  {ANALYTICS.openTransactions}
                 </button>
               </section>
             </div>
@@ -1038,7 +1068,7 @@ export default function AnalyticsRedesign() {
             {/* Unified 4-cell KPI strip */}
             <WidgetBoundary
               id="analytics-overview"
-              title="Annual summary"
+              title={ANALYTICS.summary}
               error={monthlyRes.error}
               class={`${shell.c12} ${styles.gridFailure}`}
               onRetry={() => {
@@ -1047,7 +1077,7 @@ export default function AnalyticsRedesign() {
             >
               <section
                 class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12}`}
-                aria-label="Annual summary"
+                aria-label={ANALYTICS.summary}
                 data-test-id="analytics-kpi-strip"
               >
                 <div class={shell.kpiCell}>
@@ -1060,7 +1090,9 @@ export default function AnalyticsRedesign() {
                     }}
                   >
                     <span class={shell.kpiLabel}>
-                      {isYear() ? `Income (${period().year})` : 'Income'}
+                      {isYear()
+                        ? ANALYTICS.incomeIn({ year: String(period().year) })
+                        : TRACE.income}
                     </span>
                     <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
                       {wholeMoney(totalIncome())}
@@ -1079,7 +1111,9 @@ export default function AnalyticsRedesign() {
                     }}
                   >
                     <span class={shell.kpiLabel}>
-                      {isYear() ? `Expenses (${period().year})` : 'Expenses'}
+                      {isYear()
+                        ? ANALYTICS.expensesIn({ year: String(period().year) })
+                        : TRACE.expenses}
                     </span>
                     <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
                       {wholeMoney(totalExpenses())}
@@ -1097,7 +1131,7 @@ export default function AnalyticsRedesign() {
                       openMetricTrace('kept')
                     }}
                   >
-                    <span class={shell.kpiLabel}>Kept</span>
+                    <span class={shell.kpiLabel}>{TRACE.kept}</span>
                     <span class={shell.kpiValue}>{wholeMoney(totalKept())}</span>
                     <span
                       class={shell.kpiSub}
@@ -1107,7 +1141,10 @@ export default function AnalyticsRedesign() {
                       }}
                     >
                       <Show when={vsPrevYear() !== null} fallback={averageNote(totalKept())}>
-                        {`${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)} vs ${previousText()}`}
+                        {ANALYTICS.versus({
+                          amount: `${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)}`,
+                          period: previousText(),
+                        })}
                       </Show>
                     </span>
                   </button>
@@ -1122,10 +1159,12 @@ export default function AnalyticsRedesign() {
                       openMetricTrace('rate')
                     }}
                   >
-                    <span class={shell.kpiLabel}>Savings rate</span>
-                    <span class={shell.kpiValue}>{savingsRate().toFixed(1)}%</span>
+                    <span class={shell.kpiLabel}>{TRACE.savingsRate}</span>
+                    <span class={shell.kpiValue}>{rateText(savingsRate())}</span>
                     <span class={shell.kpiSub}>
-                      Target 20% · {meetsSavingsTarget(savingsRate()) ? 'on track' : 'below target'}
+                      {(meetsSavingsTarget(savingsRate())
+                        ? ANALYTICS.onTrack
+                        : ANALYTICS.belowTarget)({ target: targetText() })}
                     </span>
                   </button>
                 </div>
@@ -1142,7 +1181,7 @@ export default function AnalyticsRedesign() {
                 >
                   <WidgetBoundary
                     id="analytics-monthly"
-                    title="Monthly income vs expenses"
+                    title={ANALYTICS.monthly}
                     error={monthlyRes.error}
                     class={`${shell.c7} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1155,31 +1194,24 @@ export default function AnalyticsRedesign() {
                       data-tour="analytics-trends"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Monthly income vs expenses</h2>
+                        <h2 class={shell.cardTitle}>{ANALYTICS.monthly}</h2>
                       </div>
                       <p class={shell.cardDesc}>
+                        {keptText()}
+                        {/* A year's chart draws the year itself. */}
                         <Show
-                          when={!isYear()}
-                          fallback={
-                            <>
-                              You kept {wholeMoney(totalKept())} across 12 months in {period().year}
-                              , averaging {wholeMoney(perMonthOf(totalKept()))} a month.
-                            </>
+                          when={
+                            !isYear() &&
+                            monthSpanLabel(chartMonths()) !== monthSpanLabel(figuresWindow())
                           }
                         >
-                          You kept {wholeMoney(totalKept())} in {periodText()}
-                          {avgMonths() > 1
-                            ? `, averaging ${wholeMoney(perMonthOf(totalKept()))} a month`
-                            : ''}
-                          .
-                          {monthSpanLabel(chartMonths()) !== monthSpanLabel(figuresWindow())
-                            ? ` The chart shows ${monthSpanLabel(chartMonths())}.`
-                            : ''}
+                          {' '}
+                          {ANALYTICS.chartShows({ months: monthSpanLabel(chartMonths()) })}
                         </Show>
                       </p>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <IncomeExpenseChart
-                          sentence={`Monthly income versus expenses for ${chartText()}`}
+                          sentence={ANALYTICS.monthlyChart({ months: chartText() })}
                           months={chartedMonths()}
                           selected={selectedMonth()}
                           onSelect={setSelectedMonth}
@@ -1192,7 +1224,7 @@ export default function AnalyticsRedesign() {
 
                   <WidgetBoundary
                     id="analytics-by-category"
-                    title="Where it went"
+                    title={ANALYTICS.whereItWent}
                     error={expenseCatsRes.error}
                     class={`${shell.c5} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1204,27 +1236,23 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-where-it-went"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Where it went</h2>
+                        <h2 class={shell.cardTitle}>{ANALYTICS.whereItWent}</h2>
                       </div>
                       {/* The total is the months' read: without it there is no share to say. */}
                       <Show when={!monthlyRes.error}>
-                        <p class={shell.cardDesc}>
-                          Top {topFiveCategories().length} categories account for{' '}
-                          {topFiveSharePct()}% of your {wholeMoney(totalExpenses())}{' '}
-                          {isYear() ? 'annual spending' : `spending in ${periodText()}`}.
-                        </p>
+                        <p class={shell.cardDesc}>{topText()}</p>
                       </Show>
                       <div class={shell.cardBody}>
                         <Show
                           when={rankedCategoryItems().length > 0}
                           fallback={
                             <p class={shell.cardDesc}>
-                              No categorized spending recorded in {periodText()}.
+                              {ANALYTICS.noCategorised({ period: periodText() })}
                             </p>
                           }
                         >
                           <RankedBars
-                            sentence={`Top spending categories in ${periodText()}`}
+                            sentence={ANALYTICS.topChart({ period: periodText() })}
                             items={rankedCategoryItems()}
                             onItemTrace={openCategoryTrace}
                           />
@@ -1235,7 +1263,7 @@ export default function AnalyticsRedesign() {
 
                   <WidgetBoundary
                     id="analytics-heatmap"
-                    title="Daily spending"
+                    title={ANALYTICS.daily}
                     error={heatmapRes.error}
                     class={`${shell.c12} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1249,17 +1277,19 @@ export default function AnalyticsRedesign() {
                     >
                       <div class={shell.cardHead}>
                         <div>
-                          <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
+                          <h2 class={shell.cardTitle}>
+                            {ANALYTICS.dailyIn({ year: String(selectedYear()) })}
+                          </h2>
                           <Show when={!isYear()}>
                             <p class={shell.cardDesc}>
-                              Heatmaps show whole years, so this one shows {selectedYear()}.
+                              {ANALYTICS.wholeYears({ year: String(selectedYear()) })}
                             </p>
                           </Show>
                         </div>
                       </div>
                       <div class={shell.cardBody}>
                         <HeatGrid
-                          sentence={`Daily spending heatmap for ${selectedYear()}`}
+                          sentence={ANALYTICS.dailyChart({ year: String(selectedYear()) })}
                           mode="year"
                           year={selectedYear()}
                           days={heatDays()}
@@ -1282,7 +1312,7 @@ export default function AnalyticsRedesign() {
                 >
                   <WidgetBoundary
                     id="analytics-net-kept"
-                    title="Monthly net kept"
+                    title={ANALYTICS.netKept}
                     error={monthlyRes.error}
                     class={`${shell.c7} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1295,10 +1325,12 @@ export default function AnalyticsRedesign() {
                     >
                       <div class={shell.cardHead}>
                         <InfoTipRow>
-                          <h2 class={shell.cardTitle}>Monthly net kept, {chartText()}</h2>
+                          <h2 class={shell.cardTitle}>
+                            {ANALYTICS.netKeptIn({ months: chartText() })}
+                          </h2>
                           <InfoTip
-                            text="Months you kept money rise above zero. Months you spent more than you earned drop below it."
-                            label="About Monthly net kept"
+                            text={ANALYTICS.netKeptHow}
+                            label={ANALYTICS.about({ title: ANALYTICS.netKept })}
                             testId="analytics-net-kept-info"
                             overhang
                           />
@@ -1306,8 +1338,8 @@ export default function AnalyticsRedesign() {
                       </div>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <BarChart
-                          sentence={`Monthly net kept across ${chartText()}`}
-                          seriesLabel="Net kept"
+                          sentence={ANALYTICS.netKeptChart({ months: chartText() })}
+                          seriesLabel={ANALYTICS.netKeptName}
                           tone="ink"
                           bars={yearMonths().map((m) => ({
                             label: m.label,
@@ -1321,7 +1353,7 @@ export default function AnalyticsRedesign() {
 
                   <WidgetBoundary
                     id="analytics-qrate"
-                    title="Quarterly savings rate"
+                    title={ANALYTICS.quarterlyRate}
                     error={monthlyRes.error}
                     class={`${shell.c5} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1334,10 +1366,10 @@ export default function AnalyticsRedesign() {
                     >
                       <div class={shell.cardHead}>
                         <InfoTipRow>
-                          <h2 class={shell.cardTitle}>Quarterly savings rate</h2>
+                          <h2 class={shell.cardTitle}>{ANALYTICS.quarterlyRate}</h2>
                           <InfoTip
-                            text={`The dashed line on each bar marks the ${SAVINGS_TARGET_PCT}% savings target.`}
-                            label="About Quarterly savings rate"
+                            text={ANALYTICS.quarterlyRateHow({ target: targetText() })}
+                            label={ANALYTICS.about({ title: ANALYTICS.quarterlyRate })}
                             testId="analytics-qrate-info"
                             overhang
                           />
@@ -1353,7 +1385,7 @@ export default function AnalyticsRedesign() {
                                   <div class={styles.quarterTop}>
                                     <span class={styles.quarterName}>{q.label}</span>
                                     <span class={styles.quarterRight}>
-                                      <span class={styles.quarterRate}>{q.rate.toFixed(1)}%</span>
+                                      <span class={styles.quarterRate}>{rateText(q.rate)}</span>
                                       <span class={styles.quarterKept}>{wholeMoney(q.kept)}</span>
                                     </span>
                                   </div>
@@ -1362,7 +1394,10 @@ export default function AnalyticsRedesign() {
                                       class={styles.quarterFill}
                                       style={{ width: `${widthPct.toFixed(1)}%` }}
                                     />
-                                    <div class={styles.quarterTarget} title="20% target" />
+                                    <div
+                                      class={styles.quarterTarget}
+                                      title={ANALYTICS.target({ target: targetText() })}
+                                    />
                                   </div>
                                 </div>
                               )
@@ -1375,7 +1410,7 @@ export default function AnalyticsRedesign() {
 
                   <WidgetBoundary
                     id="analytics-quarters"
-                    title="Quarterly cash-flow summary"
+                    title={ANALYTICS.quarterly}
                     error={monthlyRes.error}
                     class={`${shell.c12} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1387,17 +1422,17 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-quarters-table"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Quarterly cash-flow summary</h2>
+                        <h2 class={shell.cardTitle}>{ANALYTICS.quarterly}</h2>
                       </div>
                       <div class={`${shell.cardBody} ${shell.scrollXWrap}`}>
                         <table class={shell.dataTable}>
                           <thead>
                             <tr>
-                              <th>Quarter</th>
-                              <th class={shell.numCell}>Income</th>
-                              <th class={shell.numCell}>Expenses</th>
-                              <th class={shell.numCell}>Kept</th>
-                              <th class={shell.numCell}>Savings rate</th>
+                              <th>{ANALYTICS.quarter}</th>
+                              <th class={shell.numCell}>{TRACE.income}</th>
+                              <th class={shell.numCell}>{TRACE.expenses}</th>
+                              <th class={shell.numCell}>{TRACE.kept}</th>
+                              <th class={shell.numCell}>{TRACE.savingsRate}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1412,7 +1447,7 @@ export default function AnalyticsRedesign() {
                                     {wholeMoney(q.expense)}
                                   </td>
                                   <td class={shell.numCell}>{wholeMoney(q.kept)}</td>
-                                  <td class={shell.numCell}>{q.rate.toFixed(1)}%</td>
+                                  <td class={shell.numCell}>{rateText(q.rate)}</td>
                                 </tr>
                               )}
                             </For>
@@ -1433,7 +1468,7 @@ export default function AnalyticsRedesign() {
                 >
                   <WidgetBoundary
                     id="analytics-flow"
-                    title="Cash flow"
+                    title={ANALYTICS.flow}
                     error={cashFlowRes.error}
                     class={`${shell.c12} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1446,11 +1481,13 @@ export default function AnalyticsRedesign() {
                       data-tour="analytics-sankey"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Cash flow, {periodText()}</h2>
+                        <h2 class={shell.cardTitle}>
+                          {ANALYTICS.flowIn({ period: periodText() })}
+                        </h2>
                       </div>
                       <Show
                         when={cashFlowData()}
-                        fallback={<p class={shell.cardDesc}>Loading the cash flow.</p>}
+                        fallback={<p class={shell.cardDesc}>{ANALYTICS.flowLoading}</p>}
                       >
                         {(reply) => (
                           <>
@@ -1462,7 +1499,7 @@ export default function AnalyticsRedesign() {
                                 when={reply().income > 0 || reply().expense > 0}
                                 fallback={
                                   <p class={shell.cardDesc}>
-                                    No cash-flow activity in {periodText()}.
+                                    {ANALYTICS.noFlow({ period: periodText() })}
                                   </p>
                                 }
                               >
@@ -1483,7 +1520,7 @@ export default function AnalyticsRedesign() {
 
                   <WidgetBoundary
                     id="analytics-flow-heatmap"
-                    title="Daily spending"
+                    title={ANALYTICS.daily}
                     error={heatmapRes.error}
                     class={`${shell.c12} ${styles.gridFailure}`}
                     onRetry={() => {
@@ -1493,17 +1530,19 @@ export default function AnalyticsRedesign() {
                     <section class={`${shell.card} ${shell.c12}`}>
                       <div class={shell.cardHead}>
                         <div>
-                          <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
+                          <h2 class={shell.cardTitle}>
+                            {ANALYTICS.dailyIn({ year: String(selectedYear()) })}
+                          </h2>
                           <Show when={!isYear()}>
                             <p class={shell.cardDesc}>
-                              Heatmaps show whole years, so this one shows {selectedYear()}.
+                              {ANALYTICS.wholeYears({ year: String(selectedYear()) })}
                             </p>
                           </Show>
                         </div>
                       </div>
                       <div class={shell.cardBody}>
                         <HeatGrid
-                          sentence={`Daily spending heatmap for ${selectedYear()}`}
+                          sentence={ANALYTICS.dailyChart({ year: String(selectedYear()) })}
                           mode="year"
                           year={selectedYear()}
                           days={heatDays()}
@@ -1544,12 +1583,12 @@ export default function AnalyticsRedesign() {
             <div class={shell.modal}>
               <div class={shell.modalHeader}>
                 <h2 id="analytics-day-modal-title" class={shell.modalTitle}>
-                  Spending on {formatDate(dateIso())}
+                  {ANALYTICS.day({ date: formatDate(dateIso()) })}
                 </h2>
                 <button
                   type="button"
                   class={shell.modalClose}
-                  aria-label="Close day details"
+                  aria-label={ANALYTICS.closeDay}
                   onClick={() => {
                     setDayModalDate(null)
                   }}
@@ -1567,30 +1606,30 @@ export default function AnalyticsRedesign() {
               </div>
 
               <Show when={activeIsTotalsOnly()}>
-                <TotalsOnlyNote id="analytics-day-totals-only" title="Daily entries" />
+                <TotalsOnlyNote id="analytics-day-totals-only" title={ANALYTICS.dayEntries} />
               </Show>
 
               {/* On a profile known to be totals only, TotalsOnlyNote above already says why; a
                   refusal from the day's read would say it a second time. */}
-              <Show when={!activeIsTotalsOnly() && dayNote()}>
-                {(note) => (
+              <Show when={!activeIsTotalsOnly() && dayError()}>
+                {(failed) => (
                   <p class={styles.dayNote} data-test-id="analytics-day-note">
-                    {note()}
+                    {describeFailure(failed().error).message}
                   </p>
                 )}
               </Show>
 
               <Show when={dayLoading()}>
-                <p class={styles.dayNote}>Loading entries...</p>
+                <p class={styles.dayNote}>{ANALYTICS.dayLoading}</p>
               </Show>
 
               <Show
                 when={
-                  !activeIsTotalsOnly() && !dayLoading() && !dayNote() && dayRows().length === 0
+                  !activeIsTotalsOnly() && !dayLoading() && !dayError() && dayRows().length === 0
                 }
               >
                 <p class={styles.dayNote}>
-                  No expense entries recorded on {formatDate(dateIso())}.
+                  {ANALYTICS.dayNothing({ date: formatDate(dateIso()) })}
                 </p>
               </Show>
 
@@ -1601,10 +1640,10 @@ export default function AnalyticsRedesign() {
                       <div class={styles.dayRow}>
                         <div class={styles.dayRowCopy}>
                           <span class={styles.dayRowTitle}>
-                            {tx.description || tx.category_name || 'Expense'}
+                            {tx.description || tx.category_name || ANALYTICS.expense}
                           </span>
                           <span class={styles.dayRowSub}>
-                            {tx.category_name || 'Uncategorized'}
+                            {tx.category_name || TRACE.noCategory}
                           </span>
                         </div>
                         <span class={styles.dayRowAmt}>
@@ -1626,7 +1665,7 @@ export default function AnalyticsRedesign() {
                       openDayInTransactions(dateIso())
                     }}
                   >
-                    Open in Transactions
+                    {TRACE.open}
                   </button>
                 </div>
               </Show>

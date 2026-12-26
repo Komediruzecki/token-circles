@@ -22,8 +22,10 @@ import {
   Show,
 } from 'solid-js'
 import { cashFlowSides } from '../../../../shared/cashFlow'
+import { formatPercent } from '../../../../shared/i18n/format'
 import ChartFrame from '../../components/charts/ChartFrame'
 import { keyedRows } from '../../core/keyedRows'
+import { ANALYTICS } from './analytics.messages'
 import styles from './CashFlowChart.module.css'
 import { cashFlowLayout, FLOW_MIN_WIDTH } from './cashFlowLayout'
 import type { CashFlowReply, FlowItem } from '../../../../shared/cashFlow'
@@ -41,15 +43,6 @@ export interface CashFlowChartProps {
   onOpen: (item: FlowItem, side: FlowSide) => void
   /** The width to lay out at before the card is measured (and where nothing is measured). */
   fallbackWidth?: number
-}
-
-const SIDE_TITLE: Record<FlowSide, string> = {
-  left: 'Where it came from',
-  right: 'Where it went',
-}
-const FEWER: Record<FlowSide, string> = {
-  left: 'Show fewer sources',
-  right: 'Show fewer categories',
 }
 
 function Chevron() {
@@ -147,11 +140,13 @@ export default function CashFlowChart(props: CashFlowChartProps) {
     focusRow(side, 'more')
   }
 
-  const pct = (item: FlowItem) => `${Math.round(item.share * 100)}%`
+  const pct = (item: FlowItem) => formatPercent(Math.round(item.share * 100))
   const spoken = (item: FlowItem) =>
-    item.kind === 'more'
-      ? `${item.name}, ${props.money(item.cents)} together, ${pct(item)}`
-      : `${item.name}, ${props.money(item.cents)}, ${pct(item)}`
+    (item.kind === 'more' ? ANALYTICS.flowFolded : ANALYTICS.flowRow)({
+      name: item.name,
+      amount: props.money(item.cents),
+      share: pct(item),
+    })
 
   const rowClass = (item: FlowItem) =>
     item.kind === 'kept'
@@ -174,7 +169,7 @@ export default function CashFlowChart(props: CashFlowChartProps) {
             fold(side)
           }}
         >
-          {FEWER[side]}
+          {ANALYTICS.flowFewer(side)}
         </button>
       )}
     </For>
@@ -195,7 +190,7 @@ export default function CashFlowChart(props: CashFlowChartProps) {
                 return (
                   <section class={styles.list} aria-labelledby={`${uid}-${side}`}>
                     <h3 id={`${uid}-${side}`} class={styles.listTitle}>
-                      {SIDE_TITLE[side]}
+                      {ANALYTICS.flowSide(side)}
                     </h3>
                     <ul class={styles.rows} aria-labelledby={`${uid}-${side}`}>
                       <For each={rows.keys()}>
@@ -248,7 +243,7 @@ export default function CashFlowChart(props: CashFlowChartProps) {
                           fold(side)
                         }}
                       >
-                        {FEWER[side]}
+                        {ANALYTICS.flowFewer(side)}
                       </button>
                     </Show>
                   </section>
@@ -260,7 +255,10 @@ export default function CashFlowChart(props: CashFlowChartProps) {
       >
         {(l) => (
           <>
-            <ChartFrame sentence={`Cash flow for ${props.periodText}`} testId="analytics-flow-svg">
+            <ChartFrame
+              sentence={ANALYTICS.flowChart({ period: props.periodText })}
+              testId="analytics-flow-svg"
+            >
               <svg
                 class={styles.svg}
                 width={l().W}
@@ -275,7 +273,7 @@ export default function CashFlowChart(props: CashFlowChartProps) {
                       (node) => node.item.key
                     )
                     return (
-                      <g role="list" aria-label={SIDE_TITLE[side]}>
+                      <g role="list" aria-label={ANALYTICS.flowSide(side)}>
                         <For each={nodes.keys()}>
                           {(key) => {
                             const node = nodes.row(key)

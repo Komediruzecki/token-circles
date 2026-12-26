@@ -148,6 +148,7 @@ const MOVED = [
   'features/accountForm.ts',
   'features/AccountSheet.tsx',
   'features/accountsRedesign/AccountDialog.tsx',
+  'features/analyticsRedesign',
   'features/ApiAccess.tsx',
   'features/BalanceCheck.tsx',
   'features/baseCurrencyForm.ts',
@@ -275,6 +276,7 @@ const MOVED = [
   '../../shared/billSchema.ts',
   '../../shared/budgetSchema.ts',
   '../../shared/carCosts',
+  '../../shared/cashFlow.ts',
   '../../shared/categoryColors.ts',
   '../../shared/categoryMappingSchema.ts',
   '../../shared/categorySchema.ts',
@@ -360,6 +362,8 @@ const STAYS: Record<string, readonly string[]> = {
   'features/calculatorsRedesign/MobileVerdictBar.tsx': ['-54px 0px 0px 0px'],
   // Which question it is, and what Bills' own list says until it moves.
   'features/billsRedesign/PaymentsToCheck.tsx': ['autopay|{}|{}'],
+  // The name both runtimes answer for the entries without a category. The page has its own word.
+  '../../shared/cashFlow.ts': ['Uncategorized'],
   // Which kind of line it is, as both runtimes send it, and the words that name nobody.
   '../../shared/joinedLines.ts': [
     'Sheet row',
