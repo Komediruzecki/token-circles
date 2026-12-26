@@ -42,6 +42,12 @@ let reconcileFails = false
 let reconcileBodies: unknown[] = []
 /** How many create answers arrive saved with a body that breaks. */
 let breakBodies = 0
+/** Whether the line breaks before the next edit's answer (the row has its values all the same). */
+let breakNextEdit = false
+type Step = 'drop' | Promise<unknown>
+/** Scripted outcomes for POST /api/transactions and PUT /api/transactions/:id, when set. */
+let postSteps: Step[] = []
+let putSteps: Step[] = []
 /** The edits the form sent, by row id. */
 let updates: Array<{ id: number; body: Record<string, unknown> }> = []
 /** Keys whose row was deleted since, on another device: the Worker's tombstones (migration 0064). */
@@ -73,6 +79,7 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const url = urlOf(input)
   const method = (init?.method ?? 'GET').toUpperCase()
   if (url.pathname === '/api/transactions' && method === 'POST') {
+    const step = postSteps.shift()
     const body = JSON.parse(init?.body as string) as Record<string, unknown>
     creates.push(body)
     const key = body.client_key
@@ -86,18 +93,21 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       )
     }
     const held = key ? stored.find((row) => row.client_key === key) : undefined
-    // A key is bound to the body it was first sent with (migration 0061).
-    if (held && held.fingerprint !== bodyFingerprint(body)) {
-      return json(
-        { error: 'This entry is in your account already.', code: 'client_key_reused', id: held.id },
-        422
-      )
-    }
+    const reused = held && held.fingerprint !== bodyFingerprint(body)
     const row = held ?? {
       ...rowFor(body, 100 + stored.length + 1),
       fingerprint: bodyFingerprint(body),
     }
     if (!held) stored.push(row)
+    if (step && typeof step === 'object') await step
+    if (step === 'drop') throw new TypeError('Failed to fetch')
+    // A key is bound to the body it was first sent with (migration 0061).
+    if (reused) {
+      return json(
+        { error: 'This entry is in your account already.', code: 'client_key_reused', id: held.id },
+        422
+      )
+    }
     if (loseNextAnswer) {
       loseNextAnswer = false
       return new Promise<Response>(() => {})
@@ -113,11 +123,18 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   const edit = /^\/api\/transactions\/(\d+)$/.exec(url.pathname)
   if (edit && method === 'PUT') {
+    const step = putSteps.shift()
     const id = Number(edit[1])
     const body = JSON.parse(init?.body as string) as Record<string, unknown>
     updates.push({ id, body })
     const row = stored.find((r) => r.id === id)
     if (row) Object.assign(row, body)
+    if (step && typeof step === 'object') await step
+    if (step === 'drop') throw new TypeError('Failed to fetch')
+    if (breakNextEdit) {
+      breakNextEdit = false
+      throw new TypeError('Failed to fetch')
+    }
     return json({ ...row })
   }
   if (url.pathname === '/api/receipts/upload') {
@@ -166,6 +183,9 @@ beforeEach(async () => {
   stored = []
   creates = []
   loseNextAnswer = false
+  breakNextEdit = false
+  postSteps = []
+  putSteps = []
   receiptFails = false
   reconcileFails = false
   reconcileBodies = []
@@ -346,6 +366,146 @@ describe('a Save with an edited amount after an answer that never came', () => {
     expect(messages()).toContain(
       'Saved. Your first Save had already gone through, so it now has these details.'
     )
+  })
+})
+
+// The third is the first send again, word for word, so the Worker answers it with the row it has. The
+// form took that for saved, with the second Save's amount on the row.
+describe("a third Save with the first one's values, neither of them answered", () => {
+  /** 12.50 and then 15.75, both stored, and no answer to either. */
+  const twoUnanswered = async () => {
+    await mountPage()
+    await openAndFill('Sample corner shop')
+    loseNextAnswer = true
+    await save()
+    typeInto('tx-amount', '15.75')
+    await settle()
+    breakNextEdit = true
+    await save()
+    expect(formIsOpen()).toBe(true)
+    expect(stored.map((row) => row.amount)).toEqual([15.75])
+  }
+
+  it("puts the first one's values back on the stored row, and says so", async () => {
+    await twoUnanswered()
+    typeInto('tx-amount', '12.50')
+    await settle()
+    await save()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(stored.map((row) => row.amount)).toEqual([12.5])
+    expect(messages()).toContain(
+      'Saved. Your first Save had already gone through, so it now has these details.'
+    )
+  })
+
+  it("leaves the row alone when a form opened after it saves the first one's values", async () => {
+    await twoUnanswered()
+    byTestId('tx-cancel-btn')!.click()
+    await settle()
+    await openAndFill('Sample corner shop')
+    await save()
+    expect(stored.map((row) => row.amount)).toEqual([15.75, 12.5])
+    expect(updates).toHaveLength(1)
+  })
+})
+
+// Finding 1: an in-flight Save from a cancelled form must never write its landed row onto a later
+// form or clear that later form's client key.
+describe('another entry added while an earlier Save is still out', () => {
+  const gate = () => {
+    let open!: () => void
+    const wait = new Promise<void>((r) => (open = r))
+    return { wait, open }
+  }
+  const amounts = () => stored.map((row) => [row.description, row.amount])
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+  /** The second Save waits for its 422; its form is cancelled and another entry typed meanwhile. */
+  const secondSaveStillOut = async () => {
+    const fetchModule = await import('../../core/apiFetch')
+    fetchModule.__setRequestDeadlinesForTest(20_000)
+    await mountPage()
+    await openAndFill('First shop')
+    postSteps = ['drop']
+    await save()
+    typeInto('tx-amount', '15.75')
+    await settle()
+    const post = gate()
+    postSteps = [post.wait]
+    byTestId('tx-save-btn')!.click()
+    await settle()
+    byTestId('tx-cancel-btn')!.click()
+    await settle()
+    await openAndFill('Second shop')
+    typeInto('tx-amount', '99')
+    await settle()
+    return post
+  }
+
+  it('leaves the new entry alone while the cancelled Save edit is on the way', async () => {
+    const post = await secondSaveStillOut()
+    const put = gate()
+    putSteps = [put.wait]
+    post.open()
+    await pause(120)
+    byTestId('tx-save-btn')!.click()
+    await pause(150)
+    put.open()
+    await pause(150)
+    expect(amounts()).toEqual([
+      ['First shop', 15.75],
+      ['Second shop', 99],
+    ])
+  })
+
+  it('leaves the new entry alone when the cancelled Save edit gets no answer', async () => {
+    const post = await secondSaveStillOut()
+    putSteps = ['drop']
+    post.open()
+    await pause(120)
+    byTestId('tx-save-btn')!.click()
+    await pause(150)
+    expect(amounts()).toEqual([
+      ['First shop', 15.75],
+      ['Second shop', 99],
+    ])
+  })
+
+  it('keeps the new form key when an older cancelled Save finishes after the new one got no answer', async () => {
+    const fetchModule = await import('../../core/apiFetch')
+    fetchModule.__setRequestDeadlinesForTest(20_000)
+    await mountPage()
+    await openAndFill('First shop')
+    const firstPost = gate()
+    postSteps = [firstPost.wait]
+    byTestId('tx-save-btn')!.click()
+    await settle()
+
+    // Cancel while First shop is still out, open Second shop, and lose Second shop's first answer.
+    byTestId('tx-cancel-btn')!.click()
+    await settle()
+    await openAndFill('Second shop')
+    typeInto('tx-amount', '99')
+    await settle()
+    postSteps = ['drop']
+    await save()
+    expect(formIsOpen()).toBe(true)
+
+    // Now First shop's older Save lands: it must not clear Second shop's client key.
+    firstPost.open()
+    await pause(120)
+
+    // Retrying Second shop must replay its existing row rather than storing a duplicate.
+    await save()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(amounts()).toEqual([
+      ['First shop', 12.5],
+      ['Second shop', 99],
+    ])
   })
 })
 

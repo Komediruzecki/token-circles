@@ -492,21 +492,30 @@ export default function TransactionsRedesign() {
     return accs[0]!.id
   }
 
-  /** The key of the waiting entry the add form is fixing (WaitingEntriesDialog), if it is. */
-  let fixingKey: string | null = null
   /**
-   * The key the add form sends its create with (shared/clientKey.ts): made when the form opens and
-   * kept across its retries, so a second Save after an answer that never came is answered with the
-   * row the first one stored instead of saving it twice. A form opened again gets a new one.
+   * One open add/copy form's create identity (shared/clientKey.ts): its client key, the waiting
+   * entry it fixes (WaitingEntriesDialog), and the row id once a Save with other values has learnt
+   * where its first send landed. Replaced as a whole whenever the form opens or closes, so an
+   * in-flight Save from a cancelled form can never write its row onto, or clear the key of, a
+   * later form.
    */
-  let createKey: string | null = null
+  interface CreateAttempt {
+    key: string | null
+    landedRow: number | null
+    fixing: string | null
+  }
+  let createAttempt: CreateAttempt = { key: null, landedRow: null, fixing: null }
   /** The open edit was sent before: with no answer, nobody knows whether its row has those values. */
   let editSent = false
 
+  /** What the form saves next is another entry, with its own key and landed row. */
+  const forgetCreate = () => {
+    createAttempt = { key: null, landedRow: null, fixing: null }
+  }
+
   const closeDrawer = () => {
     // A fix left unsaved leaves its entry waiting, and no later save may take its key.
-    fixingKey = null
-    createKey = null
+    forgetCreate()
     setDrawerMode(null)
     setDrawerTx(null)
     setCopiedRow(null)
@@ -615,11 +624,14 @@ export default function TransactionsRedesign() {
           editSent = true
           await updateRow(savedId, again)
         } else {
-          const fixing = fixingKey
-          createKey ??= newEntryKey()
+          // Bound to the form that started this Save: cancelling and opening another entry swaps
+          // `createAttempt`, so late answers here never leak into the next form.
+          const attempt = createAttempt
+          const fixing = attempt.fixing
+          attempt.key ??= newEntryKey()
           const sent = {
             ...(body as Parameters<typeof api.createTransaction>[0]),
-            client_key: fixing ?? createKey,
+            client_key: fixing ?? attempt.key,
           }
           let created = await api.createTransaction(sent).catch(async (error: unknown) => {
             // The key's first send landed and its row was deleted since: nothing was stored. The
@@ -629,12 +641,13 @@ export default function TransactionsRedesign() {
               error.status === CLIENT_KEY_DELETED_STATUS &&
               error.code === CLIENT_KEY_DELETED
             ) {
-              createKey = null
+              attempt.key = null
+              attempt.landedRow = null
               if (fixing !== null) {
                 // The waiting entry leaves the list with the notice the sender gives one
                 // (core/entrySender.ts), a chunk of its own.
                 forgetWaitingEntry(fixing)
-                fixingKey = null
+                attempt.fixing = null
                 void import('../../core/entrySender').then(
                   ({ deletedWords }) => {
                     toast(deletedWords(1), 'info', { durationMs: 12_000 })
@@ -645,8 +658,7 @@ export default function TransactionsRedesign() {
               throw new ApiError(CLIENT_KEY_DELETED_STATUS, SAVED_THEN_DELETED)
             }
             // The key's first send was stored with other values: this Save came after an answer
-            // that never arrived, or fixes a waiting entry whose first send landed. That row takes
-            // the values on screen, the person's latest Save (shared/clientKey.ts).
+            // that never arrived, or fixes a waiting entry whose first send landed.
             if (
               !(error instanceof ApiError) ||
               error.code !== CLIENT_KEY_REUSED ||
@@ -654,20 +666,27 @@ export default function TransactionsRedesign() {
             ) {
               throw error
             }
-            await updateRow(error.rowId, true)
-            firstSaveLanded = true
+            attempt.landedRow = error.rowId
             return { id: error.rowId } as Awaited<ReturnType<typeof api.createTransaction>>
           })
-          // Saved, but its answer broke on the way (core/apiError.ts): the same send again is
-          // answered with the row it stored, by its key, and so gives the id the rest needs.
-          if (isAnswerLost(created)) {
+          // That row takes the values on screen, the person's latest Save (shared/clientKey.ts).
+          // So it does from then on: a later Save on this same form that matches the first send
+          // again is answered with that row, and the row holds the Save between them.
+          if (attempt.landedRow !== null) {
+            await updateRow(attempt.landedRow, true)
+            firstSaveLanded = true
+            created = { id: attempt.landedRow } as Awaited<ReturnType<typeof api.createTransaction>>
+          } else if (isAnswerLost(created)) {
+            // Saved, but its answer broke on the way (core/apiError.ts): the same send again is
+            // answered with the row it stored, by its key, and so gives the id the rest needs.
             created = await api.createTransaction(sent).catch(() => created)
           }
-          createKey = null
+          attempt.key = null
+          attempt.landedRow = null
           // Saved: the waiting entry it fixes leaves the list (core/entryQueue.ts).
           if (fixing !== null) {
             forgetWaitingEntry(fixing)
-            fixingKey = null
+            attempt.fixing = null
           }
           savedId =
             (created as { id?: number; transaction_id?: number }).id ??
@@ -800,8 +819,7 @@ export default function TransactionsRedesign() {
   )
 
   const openAddDrawer = () => {
-    fixingKey = null
-    createKey = null
+    forgetCreate()
     if (activeIsReadOnly()) {
       showReadOnlyNotice()
       return
@@ -891,8 +909,7 @@ export default function TransactionsRedesign() {
     setExistingReceipt(null)
     revokePreviewUrl()
     formAtOpen = untrack(formFields)
-    fixingKey = null
-    createKey = null
+    forgetCreate()
     setDrawerMode('copy')
   }
 
@@ -904,7 +921,7 @@ export default function TransactionsRedesign() {
     untrack(() => {
       openAddDrawer()
       // A waiting entry the Worker refused, opened here to be fixed: saved with its own key.
-      fixingKey = draft.clientKey ?? null
+      createAttempt.fixing = draft.clientKey ?? null
       const values = draftValues(draft, txForm.values, activeId())
       if (values.account_id !== null) accountToPreselect = false
       txForm.reset(values)
