@@ -30,7 +30,9 @@
 .headerTabList,
 .headerTabPill,
 .headerActions,
-.headerActionBtn {
+.headerActionBtn,
+.orbitCard,
+.paceCard {
   /* Hooks for responsive overrides below */
 }
 
@@ -1214,6 +1216,54 @@
 
   .colRemaining {
     width: max(100px, 10.5ch);
+  }
+}
+
+/* Narrow tablet / phone landscape (769 to 1023 px): a 5/7 split squeezes the Monthly pace orbit
+   until its 12 px centre text crosses the ring, and fixed desktop columns crush category names to
+   two letters. Stack the top two cards full-width and tighten numeric columns so names read whole. */
+@media (min-width: 769px) and (max-width: 1023px) {
+  .orbitCard,
+  .paceCard {
+    grid-column: span 12;
+  }
+
+  .allocTable {
+    min-width: max(560px, 52ch);
+  }
+
+  .allocTable th,
+  .allocTable td,
+  .allocTable td.budgetCell {
+    padding: 9px 5px;
+  }
+
+  .allocCatWrap {
+    gap: 8px;
+  }
+
+  .colBudget {
+    width: 104px;
+  }
+
+  .limitInputWrap {
+    width: 92px;
+  }
+
+  .colSpent {
+    width: max(84px, 9.5ch);
+  }
+
+  .colRemaining {
+    width: max(88px, 9.5ch);
+  }
+
+  .colRollover {
+    width: 58px;
+  }
+
+  .colStatus {
+    width: 78px;
   }
 }
 

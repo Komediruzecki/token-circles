@@ -1082,7 +1082,10 @@ export default function BudgetsRedesign() {
                     class={shell.c12}
                     testId="budgets-divider-month"
                   />
-                  <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-orbit-card">
+                  <section
+                    class={`${shell.card} ${shell.c5} ${styles.orbitCard}`}
+                    data-test-id="budgets-orbit-card"
+                  >
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Monthly pace</h2>
                     </div>
@@ -1227,7 +1230,10 @@ export default function BudgetsRedesign() {
                   </section>
 
                   {/* Right c-7: Spending vs budget shared-guide bars */}
-                  <section class={`${shell.card} ${shell.c7}`} data-test-id="budgets-pace-card">
+                  <section
+                    class={`${shell.card} ${shell.c7} ${styles.paceCard}`}
+                    data-test-id="budgets-pace-card"
+                  >
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Spending vs budget</h2>
                     </div>
