@@ -275,6 +275,22 @@ export function transactionBody(
 }
 
 /**
+ * What goes along with the body when the row may not be the one the form goes by: an earlier Save got no
+ * answer, and may have been stored with another sum and another rate. What the form says these values
+ * count as is named, and their rate.
+ */
+export function namedInFull(
+  values: TransactionFormValues,
+  opened: Transaction | null
+): Record<string, unknown> {
+  return {
+    amount_local: countsAs(values, opened)?.amount,
+    keepsLocalAmount: true,
+    exchange_rate: rateToSend(values, opened) ?? opened?.exchange_rate ?? 1,
+  }
+}
+
+/**
  * Whether these values go to a loan category, where an entry keeps its person and its loan role.
  * The row's own category is told from the row (`opened`, the one edited or copied): the categories
  * may not be read, and a row that stays in its category moves out of nothing.
