@@ -4,7 +4,6 @@
 
 import { readClearedKinds } from '../../../shared/accessCleared'
 import { formatMoney } from '../../../shared/i18n/format'
-import { allowedReceiptType, RECEIPT_DOWNLOAD_TYPE } from '../../../shared/receiptFiles'
 import { transactionPageParams } from '../../../shared/transactionPageRequest'
 import { ApiError, apiErrorFrom, isAnswerLost, lostAnswer } from './apiError'
 import { apiFetch } from './apiFetch'
@@ -1257,6 +1256,10 @@ export class ApiClient {
       throw new Error(`Failed to download receipt: ${response.statusText}`)
     }
 
+    // Loaded here: this file is in the script every page waits for, and Transactions, the one page that
+    // opens a receipt, has it already.
+    const { allowedReceiptType, RECEIPT_DOWNLOAD_TYPE } =
+      await import('../../../shared/receiptFiles')
     const type = allowedReceiptType(response.headers.get('Content-Type')) ?? RECEIPT_DOWNLOAD_TYPE
     return new Blob([await response.arrayBuffer()], { type })
   }
