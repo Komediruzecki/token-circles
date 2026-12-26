@@ -467,15 +467,15 @@ const news = (card: Element, known: readonly string[]) => [
 ]
 const sheetsCard = () => byId('connected-sources')
 const editorCard = () => stage().firstElementChild!
+const HOW_TO_SHARE =
+  'Share the sheet so anyone with the link can view it. We fetch it once to remember its columns.'
 const NO_SHEET = [
   'Connected sources',
-  'About connected sources',
   'Add a sheet',
   'No saved sheets yet. Add a Google Sheets link to sync it with one click.',
 ]
 const A_SHEET = [
   'Connected sources',
-  'About connected sources',
   'Add a sheet',
   'SHEET-1',
   'never synced',
@@ -591,27 +591,17 @@ describe('the saved sheets, word for word', () => {
         'This sheet was removed from your saved sheets. Sync opens Map columns first, so you can check its choices. The daily sync skips it until you import it.',
       ],
     ],
-    [
-      'a sheet to add',
-      [
-        'Google Sheets link',
-        'Google Sheets link',
-        'Name',
-        'Name (optional)',
-        'Cancel',
-        'Save sheet',
-      ],
-    ],
+    ['a sheet to add', ['Close', 'Google Sheets link', HOW_TO_SHARE, 'Name', 'Cancel', 'Add']],
     [
       'a sheet to add, with nothing in it',
       [
+        'Close',
         'Google Sheets link',
-        'Google Sheets link',
+        HOW_TO_SHARE,
         'Paste the link to a Google Sheet. It starts with https://docs.google.com/spreadsheets/d/.',
         'Name',
-        'Name (optional)',
         'Cancel',
-        'Save sheet',
+        'Add',
       ],
     ],
     [
@@ -628,73 +618,65 @@ describe('the saved sheets, word for word', () => {
     [
       'a sheet is not added',
       [
+        'Close',
         "Couldn't save the sheet. Try again.",
         'Google Sheets link',
-        'Google Sheets link',
+        HOW_TO_SHARE,
         'Name',
-        'Name (optional)',
         'Cancel',
-        'Save sheet',
+        'Add',
       ],
     ],
     [
       'a sheet is refused',
-      [
-        'Google Sheets link',
-        'Google Sheets link',
-        'REFUSED-B',
-        'Name',
-        'Name (optional)',
-        'Cancel',
-        'Save sheet',
-      ],
+      ['Close', 'Google Sheets link', HOW_TO_SHARE, 'REFUSED-B', 'Name', 'Cancel', 'Add'],
     ],
     [
       'a sheet is added, its answer lost',
       [
+        'Close',
         'Google Sheets link',
-        'Google Sheets link',
+        HOW_TO_SHARE,
         'Name',
-        'Name (optional)',
         'Cancel',
-        'Save sheet',
+        'Add',
         "warning: The sheet was saved, but Token Circles didn't send it back, so this screen can't show it yet. Reload to see it.",
       ],
     ],
     [
       'a sheet to add is not read',
       [
+        'Close',
         "You're offline. Reconnect and try again.",
         'Google Sheets link',
-        'Google Sheets link',
+        HOW_TO_SHARE,
         'Name',
-        'Name (optional)',
         'Cancel',
-        'Save sheet',
+        'Add',
       ],
     ],
     [
       'a sheet is not added, offline',
       [
+        'Close',
         "You're offline. Reconnect and try again.",
         'Google Sheets link',
-        'Google Sheets link',
+        HOW_TO_SHARE,
         'Name',
-        'Name (optional)',
         'Cancel',
-        'Save sheet',
+        'Add',
       ],
     ],
     [
       'a sheet to add has no columns',
       [
+        'Close',
         'Google Sheets link',
-        'Google Sheets link',
+        HOW_TO_SHARE,
         'That sheet has no header row to read. Check the link points at the tab with your transactions.',
         'Name',
-        'Name (optional)',
         'Cancel',
-        'Save sheet',
+        'Add',
       ],
     ],
     ['a sheet is synced', ['Syncing…']],
@@ -974,10 +956,8 @@ describe('what the tips say', () => {
   }
 
   it('of the saved sheets', async () => {
-    await play(SHEETS, 'no sheet saved')
-    expect(await tips()).toEqual([
-      'Share the sheet so anyone with the link can view it. We fetch it once to remember its columns.',
-    ])
+    await play(SHEETS, 'a sheet to add')
+    expect(await tips()).toEqual([HOW_TO_SHARE])
   })
 
   it('of the rules', async () => {

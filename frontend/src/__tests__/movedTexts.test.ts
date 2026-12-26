@@ -184,6 +184,7 @@ const MOVED = [
   'features/import/RowEdits.tsx',
   'features/import/SetupStrip.tsx',
   'features/import/sheetLinkForm.ts',
+  'features/import/SheetSourceDialog.tsx',
   'features/import/sheetSourceForm.ts',
   'features/import/TaughtRows.tsx',
   'features/import/uploadForm.ts',

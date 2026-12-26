@@ -3,17 +3,15 @@ import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 
 const EN = {
   title: 'Connected sources',
-  about: 'About connected sources',
-  info: 'Share the sheet so anyone with the link can view it. We fetch it once to remember its columns.',
   unread: "Your saved sheets didn't load.",
   none: 'No saved sheets yet. Add a Google Sheets link to sync it with one click.',
 
   // Adding one.
   add: 'Add a sheet',
   link: 'Google Sheets link',
+  // Not "or Publish": neither runtime can fetch a published link (shared/importSourceSchema.ts).
+  info: 'Share the sheet so anyone with the link can view it. We fetch it once to remember its columns.',
   name: 'Name',
-  nameHint: 'Name (optional)',
-  save: 'Save sheet',
   saved: 'Saved "{name}". Sync it from here whenever you like.',
   // The same, once another profile is open.
   savedElsewhere: 'Saved "{name}".',

@@ -14,8 +14,6 @@
  */
 import { createSignal, For, Show } from 'solid-js'
 import { FigureBar } from '../../components/Figure'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
-import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { useAppState } from '../../core/appStore'
 import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -23,13 +21,12 @@ import { deleteImportSource, listImportSources, updateImportSource } from '../..
 import { refetchOnActive } from '../../core/pageVisibility'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { addToast } from '../../core/toastStore'
-import { WORDS } from '../../core/words.messages'
-import importStyles from '../Import.module.css'
 import { DidNotLoad } from '../redesignShell/DidNotLoad'
 import { SOURCES } from './connectedSources.messages'
 import styles from './ConnectedSources.module.css'
 import { createImportFlow } from './importFlow'
 import { ImportPreviewModal } from './ImportPreviewModal'
+import SheetSourceDialog from './SheetSourceDialog'
 import { createSheetSourceForm } from './sheetSourceForm'
 import type { ReadState } from '../../components/Figure'
 import type { ImportSource } from '../../core/importSources'
@@ -50,6 +47,7 @@ export function ConnectedSources(props: {
   /** The saved sheets' read: "No saved sheets yet" waits for an answer that says so. */
   const [sourcesRead, setSourcesRead] = createSignal<ReadState>('waiting')
   const [showAdd, setShowAdd] = createSignal(false)
+  let addButton: HTMLButtonElement | undefined
   const [busy, setBusy] = createSignal<{ id: number; action: 'sync' | 'preview' } | null>(null)
   const [previewOpen, setPreviewOpen] = createSignal(false)
   const [activeSource, setActiveSource] = createSignal<ImportSource | null>(null)
@@ -283,116 +281,49 @@ export function ConnectedSources(props: {
   return (
     <div class={styles.section} data-test-id="connected-sources">
       <div class={styles.head}>
-        {/* Not "or Publish": neither runtime can fetch a published link (importSourceSchema). */}
-        <InfoTipRow>
-          <h2 class={styles.title}>
-            <span class={styles.kickerDot} aria-hidden="true" />
-            {SOURCES.title}
-          </h2>
-          <InfoTip overhang label={SOURCES.about} testId="sources-info" text={SOURCES.info} />
-        </InfoTipRow>
-        <Show when={!showAdd()}>
-          <button class={styles.addBtn} type="button" onClick={() => setShowAdd(true)}>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-            </svg>
-            {SOURCES.add}
-          </button>
-        </Show>
+        <h2 class={styles.title}>
+          <span class={styles.kickerDot} aria-hidden="true" />
+          {SOURCES.title}
+        </h2>
+        <button
+          ref={addButton}
+          class={styles.addBtn}
+          type="button"
+          onClick={() => setShowAdd(true)}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+          </svg>
+          {SOURCES.add}
+        </button>
       </div>
-
-      <Show when={showAdd()}>
-        <form class={styles.addForm} {...addForm.attrs} data-test-id="source-add-form">
-          <FormNotice form={addForm} />
-          <div class={styles.addRow}>
-            <Field
-              form={addForm}
-              name="url"
-              label={SOURCES.link}
-              class={styles.addField}
-              labelClass={styles.visuallyHidden}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  class={styles.input}
-                  type="url"
-                  inputmode="url"
-                  placeholder={SOURCES.link}
-                  required
-                  data-test-id="source-url-input"
-                  value={addForm.values.url}
-                  onInput={(e) => addForm.set('url', e.currentTarget.value)}
-                />
-              )}
-            </Field>
-            <Field
-              form={addForm}
-              name="label"
-              label={SOURCES.name}
-              class={`${styles.addField} ${styles.addLabelField}`}
-              labelClass={styles.visuallyHidden}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  class={styles.input}
-                  placeholder={SOURCES.nameHint}
-                  data-test-id="source-label-input"
-                  value={addForm.values.label}
-                  onInput={(e) => addForm.set('label', e.currentTarget.value)}
-                />
-              )}
-            </Field>
-          </div>
-          <div class={styles.addActions}>
-            <button
-              class={`${importStyles.btn} ${importStyles.btnGhost} ${importStyles.btnSm}`}
-              type="button"
-              disabled={addForm.submitting()}
-              onClick={closeAdd}
-            >
-              {WORDS.cancel}
-            </button>
-            <SubmitButton
-              class={`${importStyles.btn} ${importStyles.btnPrimary} ${importStyles.btnSm}`}
-              busy={addForm.submitting()}
-              data-test-id="source-save"
-            >
-              {SOURCES.save}
-            </SubmitButton>
-          </div>
-        </form>
-      </Show>
 
       <Show
         when={sources().length > 0}
         fallback={
-          <Show when={!showAdd()}>
-            <Show
-              when={sourcesRead() !== 'failed'}
-              fallback={
-                <DidNotLoad testId="connected-sources" onRetry={() => void refresh()}>
-                  {SOURCES.unread}
-                </DidNotLoad>
-              }
-            >
-              <div class={styles.list}>
-                <div class={styles.empty}>
-                  <Show when={sourcesRead() === 'ready'} fallback={<FigureBar chars={40} />}>
-                    {SOURCES.none}
-                  </Show>
-                </div>
+          <Show
+            when={sourcesRead() !== 'failed'}
+            fallback={
+              <DidNotLoad testId="connected-sources" onRetry={() => void refresh()}>
+                {SOURCES.unread}
+              </DidNotLoad>
+            }
+          >
+            <div class={styles.list}>
+              <div class={styles.empty}>
+                <Show when={sourcesRead() === 'ready'} fallback={<FigureBar chars={40} />}>
+                  {SOURCES.none}
+                </Show>
               </div>
-            </Show>
+            </div>
           </Show>
         }
       >
@@ -534,6 +465,10 @@ export function ConnectedSources(props: {
             )}
           </For>
         </div>
+      </Show>
+
+      <Show when={showAdd()}>
+        <SheetSourceDialog form={addForm} onClose={closeAdd} returnTo={() => addButton} />
       </Show>
 
       <ImportPreviewModal

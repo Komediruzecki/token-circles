@@ -286,7 +286,7 @@ describe('a saved sheet', () => {
     type(await until('source-url-input', (el) => el), LINK)
     const release = hold('/api/import/googlesheet')
     host
-      .querySelector<HTMLFormElement>('[data-test-id="source-add-form"]')!
+      .querySelector<HTMLFormElement>('[data-test-id="source-add-form"] form')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await reached()
 
