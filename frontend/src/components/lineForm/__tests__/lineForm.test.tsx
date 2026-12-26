@@ -921,6 +921,22 @@ describe('a sheet lower than its questions', () => {
     expect(went).toEqual([{ top: 500, behavior: 'auto' }])
   })
 
+  // Safari leaves the focus in the field as Save is pressed, so nothing arrives there anew.
+  it('has what a refusal says in sight at the question one is at', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    const went = lowSheet(host, (el) => (el.dataset.line === 'name' ? 500 : 0))
+    mount({ initial: { due: '2026-12-20' } })
+    const name = asked(host, 'Name')
+    name.focus()
+    for (const frame of frames.splice(0)) frame(0)
+    went.length = 0
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(saidOf(name)).not.toBe('')
+    for (const frame of frames.splice(0)) frame(0)
+    expect(went).toContainEqual({ top: 500, behavior: 'auto' })
+  })
+
   it('stands at its end, not past it, as a list shuts, and all that stands in it slides there', () => {
     vi.stubGlobal('requestAnimationFrame', () => 0)
     mount({ initial: { due: '2026-12-20' } })

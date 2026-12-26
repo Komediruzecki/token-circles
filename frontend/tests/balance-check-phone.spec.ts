@@ -284,6 +284,14 @@ for (const [name, size, taken] of [
         )
       await expect.poll(covered).toEqual([])
 
+      // Nothing typed is refused, and what that says is in sight as well.
+      await save.tap()
+      const words = dialog.getByText('Enter the balance as a number, like 1250.')
+      await expect(words).toBeVisible()
+      await expect
+        .poll(() => words.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
+        .toBeLessThanOrEqual(size.height - taken)
+
       await page.keyboard.type('950')
       await save.tap()
       await expect(dialog.getByTestId('balance-check-today-input')).toHaveCount(0)
