@@ -113,6 +113,19 @@ describe('over the API, signed out', () => {
     expect(seesDatedPrice('DE', 'everybody')).toBe(true);
   });
 
+  it('can be read by any site and any program', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const res = await SELF.fetch('https://example.com/api/price-list.csv', {
+        method,
+        headers: { Origin: 'https://prices.example' },
+      });
+      expect(res.status, method).toBe(200);
+      expect(res.headers.get('Access-Control-Allow-Origin'), method).toBe('*');
+      expect(res.headers.get('Content-Type'), method).toContain('text/csv');
+      expect((await res.text()) === '', method).toBe(method === 'HEAD');
+    }
+  });
+
   it('answers 404 for a list there never was', async () => {
     const res = await SELF.fetch('https://example.com/api/price-lists/nothing.csv');
     expect(res.status).toBe(404);

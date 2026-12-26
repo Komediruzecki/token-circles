@@ -144,6 +144,8 @@ export function priceListFile(
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
       'Cache-Control': 'public, max-age=3600',
+      // A public file: any site's page may read it, as any program can.
+      'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
     },
   });
