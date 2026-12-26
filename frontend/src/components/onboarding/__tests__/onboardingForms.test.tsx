@@ -318,6 +318,61 @@ describe('creating your first account', () => {
     expect(failureToasts()).toEqual([])
   })
 
+  it('puts a balance below zero with a button, in the word of its type, and refuses a lone minus', async () => {
+    await openAt('account')
+    const balance = field('onboarding-account-balance')
+    const CARD_HINT = 'That is money the bank owes you. If you owe it, press "Owed".'
+    const SETUP_HINT = 'What your bank shows now. Entries you import here are worked back from it.'
+    type(field('onboarding-account-name'), 'Example card')
+    const below = () =>
+      host.querySelector<HTMLButtonElement>('[data-test-id="onboarding-account-balance-below"]')
+    expect(below()!.textContent).toBe('Overdrawn')
+
+    // On giro, a positive balance keeps the setup hint and never shows the card hint.
+    type(balance, '240')
+    expect(describedBy(balance)).toBe(SETUP_HINT)
+    expect(host.textContent).not.toContain(CARD_HINT)
+
+    type(field('onboarding-account-type'), 'credit')
+    expect(below()!.textContent).toBe('Owed')
+    // On a credit card, a positive balance replaces the hint with the card-ahead hint tied to it.
+    expect(describedBy(balance)).toBe(CARD_HINT)
+
+    // Pressing Owed with nothing typed enters "-" and refuses on submit.
+    type(balance, '')
+    below()!.focus()
+    below()!.click()
+    expect(balance.value).toBe('-')
+    expect(document.activeElement).toBe(balance)
+    create().click()
+    await settle()
+    expect(balance.getAttribute('aria-invalid')).toBe('true')
+    expect(describedBy(balance)).toContain(ACCOUNT_MESSAGES.balance)
+    expect(await accounts()).toEqual([])
+
+    // Typing 240 on a card shows the card-ahead hint, and pressing Owed turns it to -240 and
+    // restores the regular setup hint.
+    type(balance, '240')
+    expect(describedBy(balance)).toBe(CARD_HINT)
+    below()!.click()
+    expect(balance.value).toBe('-240')
+    expect(below()!.getAttribute('aria-pressed')).toBe('true')
+    expect(describedBy(balance)).toBe(SETUP_HINT)
+
+    create().click()
+
+    await vi.waitFor(async () => {
+      expect(await accounts()).toEqual([
+        expect.objectContaining({
+          name: 'Example card',
+          type: 'credit',
+          balance: -240,
+          starting_balance: -240,
+        }),
+      ])
+    })
+  })
+
   it('creates one with a comma for the cents and moves on to the statement, with no toast', async () => {
     await openAt('account')
     type(field('onboarding-account-name'), 'Main Checking')

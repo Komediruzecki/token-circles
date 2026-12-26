@@ -852,6 +852,21 @@
   font-size: 12px;
 }
 
+/* What a card's starting balance above zero means, or why a typed balance was refused, under its box. */
+.accountBalanceHint,
+.accountBalanceError {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.accountBalanceHint {
+  color: var(--text-secondary);
+}
+
+.accountBalanceError {
+  color: var(--danger-text);
+}
+
 /* Account config fields */
 /* The type and the start date side by side, then the balance on that day. Below a desktop's width,
    where the row has the table's whole width, all three stand in one line once their labels fit it

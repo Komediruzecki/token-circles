@@ -535,7 +535,7 @@ describe('each step, its fields and its buttons', () => {
   const FIELDS = [
     ...['Account name', 'e.g. Main checking'],
     ...['Type', 'Giro / checking', 'Savings', 'Investment', 'Cash', 'Credit card'],
-    ...['Balance today', '0.00', 'Account currency', ...CURRENCIES],
+    ...['Balance today', '0.00', 'Account currency', ...CURRENCIES, 'Overdrawn'],
     'What your bank shows now. Entries you import here are worked back from it.',
   ]
   const STATEMENT = [

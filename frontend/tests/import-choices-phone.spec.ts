@@ -149,9 +149,10 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
 
     // Every button that holds a remembered choice: the five types of each value (Expense, Income,
     // Account, Excluded from totals, Money lent or borrowed), for each of three values (Cafes,
-    // Salary and Example Card).
+    // Salary and Example Card). And the one under Example Card's starting balance, for below zero.
     const types = await buttonSizes(page.getByTestId('import-category-types').locator('button'))
-    expect(types).toHaveLength(15)
+    expect(types).toHaveLength(16)
+    expect(types.map((button) => button.name)).toContain('Example Card Overdrawn')
     expectFingertips(types)
 
     // And the step's own two, beside its row count: Cancel and Continue to preview.

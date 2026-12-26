@@ -810,6 +810,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [bankAccounts, setBankAccounts] = createSignal<
     { id: number; name: string; bank_name?: string | null; currency?: string | null }[]
   >([])
+  // Every account name in the profile, money and non-money (such as a home) alike: new accounts
+  // made in the import refuse any of these names before anything is stored.
+  const [takenAccountNames, setTakenAccountNames] = createSignal<string[]>([])
   const [bankWarnings, setBankWarnings] = createSignal<string[]>([])
   /**
    * The rows each statement gave the batch last processed, in its order: the statement's file,
@@ -1850,6 +1853,11 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setBankAccounts((list) =>
       list.some((a) => a.id === account.id) ? list : [...list, { ...account, bank_name: null }]
     )
+    setTakenAccountNames((names) =>
+      names.some((n) => n.trim().toLowerCase() === account.name.trim().toLowerCase())
+        ? names
+        : [...names, account.name]
+    )
   }
 
   const loadBankAccounts = async () => {
@@ -1858,6 +1866,11 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       if (!res.ok) return
       const list = await res.json()
       if (Array.isArray(list)) {
+        setTakenAccountNames(
+          (list as Array<Record<string, unknown>>)
+            .map((a) => (typeof a.name === 'string' ? a.name : ''))
+            .filter(Boolean)
+        )
         // An import's rows go into accounts money moves through, never a home or a car.
         setBankAccounts(
           moneyAccounts(list as Array<Record<string, unknown> & { id: number }>).map((a) => ({
@@ -3411,6 +3424,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     bankFileRows,
     bankFilesMissingAccount,
     bankAccounts,
+    takenAccountNames,
     bankWarnings,
     showBankRules,
     setShowBankRules,

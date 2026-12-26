@@ -6,6 +6,7 @@
  * storage mode.
  */
 import { createEffect, createSignal, Index, on, onMount, Show } from 'solid-js'
+import BelowZero, { cardAhead } from '../../components/BelowZero'
 import { formatCurrency, showToast } from '../../core/api'
 import { balanceToday, setBalanceToday, storedAccounts } from '../../core/balanceToday'
 import { entityVersion } from '../../core/dataVersions'
@@ -57,6 +58,8 @@ export function ImportBalances(props: {
   const [error, setError] = createSignal<(() => string) | null>(null)
   const [saving, setSaving] = createSignal(false)
   let input: HTMLInputElement | undefined
+  /** What a card's figure above zero means, while it is one. */
+  const ahead = (row: Row) => cardAhead(row.account.type, draft())
 
   const read = async (accounts: readonly StoredAccount[]): Promise<Row[]> =>
     Promise.all(accounts.map(async (account) => ({ account, today: await balanceToday(account) })))
@@ -168,25 +171,57 @@ export function ImportBalances(props: {
                     <label class={styles.label} for={`import-balance-${row().account.id}`}>
                       {IMPORT_AFTER.bankShows({ account: row().account.name })}
                     </label>
-                    <input
-                      ref={input}
-                      id={`import-balance-${row().account.id}`}
-                      class={styles.input}
-                      data-test-id="import-balance-input"
-                      type="text"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      placeholder="0.00"
-                      aria-invalid={error() !== null}
-                      aria-describedby={
-                        error() !== null ? `import-balance-${row().account.id}-error` : undefined
-                      }
-                      value={draft()}
-                      onInput={(event) => {
-                        setDraft(event.currentTarget.value)
-                        setError(null)
-                      }}
-                    />
+                    <div class={styles.amount}>
+                      <input
+                        ref={input}
+                        id={`import-balance-${row().account.id}`}
+                        class={styles.input}
+                        data-test-id="import-balance-input"
+                        type="text"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        placeholder="0.00"
+                        aria-invalid={error() !== null}
+                        aria-describedby={
+                          error() !== null
+                            ? `import-balance-${row().account.id}-error`
+                            : ahead(row())
+                              ? `import-balance-${row().account.id}-hint`
+                              : undefined
+                        }
+                        value={draft()}
+                        onInput={(event) => {
+                          setDraft(event.currentTarget.value)
+                          setError(null)
+                        }}
+                      />
+                      <BelowZero
+                        type={row().account.type}
+                        value={draft()}
+                        onInput={(value) => {
+                          setDraft(value)
+                          setError(null)
+                        }}
+                        field={() => input}
+                        testId="import-balance-below"
+                      />
+                    </div>
+                    <Show when={error()}>
+                      <p
+                        id={`import-balance-${row().account.id}-error`}
+                        class={styles.error}
+                        data-test-id="import-balance-error"
+                      >
+                        {error()?.()}
+                      </p>
+                    </Show>
+                    <Show when={error() === null && ahead(row())}>
+                      {(words) => (
+                        <p id={`import-balance-${row().account.id}-hint`} class={styles.hint}>
+                          {words()}
+                        </p>
+                      )}
+                    </Show>
                     <button
                       type="submit"
                       class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.button}`}
@@ -202,15 +237,6 @@ export function ImportBalances(props: {
                     >
                       {WORDS.cancel}
                     </button>
-                    <Show when={error()}>
-                      <p
-                        id={`import-balance-${row().account.id}-error`}
-                        class={styles.error}
-                        data-test-id="import-balance-error"
-                      >
-                        {error()?.()}
-                      </p>
-                    </Show>
                   </form>
                 </Show>
               </li>

@@ -730,6 +730,7 @@ export function ImportDataEntry(props: {
                       >
                         <AccountSelect
                           accounts={flow.bankAccounts}
+                          takenNames={flow.takenAccountNames}
                           value={() => row.targetAccount}
                           onChange={(name) => {
                             flow.updateBankFile(i(), { targetAccount: name })

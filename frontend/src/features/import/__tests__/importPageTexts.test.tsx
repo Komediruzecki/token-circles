@@ -1438,6 +1438,7 @@ describe('Map columns, in English', () => {
         "Credit card",
         "Start date",
         "Starting balance (EUR)",
+        "Overdrawn",
         "4 rows · 6 of 12 columns mapped",
         "Cancel",
         "Continue to preview",
@@ -1475,6 +1476,7 @@ describe('Map columns, in English', () => {
         "Credit card",
         "Start date",
         "Starting balance (EUR)",
+        "Overdrawn",
         "BANK-A",
         "Expense",
         "Income",
@@ -1490,6 +1492,7 @@ describe('Map columns, in English', () => {
         "Credit card",
         "Start date",
         "Starting balance (EUR)",
+        "Overdrawn",
       ]
     `)
   })
@@ -2318,9 +2321,10 @@ describe('the card an import leaves, in English', () => {
         "€100.00",
         "What BANK-A shows at your bank today",
         "0.00",
+        "Overdrawn",
+        "Type the balance as a number, like 1240.50.",
         "Save",
         "Cancel",
-        "Type the balance as a number, like 1240.50.",
       ]
     `)
   })
@@ -2334,9 +2338,10 @@ describe('the card an import leaves, in English', () => {
         "€100.00",
         "What BANK-A shows at your bank today",
         "0.00",
+        "Overdrawn",
+        "Couldn't set the balance. Try again.",
         "Save",
         "Cancel",
-        "Couldn't set the balance. Try again.",
       ]
     `)
   })

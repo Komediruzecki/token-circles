@@ -13,6 +13,19 @@ All notable changes to Token Circles are documented here. The format is based on
 
 - **`OrbitRail` `onScroll` closes an open flyout once `scrollTop` moves past 8 px** instead of calling `remeasure()`, and returns focus with `{ preventScroll: true }`.
 
+### A balance below zero at setup and in Import, and a third Save
+
+- **The button of the Accounts form (`BelowZero`) stands under four more fields:** setup's first account
+  (`OnboardingWizard`), a new account in Map columns (`ImportMappingStep`) and on a statement's row (`AccountSelect`), and
+  "Set today's balance" after an import (`ImportBalances`). A lone minus is refused at its field. In Map columns it went
+  through to the last step, which named no account, and on a statement's row an amount that isn't one was stored as 0.
+- **A new account on a statement's row is refused the name of any account of the profile** (`takenAccountNames`). The list
+  there holds only accounts money moves through, so the name of a home passed and the statement went into the home.
+- **An add form's key, the row its first send stored and the waiting entry it fixes are one object per open form**
+  (`CreateAttempt`, `TransactionsRedesign.tsx`). They belonged to the page, so the late answer of a cancelled Save cleared
+  the next form's key, and its retry stored the entry twice. A third Save with the first one's values was answered with the
+  stored row, which still had the second one's.
+
 ### Five repairs from the look before the release
 
 - **`OrbitRail` on a screen up to 500 px high:** `.foot` (Settings, Tours) is no longer sticky, and `visibleBottom()` takes the

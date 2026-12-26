@@ -112,6 +112,78 @@ describe('Map columns', () => {
     expect(flow.accountBalances()['Main account'] ?? '').toBe('')
   })
 
+  it('puts a starting balance below zero, in the word of the account it is for', async () => {
+    const { ImportMappingStep } = await import('../ImportMappingStep')
+    const root = mount(() => <ImportMappingStep flow={flow} />)
+    const group = root.querySelector('[role="group"][aria-label="Second account"]')!
+    const below = () => group.querySelector<HTMLButtonElement>('button[aria-pressed]')
+    expect(below()!.textContent).toBe('Overdrawn')
+    const kind = group.querySelector('select')!
+    kind.value = 'credit'
+    kind.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(below()!.textContent).toBe('Owed')
+
+    const balanceBox = boxNamed(group, 'Starting balance (EUR)')
+    type(balanceBox, '240', 'input')
+    below()!.click()
+    expect(flow.accountBalances()['Second account']).toBe('-240')
+    expect(balanceBox.value).toBe('-240')
+    expect(below()!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('refuses a lone minus at its field before moving on to preview, and stores negative and positive balances', async () => {
+    const { ImportMappingStep } = await import('../ImportMappingStep')
+    const root = mount(() => <ImportMappingStep flow={flow} />)
+    const mainGroup = root.querySelector('[role="group"][aria-label="Main account"]')!
+    const cardGroup = root.querySelector('[role="group"][aria-label="Second account"]')!
+    const kind = cardGroup.querySelector('select')!
+    kind.value = 'credit'
+    kind.dispatchEvent(new Event('change', { bubbles: true }))
+
+    // Positive balance on Main account stays above zero.
+    type(boxNamed(mainGroup, 'Starting balance (EUR)'), '500', 'input')
+
+    // Press Owed on Second account with nothing typed: lone "-".
+    const cardBelow = cardGroup.querySelector<HTMLButtonElement>('button[aria-pressed]')!
+    const cardBox = boxNamed(cardGroup, 'Starting balance (EUR)')
+    cardBelow.click()
+    expect(cardBox.value).toBe('-')
+
+    // Continue to preview stays on Map columns and marks the balance field itself.
+    root.querySelector<HTMLButtonElement>('[data-test-id="import-continue-preview"]')!.click()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(flow.activeStep()).toBe('mapping')
+    expect(cardBox.getAttribute('aria-invalid')).toBe('true')
+    const errorEl = cardGroup.querySelector('[data-test-id="import-account-balance-error"]')
+    expect(errorEl?.textContent).toBe('Enter the starting balance as a number, like 1250.50.')
+    expect(cardBox.getAttribute('aria-describedby')?.split(' ')).toContain(errorEl?.id)
+    expect(document.activeElement).toBe(cardBox)
+
+    // Typing digits clears the refusal and lets the import store -240 and 500.
+    type(cardBox, '-240', 'input')
+    expect(cardBox.getAttribute('aria-invalid')).toBeNull()
+    expect(cardGroup.querySelector('[data-test-id="import-account-balance-error"]')).toBeNull()
+
+    root.querySelector<HTMLButtonElement>('[data-test-id="import-continue-preview"]')!.click()
+    await waitUntil(() => flow.activeStep() === 'preview', 'the preview step')
+    await waitUntil(() => !flow.importAction().disabled, 'preview ready')
+    await flow.handleImport('selected')
+
+    const accounts = (await (await getDB()).getAll('accounts')) as Array<{
+      name: string
+      starting_balance: number
+      balance: number
+    }>
+    const main = accounts.find((a) => a.name === 'Main account')!
+    const card = accounts.find((a) => a.name === 'Second account')!
+    // Main account: +500 start + 2000 pay - 35 - 35 printer ink = 2430.
+    expect(main.starting_balance).toBe(500)
+    expect(main.balance).toBe(2430)
+    // Second account: -240 start - 30 market = -270.
+    expect(card.starting_balance).toBe(-240)
+    expect(card.balance).toBe(-270)
+  })
+
   it("fills every account's start date from the one above, which explains itself", async () => {
     const { ImportMappingStep } = await import('../ImportMappingStep')
     const root = mount(() => <ImportMappingStep flow={flow} />)
