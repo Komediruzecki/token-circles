@@ -1139,7 +1139,16 @@ describe('the page keeps its place', () => {
 })
 
 describe('Add to the plan fills its form', () => {
-  it('opens a new fee with its day and amount', () => {
+  /** What was pressed is on a tab that has gone: the focus goes to the button that adds one here. */
+  const shutsOn = (form: string, button: string) => {
+    ;[...q(form)!.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click()
+    expect(q(form)).toBeNull()
+    return vi.waitFor(() => {
+      expect(document.activeElement).toBe(q(button))
+    })
+  }
+
+  it('opens a new fee with its day and amount', async () => {
     const done = vi.fn()
     dispose = render(
       () => (
@@ -1162,10 +1171,11 @@ describe('Add to the plan fills its form', () => {
     expect(valueOf(q('loans-fee-date')!)).toBe('2025-03-14')
     expect((q('loans-fee-amount') as HTMLInputElement).value).toBe('18.50')
     expect(done).toHaveBeenCalled()
+    await shutsOn('loans-fee-form', 'loans-fee-add')
   })
 
   for (const followsBank of [false, true]) {
-    it(`opens a new extra payment with its amount and its day, ${followsBank ? 'which counts' : 'which says the payment it went with'}`, () => {
+    it(`opens a new extra payment with its amount and its day, ${followsBank ? 'which counts' : 'which says the payment it went with'}`, async () => {
       const done = vi.fn()
       dispose = render(
         () => (
@@ -1199,6 +1209,7 @@ describe('Add to the plan fills its form', () => {
           : 'Goes with payment 9, due 5 Feb 2025.'
       )
       expect(done).toHaveBeenCalled()
+      await shutsOn('loans-extra-form', 'loans-extra-add')
     })
   }
 })

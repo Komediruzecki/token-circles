@@ -295,6 +295,14 @@ describe('the age of a new goal', () => {
   })
 })
 
+it('waits to be pressed on a phone when a goal is there already', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+  await mountPage()
+  await openEdit('Cash plan')
+  await new Promise((done) => setTimeout(done, 20))
+  expect(document.activeElement).toBe(dialog())
+})
+
 describe('a goal on its card', () => {
   it('shows a 0 % return as 0 %, not as a default', async () => {
     await mountPage()

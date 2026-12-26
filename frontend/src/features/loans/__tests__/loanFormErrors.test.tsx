@@ -18,7 +18,7 @@ import {
   periodEndMessage,
   periodStartMessage,
 } from '../../../../../shared/loanSchema'
-import { asked, saidOf, type } from '../../../components/lineForm/testing'
+import { asked, give, saidOf, type } from '../../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { pageAdds } from '../../../core/pageAddsRegistry'
@@ -250,6 +250,34 @@ describe('adding a loan', () => {
     type(ofRate(0, 'From payment'), '13')
     expect(ofRate(0, 'From payment').getAttribute('aria-invalid')).toBeNull()
     expect(failureToasts()).toEqual([])
+
+    // The one that went last leaves the rate before it, not the loan's own.
+    addRate()
+    rates()[1].querySelector<HTMLElement>('[data-test-id="loans-form-period-remove"]')!.click()
+    expect(document.activeElement).toBe(ofRate(0, 'New rate'))
+  })
+
+  it('says how many years a whole number of them is, and what each number is counted in', async () => {
+    await mountPage()
+    await openAdd()
+    const unit = (control: HTMLElement) =>
+      control
+        .getAttribute('aria-describedby')
+        ?.split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join()
+    const said = (months: string) => {
+      type(field('Term'), months)
+      return unit(field('Term'))
+    }
+    expect([said('12'), said('13'), said('24'), said('25'), said('360')]).toEqual([
+      'months (1 year)',
+      'months',
+      'months (2 years)',
+      'months',
+      'months (30 years)',
+    ])
+    expect(unit(field('Interest rate'))).toBe('%')
   })
 
   it('adds the loan with its rate period, says so, and closes', async () => {
@@ -316,6 +344,48 @@ describe('adding a loan', () => {
 })
 
 describe('editing a loan', () => {
+  it('counts a loan that never said whether it does with the home chosen for it', async () => {
+    const db = await getDB()
+    await db.add('accounts', {
+      id: 5,
+      profile_id: 1,
+      name: 'Example flat',
+      type: 'property',
+      balance: 200000,
+      starting_balance: 200000,
+      currency: 'EUR',
+      created_at: '2026-01-01T00:00:00.000Z',
+    } as never)
+    await mountPage()
+    await openEdit('Car')
+    const counts = () => field('Counts in net worth').getAttribute('aria-checked')
+    expect(counts()).toBe('false')
+    await vi.waitFor(() => {
+      dialog()!.querySelector<HTMLElement>('[data-test-id="line-add-property_account_id"]')!.click()
+    })
+    give(field('Property'), '5')
+    expect(counts()).toBe('true')
+  })
+
+  it('asks what a bank says from the start when some of it is stored, its kind or not', async () => {
+    const db = await getDB()
+    await db.put('loans', {
+      ...(await db.get('loans', CAR)),
+      payout_date: '2026-01-05',
+    } as never)
+    await mountPage()
+    await openEdit('Car')
+    expect(field('Loan type')).toBeTruthy()
+  })
+
+  it('waits to be pressed on a phone: nothing in it has the focus', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    await mountPage()
+    await openEdit('Car')
+    await settle()
+    expect(document.activeElement).toBe(dialog())
+  })
+
   it('saves a change, says so, and keeps the rate period it sends back', async () => {
     await mountPage()
     await openEdit('Car')
