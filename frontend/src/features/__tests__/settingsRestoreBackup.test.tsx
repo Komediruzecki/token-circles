@@ -13,6 +13,7 @@ import { setCurrentProfile } from '../../core/appStore'
 import { acceptConfirm, confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { reloadPage } from '../../core/reloadPage'
+import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import { setSettingsTab } from '../../core/settingsStore'
 import { getDB, IndexedDBAdapter } from '../../core/storage/idb'
 import { getStorageAdapter, resetAdapter } from '../../core/storage/storageFactory'
@@ -120,6 +121,50 @@ describe('a backup restored in Settings', () => {
       expect(reloadPage).toHaveBeenCalledTimes(1)
       expect(confirmRequests()).toEqual([])
     })
+  })
+})
+
+describe('a backup with an account in another currency, restored in Settings', () => {
+  it('is said for twenty seconds: there are names to read and balances to go and look at', async () => {
+    keepRestoreNotice([], 0, [{ name: 'Dollar savings', profile: 'Me', from: 'USD', to: 'EUR' }])
+    const { default: Settings } = await import('../Settings')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      dispose = render(() => <Settings />, host)
+      const said = () => toasts().map((toast) => toast.message)
+      expect(said()).toEqual([expect.stringContaining('Dollar savings was in USD')])
+      vi.advanceTimersByTime(19_000)
+      expect(said()).toHaveLength(1)
+      vi.advanceTimersByTime(2_000)
+      expect(said()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('comes back, and the account is named once the page is back', async () => {
+    const db = await getDB()
+    await db.put('settings', { key: 'currency', value: 'EUR' })
+    const file = await new IndexedDBAdapter().exportData()
+    const account = { profile_id: 1, type: 'giro', balance: 100, starting_balance: 100 }
+
+    await restore({
+      ...file,
+      accounts: [
+        { ...account, id: 1, name: 'Everyday', currency: 'EUR' },
+        { ...account, id: 2, name: 'Dollar savings', currency: 'USD' },
+      ],
+    })
+    await vi.waitFor(() => {
+      expect(reloadPage).toHaveBeenCalledTimes(1)
+    })
+    expect((await db.getAll('accounts')).map((a) => [a.name, a.currency, a.balance])).toEqual([
+      ['Everyday', 'EUR', 100],
+      ['Dollar savings', 'EUR', 100],
+    ])
+    expect(takeRestoreNotice()).toBe(
+      'Dollar savings was in USD and now counts in EUR. Its balance is still the same number, so check it.'
+    )
   })
 })
 

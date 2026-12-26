@@ -135,6 +135,7 @@ describe('localHandlers - export/import', () => {
       profile_ids: [restored],
       profiles_made_private: [],
       receipts_without_file: [],
+      accounts_relabelled: [],
     })
   })
 

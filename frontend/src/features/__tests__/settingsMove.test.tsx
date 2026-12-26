@@ -150,14 +150,22 @@ describe('where the data is kept, in Settings', () => {
     resolveConfirm(question()!.id, false)
     expect(question()?.busy).toBe(true)
 
-    finish(Response.json({ profile_ids: [77], profiles_made_private: ['Cabin'] }))
+    finish(
+      Response.json({
+        profile_ids: [77],
+        profiles_made_private: ['Cabin'],
+        accounts_relabelled: [{ name: 'Cash box', from: 'EUR', to: 'USD' }],
+      })
+    )
     await vi.waitFor(() => {
       expect(question()).toBeUndefined()
     })
     expect(reloadPage).toHaveBeenCalledTimes(1)
     expect(localStorage.getItem('finance_storage_mode')).toBe('self-hosted')
-    // The profile that came back private is named once the page is back, as after a restore.
-    expect(takeRestoreNotice()).toContain('Cabin came back private')
+    // What came back private or in another currency is named once the page is back, as after a restore.
+    const notice = takeRestoreNotice()
+    expect(notice).toContain('Cabin came back private')
+    expect(notice).toContain('Cash box was in EUR and now counts in USD.')
   })
 
   it('moved to this browser, its last backup is no longer the one of what was here', async () => {

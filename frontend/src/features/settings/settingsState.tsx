@@ -742,7 +742,8 @@ export function createSettingsState() {
       if (!moved.success) throw new Error(moved.error)
       keepRestoreNotice(
         moved.outcome.profiles_made_private,
-        moved.outcome.receipts_without_file.length
+        moved.outcome.receipts_without_file.length,
+        moved.outcome.accounts_relabelled
       )
       if (target === 'serverless') {
         // The last backup's date spoke of the data that was here before.
@@ -947,10 +948,14 @@ export function createSettingsState() {
     // Every profile has a new id now: the app's other tabs hear of it, and move off the one they
     // had open (core/tabSync.ts, App.tsx loadProfiles).
     deliverWrite(['profiles'])
-    // A shared profile whose household is gone came back private, and a receipt can come back
-    // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
-    // any toast shown now.
-    keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
+    // A shared profile whose household is gone came back private, a receipt can come back without
+    // its file, and an account in another currency: say so once the page is back
+    // (restoreNotice.ts), since the reload clears any toast shown now.
+    keepRestoreNotice(
+      outcome.profiles_made_private,
+      outcome.receipts_without_file.length,
+      outcome.accounts_relabelled
+    )
     if (getStorageMode() === 'serverless') {
       // The data here is now that backup's: its date is the last backup's.
       recordBackup(data.export_date)
@@ -958,10 +963,12 @@ export function createSettingsState() {
     }
   }
 
-  // What a restore or a move just brought back private or without a file, said once after its reload.
+  // What a restore or a move just brought back private, without a file or in another currency, said
+  // once after its reload.
   onMount(() => {
     const notice = takeRestoreNotice()
-    if (notice) toast(notice, 'warning', { title: DATA.restored })
+    // Names and figures to go and look at: longer than a line that only says it is done.
+    if (notice) toast(notice, 'warning', { title: DATA.restored, durationMs: 20_000 })
   })
 
   const handleReset = async () => {

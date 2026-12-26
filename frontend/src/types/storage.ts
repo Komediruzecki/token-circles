@@ -3,6 +3,7 @@
  * Abstracts storage operations to support multiple backends (localStorage, SQLite, etc.)
  */
 
+import type { RelabelledAccount } from '../../../shared/accountCurrency'
 import type { BalanceEntryData } from './data.js'
 
 export interface StorageAdapter {
@@ -327,6 +328,8 @@ export interface RestoreOutcome {
   profiles_made_private: string[]
   /** The receipts whose file came back with no bytes, by their names: the file had none. */
   receipts_without_file: string[]
+  /** The accounts the backup has in another currency than the one they count in here. */
+  accounts_relabelled: RelabelledAccount[]
 }
 
 export interface ExportCategory {
