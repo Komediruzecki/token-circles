@@ -424,6 +424,12 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **`appearance: none` for date boxes stands once** (`styles/controls.css`), where two modules had it for their own.
   `tests/people-phone.spec.ts` holds it, since the goal's date is no date box any more.
 
+### A saved sheet on the line
+
+- **Connected Sources' "Add a sheet" is `features/import/SheetSourceDialog.tsx`**, two questions in the forms' dialog; what it
+  checks and sends is `sheetSourceForm.ts` as before. Closed while the sheet is being read, it is saved all the same, and
+  the list reads it by its version (`import-sources`). The words on sharing moved from the section's title to the link.
+
 ### An entry without a category
 
 - **"Uncategorized" is an answer** (`UNCATEGORIZED`, `features/transactionForm.ts`). The form held null both for "not

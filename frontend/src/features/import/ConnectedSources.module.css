@@ -282,68 +282,6 @@
   }
 }
 
-/* ── add-source form ────────────────────────────────────────── */
-.addForm {
-  composes: tc-card from global;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 18px;
-  border-radius: 14px;
-}
-.addRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-/* Each input sits in a form-kit field, which carries its message under it. */
-.addField {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 200px;
-}
-.addLabelField {
-  flex: 0 1 220px;
-  max-width: 220px;
-}
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-.input {
-  flex: 1;
-  min-width: 200px;
-  padding: 9px 11px;
-  border: 1px solid var(--border-field);
-  border-radius: 9px;
-  background: var(--bg-secondary);
-  color: var(--text);
-  font-size: 13.5px;
-}
-.input:focus {
-  outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-bg);
-}
-.addActions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-.hint {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin: 0;
-}
-
 .empty {
   padding: 22px 18px;
   text-align: center;

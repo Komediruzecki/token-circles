@@ -15,6 +15,7 @@ import { createRoot } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IMPORT_SOURCE_MESSAGES as M } from '../../../../../shared/importSourceSchema.messages'
+import { asked as askedFor } from '../../../components/lineForm/testing'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
@@ -193,16 +194,16 @@ describe('Connected Sources: Add a sheet', () => {
   const labelInput = () => inputOf('source-label-input')
   const save = () => buttonOf('source-save')
 
+  const addButton = () =>
+    Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Add a sheet')
+
   async function openAdd(): Promise<void> {
     setPage('import')
     const { ConnectedSources } = await import('../ConnectedSources')
     dispose = render(() => <ConnectedSources />, host)
     const add = await vi.waitFor(() => {
-      const button = Array.from(host.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Add a sheet')
-      )
-      expect(button).toBeDefined()
-      return button!
+      expect(addButton()).toBeDefined()
+      return addButton()!
     })
     add.click()
     await vi.waitFor(() => {
@@ -211,11 +212,50 @@ describe('Connected Sources: Add a sheet', () => {
     net.sent.length = 0
   }
 
-  it('labels the link and the name', async () => {
+  it('asks for the link, and for a name one can leave out', async () => {
     await openAdd()
-    expect(labelOf(urlInput())).toBe('Google Sheets link')
-    expect(labelOf(labelInput())).toBe('Name')
+    const form = byTestId('source-add-form')!
+    expect(askedFor(form, 'Google Sheets link')).toBe(urlInput())
+    expect(askedFor(form, 'Name')).toBe(labelInput())
     expect(urlInput().required).toBe(true)
+    expect(labelInput().required).toBe(false)
+  })
+
+  it('opens over the page, and gives the focus back to the button that opened it', async () => {
+    await openAdd()
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      'Add a sheet'
+    )
+    // The page stands as it was under it. Safari leaves the focus where it was as a button is pressed.
+    expect(addButton()).toBeDefined()
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('No saved sheets yet.')
+    })
+    type(urlInput(), LEDGER)
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => {
+      expect(host.querySelector('[role="dialog"]')).toBeNull()
+      expect(document.activeElement).toBe(addButton())
+    })
+    addButton()!.click()
+    await vi.waitFor(() => {
+      expect(urlInput().value).toBe('')
+    })
+  })
+
+  it('is saved, and in the list, when its dialog is closed while the sheet is read', async () => {
+    await openAdd()
+    type(urlInput(), LEDGER)
+    type(labelInput(), 'Bank ledger')
+    submit(save())
+    buttonOf('source-cancel').click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[aria-label="Sync Bank ledger"]')).not.toBeNull()
+    })
+    expect(byTestId('source-add-form')).toBeNull()
+    expect(await storedSources()).toHaveLength(1)
+    expect(successToasts()).toEqual(['Saved "Bank ledger". Sync it from here whenever you like.'])
   })
 
   it('marks a link that is not a sheet, focuses it, and sends nothing', async () => {
@@ -250,12 +290,12 @@ describe('Connected Sources: Add a sheet', () => {
 
   it('asks for a sheet shared by its link, not a published one', async () => {
     await openAdd()
-    expect(urlInput().placeholder).not.toMatch(/publish/i)
     const form = byTestId('source-add-form')?.textContent ?? ''
     expect(form).not.toMatch(/publish/i)
-    // How to share it is the section's info.
-    byTestId('sources-info')!.click()
-    const info = document.querySelector('[data-test-id="sources-info-panel"]')?.textContent ?? ''
+    // How to share it is the link's own info.
+    byTestId('source-link-info')!.click()
+    const info =
+      document.querySelector('[data-test-id="source-link-info-panel"]')?.textContent ?? ''
     expect(info).toContain('Share the sheet so anyone with the link can view it.')
     expect(info).not.toMatch(/publish/i)
   })
@@ -430,9 +470,7 @@ describe('Connected Sources: Add a sheet', () => {
     })
     // Its tab's name is not known, so it is named for what it is (it was "Sheet1", made up).
     expect(await storedSources()).toEqual([expect.objectContaining({ label: 'Google Sheet' })])
-    Array.from(host.querySelectorAll('button'))
-      .find((b) => b.textContent?.includes('Add a sheet'))!
-      .click()
+    addButton()!.click()
     await vi.waitFor(() => {
       expect(byTestId('source-add-form')).not.toBeNull()
     })
