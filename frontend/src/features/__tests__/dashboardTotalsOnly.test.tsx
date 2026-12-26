@@ -21,7 +21,7 @@
 import { ErrorBoundary } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
@@ -59,7 +59,7 @@ const json = (body: unknown, status = 200) =>
 function totalsOnlyWorker(input: RequestInfo | URL): Promise<Response> {
   const url = urlOf(input)
   if (REFUSED.includes(url.pathname)) {
-    return Promise.resolve(json({ error: SUMMARY_ONLY_REFUSAL }, 403))
+    return Promise.resolve(json({ error: HOUSEHOLD_ACCESS.summaryOnly, code: SUMMARY_ONLY }, 403))
   }
   if (url.pathname === '/api/dashboard') {
     const totals = answerFor('/api/dashboard', url.searchParams) as Record<string, unknown>

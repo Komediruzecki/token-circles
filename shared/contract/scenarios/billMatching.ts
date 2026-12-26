@@ -6,7 +6,7 @@
  * and amounts.
  */
 import { BILL_MESSAGES } from '../../billSchema';
-import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
+import { BILL_PAYMENT_MESSAGES, CHARGE_TOO_EARLY } from '../../billPayments';
 import { addCalendarMonths, addDays } from '../../calendarMonths';
 import { addTransaction, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
@@ -205,7 +205,10 @@ export const billMatching = [
 
       const linked = await api.post(`/api/bills/${cleaner}/mark-paid`, { transactionId: early });
       expect(linked.status).toBe(409);
-      expect(linked.body).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly });
+      expect(linked.body).toEqual({
+        error: BILL_PAYMENT_MESSAGES.chargeTooEarly,
+        code: CHARGE_TOO_EARLY,
+      });
       expect(await paymentsOf(api, expect, cleaner)).toEqual([]);
     }
   ),

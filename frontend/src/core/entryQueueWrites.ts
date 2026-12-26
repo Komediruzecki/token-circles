@@ -9,6 +9,7 @@
  * that one entry and nothing another tab wrote.
  */
 import { untrack } from 'solid-js'
+import { PROFILE_GONE } from '../../../shared/householdAccess'
 import { api, toast } from './api.js'
 import { ApiError, plainMessage } from './apiError'
 import { showChoice } from './confirmStore'
@@ -94,9 +95,13 @@ export function refusesEntry(error: unknown): boolean {
   return error.code !== 'EMAIL_UNCONFIRMED'
 }
 
-/** A refusal about the profile the entry goes to rather than the entry: a 403 that names no code. */
+/**
+ * A refusal about the profile the entry goes to rather than the entry: it is gone (`profile_gone`), or
+ * shared as View only or Totals only, a 403 that names no code.
+ */
 export function blocksProfile(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 403 && error.code === undefined
+  if (!(error instanceof ApiError) || error.status !== 403) return false
+  return error.code === undefined || error.code === PROFILE_GONE
 }
 
 /**

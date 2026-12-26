@@ -7,7 +7,7 @@
 import { createExecutionContext, env, SELF, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker, { type Env } from '../src/index';
-import { BILL_PAYMENT_MESSAGES } from '../../shared/billPayments';
+import { BILL_PAYMENT_MESSAGES, CHARGE_TAKEN } from '../../shared/billPayments';
 import { sessionCookie } from './helpers/session';
 
 const USER = 6051;
@@ -134,7 +134,10 @@ describe('Mark paid on the Worker', () => {
     ]);
     expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
     const refused = replies.find((r) => r.status === 409)!;
-    expect(await refused.json()).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeTaken });
+    expect(await refused.json()).toEqual({
+      error: BILL_PAYMENT_MESSAGES.chargeTaken,
+      code: CHARGE_TAKEN,
+    });
     expect([...(await rows(first)), ...(await rows(second))]).toEqual([
       { kind: 'confirmed', transaction_id: netflix },
     ]);
@@ -184,7 +187,10 @@ describe('Mark paid on the Worker', () => {
     await waitOnExecutionContext(ctx);
     expect(raced).toBe(true);
     expect(reply.status).toBe(409);
-    expect(await reply.json()).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeTaken });
+    expect(await reply.json()).toEqual({
+      error: BILL_PAYMENT_MESSAGES.chargeTaken,
+      code: CHARGE_TAKEN,
+    });
     expect(await rows(second)).toEqual([]);
   });
 

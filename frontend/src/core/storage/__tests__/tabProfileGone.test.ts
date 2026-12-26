@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../../../../shared/householdAccess'
 import {
   activeProfileId,
   openProfile,
@@ -61,7 +61,10 @@ describe('a tab whose open profile is gone', () => {
     for (const headers of named) {
       const reply = await routeApiRequest('/api/transactions', entry(headers))
       expect(reply.status).toBe(403)
-      expect(await reply.json()).toEqual({ error: PROFILE_GONE_REFUSAL })
+      expect(await reply.json()).toEqual({
+        error: HOUSEHOLD_ACCESS.profileGone,
+        code: PROFILE_GONE,
+      })
     }
     const db = await getDB()
     expect(await db.getAll('transactions')).toEqual([])
@@ -94,7 +97,7 @@ describe('a tab whose open profile is gone', () => {
       headers: { 'X-Profile-Id': '3' },
     })
     expect(reply.status).toBe(403)
-    expect(await reply.json()).toEqual({ error: PROFILE_GONE_REFUSAL })
+    expect(await reply.json()).toEqual({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE })
     // Before the tab has a profile open, a gone id still falls back, as a new tab always did.
     resetTabProfileForTests()
     expect(await writeProfileIdFromHeaders({ 'X-Profile-Id': '3' })).toBe(4)

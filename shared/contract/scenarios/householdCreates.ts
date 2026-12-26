@@ -1,4 +1,4 @@
-import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../householdAccess';
 import { BILL_MESSAGES } from '../../billSchema';
 import { GOAL_MESSAGES } from '../../goalSchema';
 import { rowsOf } from '../helpers';
@@ -193,7 +193,10 @@ export const householdCreates = [
       for (const [what, send] of creates(api.rowOf(cabin.profile), { account, category })) {
         const reply = await send();
         expect(reply.status, what).toBe(403);
-        expect(reply.body, what).toEqual({ error: PROFILE_GONE_REFUSAL });
+        expect(reply.body, what).toEqual({
+          error: HOUSEHOLD_ACCESS.profileGone,
+          code: PROFILE_GONE,
+        });
       }
       expect(await api.stored(api.profile)).toEqual(before);
       expect(await peopleNamed(api, expect, 'Sample Neighbour')).toBe(peopleBefore);

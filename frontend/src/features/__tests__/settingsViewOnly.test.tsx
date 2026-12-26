@@ -1,7 +1,7 @@
 /**
  * Settings on a profile shared with the person as View only. About this space shows the owner's
  * answers with every field disabled, says why, and offers the person's own profile: a save there
- * would be refused (worker/src/profile.ts, VIEW_ONLY_REFUSAL). The record exports stay offered,
+ * would be refused (worker/src/profile.ts, HOUSEHOLD_ACCESS.viewOnly). The record exports stay offered,
  * since they only read. Cloud mode only: local-first has no households. Invented names.
  */
 import { render } from 'solid-js/web'

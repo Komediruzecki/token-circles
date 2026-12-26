@@ -8,7 +8,7 @@
  * refused with it.
  */
 import { expect, test } from '@playwright/test'
-import { VIEW_ONLY_REFUSAL } from '../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../shared/householdAccess'
 import { seedProfile } from './e2e-seed'
 import { onboardingDecided } from './onboarding-decided'
 import { deleteAccount, signUpAndIn } from './own-account'
@@ -72,7 +72,7 @@ test.describe('a profile shared as View only @smoke', () => {
         },
       })
       expect(refused.status()).toBe(403)
-      expect(((await refused.json()) as { error: string }).error).toBe(VIEW_ONLY_REFUSAL)
+      expect(((await refused.json()) as { error: string }).error).toBe(HOUSEHOLD_ACCESS.viewOnly)
 
       // The member, on the owner's profile.
       const flags = onboardingDecided([member.id])
@@ -100,11 +100,13 @@ test.describe('a profile shared as View only @smoke', () => {
       const firstRow = page.getByTestId('transactions-row').first()
       const rowCheckbox = firstRow.locator('input[type="checkbox"]')
       await expect(rowCheckbox).toBeDisabled()
-      await expect(rowCheckbox).toHaveAttribute('title', VIEW_ONLY_REFUSAL)
+      await expect(rowCheckbox).toHaveAttribute('title', HOUSEHOLD_ACCESS.viewOnly)
       await firstRow.click()
       const drawer = page.getByTestId('tx-modal')
       await expect(drawer).toBeVisible()
-      await expect(drawer.getByTestId('tx-readonly-notice')).toContainText(VIEW_ONLY_REFUSAL)
+      await expect(drawer.getByTestId('tx-readonly-notice')).toContainText(
+        HOUSEHOLD_ACCESS.viewOnly
+      )
       await expect(drawer.getByTestId('tx-amount')).toBeDisabled()
       await expect(drawer.getByTestId('tx-save-btn')).toHaveCount(0)
       await expect(drawer.getByTestId('tx-drawer-more')).toHaveCount(0)
@@ -118,7 +120,7 @@ test.describe('a profile shared as View only @smoke', () => {
       // press, and that press is what makes the button say why.
       await add.click({ force: true })
       const notice = page.locator('[data-toast-container] [role="status"]', {
-        hasText: VIEW_ONLY_REFUSAL,
+        hasText: HOUSEHOLD_ACCESS.viewOnly,
       })
       await expect(notice).toBeVisible()
       await expect(

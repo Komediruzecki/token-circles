@@ -8,11 +8,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyCarPlan } from '../../shared/carCosts/plan';
-import {
-  SUMMARY_ONLY_REFUSAL,
-  TOTALS_ONLY_WRITE_REFUSAL,
-  VIEW_ONLY_REFUSAL,
-} from '../../shared/householdAccess';
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../shared/householdAccess';
 import { sessionCookie } from './helpers/session';
 
 const PATH = '/api/calculator/car-costs';
@@ -103,7 +99,7 @@ describe('a shared profile’s cars', () => {
     expect(await read.json()).toEqual({ cars: [CAR] });
     const write = await send(member, 'PUT', PATH, OWNER.profile, { cars: [] });
     expect(write.status).toBe(403);
-    expect(await write.json()).toMatchObject({ error: VIEW_ONLY_REFUSAL });
+    expect(await write.json()).toMatchObject({ error: HOUSEHOLD_ACCESS.viewOnly });
     expect(await (await send(owner, 'GET', PATH, OWNER.profile)).json()).toEqual({ cars: [CAR] });
   });
 
@@ -118,10 +114,13 @@ describe('a shared profile’s cars', () => {
     await share('household_summary');
     const read = await send(member, 'GET', PATH, OWNER.profile);
     expect(read.status).toBe(403);
-    expect(await read.json()).toMatchObject({ error: SUMMARY_ONLY_REFUSAL });
+    expect(await read.json()).toMatchObject({
+      error: HOUSEHOLD_ACCESS.summaryOnly,
+      code: SUMMARY_ONLY,
+    });
     const write = await send(member, 'PUT', PATH, OWNER.profile, { cars: [] });
     expect(write.status).toBe(403);
-    expect(await write.json()).toMatchObject({ error: TOTALS_ONLY_WRITE_REFUSAL });
+    expect(await write.json()).toMatchObject({ error: HOUSEHOLD_ACCESS.totalsOnly });
   });
 });
 
@@ -210,7 +209,10 @@ describe('what a shared profile’s entries say about a car', () => {
     expect(await (await read(MEMBER.profile, both)).json()).toEqual(nothing);
     const alone = await read(OWNER.profile);
     expect(alone.status).toBe(403);
-    expect(await alone.json()).toMatchObject({ error: SUMMARY_ONLY_REFUSAL });
+    expect(await alone.json()).toMatchObject({
+      error: HOUSEHOLD_ACCESS.summaryOnly,
+      code: SUMMARY_ONLY,
+    });
   });
 });
 

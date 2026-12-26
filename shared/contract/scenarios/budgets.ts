@@ -1,4 +1,4 @@
-import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
+import { HOUSEHOLD_ACCESS, PROFILE_GONE } from '../../householdAccess';
 import { addCategory, addTransaction, expectMoney, monthStart } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -757,7 +757,7 @@ export const budgets = [
         await toGone.delete(`/api/budgets/${theirs}`),
       ]) {
         expect(reply.status).toBe(403);
-        expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
+        expect(reply.body).toEqual({ error: HOUSEHOLD_ACCESS.profileGone, code: PROFILE_GONE });
       }
       const kept = await budgetRow(api, expect, mine);
       expect(kept).toMatchObject({ id: mine, category_id: myFood });

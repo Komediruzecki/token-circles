@@ -10,7 +10,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS } from '../../../../shared/householdAccess'
 import { type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
@@ -292,7 +292,7 @@ describe('two profiles selected: the Upcoming card', () => {
     typeAmount('72.25')
     field('bill-form-submit')!.click()
     await vi.waitFor(() => {
-      expect(editor()?.textContent).toContain(PROFILE_GONE_REFUSAL)
+      expect(editor()?.textContent).toContain(HOUSEHOLD_ACCESS.profileGone)
     })
     expect(await storedBill(SAMS.bill)).toMatchObject({ amount: 61.5 })
     await expectRobinsBillUntouched()

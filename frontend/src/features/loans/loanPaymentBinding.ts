@@ -27,7 +27,7 @@
  * charge pays another bill, or it is too far from any date) or a 404 (not the bill's profile's)
  * leaves that charge out, unless it is on this bill by then; anything else is the binding's failure.
  */
-import { BILL_PAYMENT_MESSAGES } from '../../../../shared/billPayments'
+import { CHARGE_TOO_EARLY } from '../../../../shared/billPayments'
 import { occurrenceNear } from '../../../../shared/billSchedule'
 import {
   billConversion,
@@ -333,7 +333,7 @@ async function linkCharges(
     } catch (err) {
       if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
         counts.leftOut += 1
-        if (err.message === BILL_PAYMENT_MESSAGES.chargeTooEarly) counts.early += 1
+        if (err.code === CHARGE_TOO_EARLY) counts.early += 1
         else left.push(charge.id)
         continue
       }

@@ -8,7 +8,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { HOUSEHOLD_ACCESS, SUMMARY_ONLY } from '../../../../shared/householdAccess'
 import { ApiError, OfflineError } from '../../core/apiError'
 import { bumpProfileVersion, setCurrentProfile, setProfiles } from '../../core/appStore'
 import {
@@ -94,7 +94,14 @@ describe('a page that did not load', () => {
     setProfiles([OWN, SHARED])
     setCurrentProfile(SHARED)
     dispose = render(
-      () => <PageFailure error={new ApiError(403, SUMMARY_ONLY_REFUSAL)} onRetry={() => {}} />,
+      () => (
+        <PageFailure
+          error={Object.assign(new ApiError(403, HOUSEHOLD_ACCESS.summaryOnly), {
+            code: SUMMARY_ONLY,
+          })}
+          onRetry={() => {}}
+        />
+      ),
       host
     )
     expect(byTestId('page-failure')).toBeNull()

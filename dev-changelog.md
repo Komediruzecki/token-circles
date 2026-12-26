@@ -711,6 +711,12 @@ From a list of every dialog, sheet and menu in the app; the rules are in [DESIGN
   doesn't have, a name that's taken and an account type an import doesn't know are whole sentences. What is
   said of a person or a loan row is in `PERSON_MESSAGES` alone, no longer in `TRANSACTION_MESSAGES` too.
   The subscription scan knew a name that's too long by the words of the refusal, and asks the name now.
+- **The app knows a refusal by its code, not by its words** (`coded` in `worker/src/http.ts`): a record of a
+  profile shared as Totals only (`summary_only`), a profile that's gone (`profile_gone`), a charge that pays
+  a bill already (`charge_taken`) or the next period's (`charge_too_early`), and a loan that's gone
+  (`loan_gone`). Both runtimes answer `{ error, code }`, and the sentence is as it was. The words of these
+  have moved, and with them those of a bill's payments, an entry's key, the guidance's answers, a household,
+  and a transfer between two profiles.
 - **Checks.** `movedTexts.test.ts` finds a text written into a part that has moved, in `shared/` too, and
   `textsReadLate.test.ts` also one that a component reads once, as it is made. `unmovedTexts()` names a
   plain word inside a translated sentence too, and `frontend/scripts/i18n-english-diff.mjs` sees three

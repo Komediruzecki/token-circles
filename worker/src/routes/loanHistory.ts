@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId } from '../profile';
-import { accept, HttpError } from '../http';
+import { accept, coded, HttpError } from '../http';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { bankTermsOf } from '../../../shared/loanSchedule';
@@ -14,6 +14,7 @@ import {
   checkTakeBack,
   LOAN_HISTORY_MESSAGES,
   proposeLoanHistory,
+  LOAN_GONE,
 } from '../../../shared/loanHistory';
 import type { HistoryLoan } from '../../../shared/loanHistory';
 import type {
@@ -41,7 +42,7 @@ async function loanOr404(env: Bindings, id: string, pid: number) {
     id,
     pid
   );
-  if (!loan) throw new HttpError(404, 'Loan not found');
+  if (!loan) throw coded(404, LOAN_GONE, 'Loan not found');
   return loan;
 }
 
