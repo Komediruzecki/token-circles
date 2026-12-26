@@ -244,6 +244,9 @@ row once there is an answer.
 - Choices of one name that belong to different things take a `group`, a heading over them in `rows`: accounts
   under their profile. Two questions that only their words tell apart, From and To, take `keeps`: those words
   give way to a long answer elsewhere (`ProfileTransferDialog.tsx`).
+- A `DateLine` tells `onInput` when the day was chosen as "Last day". What comes again every month keeps that
+  (`recurringForm.ts`), or takes `everyMonth` when nothing but the day is stored: 28 February is not the last of
+  every month (`BillEditorDialog.tsx`).
 - `steady` for a form that fills a phone with one question open; `side` for one beside the list it belongs to.
 - In a test find a question by its words: `asked(root, 'Due date')`, `answer(root, 'Category', '3')`,
   `saidOf(control)` (`components/lineForm/testing.ts`). In a browser spec use its `data-test-id`; `data-value`

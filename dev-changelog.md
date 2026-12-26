@@ -362,7 +362,12 @@ none` as a declaration without a value, so in the build every date row kept its 
 - **A test asks as a person does:** `asked(root, 'Due date')` and `answer(…)` (`lineForm/testing.ts`). In a browser
   spec a question's test id is as before where it had one, and `data-value` holds what the form does.
 - **A typed day is read by `core/typedDate.ts`.** Without a year it is the nearest one, or for what has happened
-  (`looks="behind"`) the last there was. The calendar is `lineForm/Calendar.tsx`; `type="date"` is left to other forms.
+  (`looks="behind"`) the last there was, and so is a day alone in this month: the next one, or the last. Typed over a day
+  of another month it is of that month. The calendar is `lineForm/Calendar.tsx`; `type="date"` is left to other forms.
+- **"Last day" says that it was the last day.** `DateLine` hands `last` to `onInput`. A recurring rule keeps it as
+  `day_of_month` 31 and asks where the date alone can mean two things (`last_day`, `features/recurringForm.ts`). A
+  monthly bill keeps its date's day alone, so there it is offered in a month of 31 days only (`everyMonth`). Neither
+  form asks for the day of the month any more.
 - **A new account sends one balance.** `starting_balance` is worked out from it as an edit's always was, so the two
   can't disagree (`features/accountForm.ts`).
 - **A new tag takes the next of the five category colours** (`defaultTagColor`, `shared/tagSchema.ts`), in the app, the
@@ -392,9 +397,18 @@ none` as a declaration without a value, so in the build every date row kept its 
   one an import left without a category was asked for one before its note could change. A new entry is still asked. The
   contract suite holds the save and what Auto-categorize reads for both runtimes (`scenarios/transactionPages.ts`).
 - **Three card payments on the example data have no category** (`UNFILED`, `core/storage/exampleSeed.ts`), and two of them
-  a suggestion, so Auto-categorize has something to show there. They come out of the month's Shopping, so no total moves.
-  `EXAMPLE_SEED_VERSION` is 6: a browser with older examples is offered a refresh.
+  a suggestion, so Auto-categorize has something to show there. They come out of the month's Shopping, and where
+  subscriptions leave little of that, of the next flexible category, so no total moves. `EXAMPLE_SEED_VERSION` is 6: a
+  browser with older examples is offered a refresh. A test ties the number to the data (`exampleSeedUnfiled.test.ts`).
 - **No category has one mark**: the crossed circle in lists and in the form, where lists had the gear of "Other".
+
+### What an entry in another currency comes to
+
+- **The form sends `amount_local` where it follows from the answers** (`localOf`, `features/transactionForm.ts`): the
+  amount at the rate for a new entry, and for an edit whose currency or rate changed, the amount itself for one put into
+  the base currency. One typed goes before either. Left out, both runtimes took the amount as it stood for a new entry and
+  kept the old one for an edit, so a dollar entry changed to euros still moved its account by the old sum. The question
+  says what it will count as.
 
 ### What a reading of the sheets found
 
