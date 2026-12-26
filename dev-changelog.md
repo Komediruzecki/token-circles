@@ -375,6 +375,15 @@ none` as a declaration without a value, so in the build every date row kept its 
   form was reset, so `send` says a late one itself, in a notice that names the transfer.
 - **Choices can stand under headings** (`Choice.group`): the accounts under their profiles. `keeps` holds what is asked
   beside an answer of any length, for From and To.
+- **An amount says its currency.** Its sign is hidden where it stands and is part of the description, so a browser spec
+  asks for `amountSays('Enter the amount.')`. `belowWord` (`components/BelowZero.tsx`) says which accounts have the
+  button for a balance below zero: all but cash.
+- **A dialog has a stylesheet of its own** (`BillEditorDialog.module.css`), never its page's. Of two equal rules the one
+  loaded last wins, and the page's sheet, loaded with the dialog, came ahead of the shell's on the dev server.
+- **A held heading has its ground however it got there** (`redesignShell/flowMarks.ts`): the watcher takes in all that is
+  below the screen, so a heading that goes from there to the top in one jump counts as held.
+- **Transactions leads to its uncategorized entries in one place**, the filter over the list. The second link stood under
+  Entries.
 
 ### An entry without a category
 
@@ -431,9 +440,8 @@ none` as a declaration without a value, so in the build every date row kept its 
   `scripts/walk-tours.mjs` presses both.
 - **The catalog of subscriptions**: its groups have ids, and its words are in `SubscriptionCatalogModal.messages.ts`.
 - **One capital** in a title, a label and a button, the pages' names included. `oneCapital.test.ts` reads every shown text
-  and fails on a second one. `NOT_READ` and `FORMS` name what still has two (the forms of a bill, a category, an account, a
-  holding and a housing cost, and the Import page): take an entry out with the branch that rewrites it. The rule is in
-  [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
+  and fails on a second one. `NOT_READ` names what still has two: the Import page, whose tabs and lists other texts name
+  ("under Recent Imports"). The rule is in [docs/languages.md](docs/languages.md) and [DESIGN.md](DESIGN.md).
 
 ### Sheets, figures and messages, the second look
 
