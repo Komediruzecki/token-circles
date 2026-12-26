@@ -1,5 +1,8 @@
 import { onCleanup, onMount } from 'solid-js'
 
+/** More than any page is long, and what a browser can still count in. */
+const BELOW = 1_000_000
+
 /**
  * Tells a sticky row standing in the page from one held in place at the top.
  *
@@ -37,7 +40,9 @@ export function createFlowMarks(reach = 1): (row: HTMLElement) => void {
       place = placeOf(row)
       observer = new IntersectionObserver(mark, {
         threshold: [0, 1],
-        rootMargin: `${String(-place - reach)}px 0px 0px 0px`,
+        // Everything under that place is watched, also what is below the screen: a row that comes from
+        // there to the top in one go, on the way back to a scrolled list, would cross nothing else.
+        rootMargin: `${String(-place - reach)}px 0px ${String(BELOW)}px 0px`,
       })
     }
     observer.observe(row)
