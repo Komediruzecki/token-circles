@@ -14,6 +14,7 @@ vi.mock('../../../core/api', async (importOriginal) => {
   return { ...actual, showToast: vi.fn() }
 })
 
+import { choicesOf, give, saidOf, valueOf } from '../../../components/lineForm/testing'
 import { api, showToast } from '../../../core/api'
 import { localToday } from '../../../utils/period'
 import RecordMoneySheet from '../RecordMoneySheet'
@@ -40,28 +41,36 @@ let create: ReturnType<typeof vi.fn>
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve()
 }
-const at = (id: string) =>
-  document.querySelector<HTMLInputElement>(`[data-test-id="record-${id}"]`)!
+const at = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="record-${id}"]`)!
 const kinds = () =>
   Array.from(document.querySelectorAll<HTMLElement>('[data-test-id^="record-kind-"]'))
-const chosen = () => kinds().filter((kind) => kind.getAttribute('aria-pressed') === 'true')
-
-function put(id: string, value: string, event = 'input') {
-  const field = at(id)
-  field.value = value
-  field.dispatchEvent(new Event(event, { bubbles: true }))
+const chosen = () => kinds().filter((kind) => kind.getAttribute('aria-checked') === 'true')
+/** Puts a question on the line that waits under it. */
+const ask = (name: string) => {
+  document.querySelector<HTMLElement>(`[data-test-id="line-add-${name}"]`)!.click()
 }
+const isAsked = (name: string) =>
+  document.querySelector(`[data-test-id="line-add-${name}"]`) === null
+const put = (id: string, value: string) => {
+  give(at(id), value)
+}
+/** Who it is with, and what is open. */
+const who = () => at('person').textContent
 const save = async () => {
   at('save-btn').click()
   await settle()
 }
-/** What the fields hold now. */
-const filled = () => ({
-  amount: at('amount-input').value,
-  currency: at('currency-input').value,
-  account: at('account-select').value,
-  description: at('desc-input').value,
-})
+/** What it would record now, with what is not on the line put there first. */
+const filled = () => {
+  if (!isAsked('currency')) ask('currency')
+  if (!isAsked('description')) ask('description')
+  return {
+    amount: valueOf(at('amount-input')),
+    currency: valueOf(at('currency-input')),
+    account: valueOf(at('account-select')),
+    description: valueOf(at('desc-input')),
+  }
+}
 
 function draw(balances: CurrencyOpenBalance[], accounts = ACCOUNTS) {
   const host = document.createElement('div')
@@ -108,7 +117,9 @@ describe('what happened', () => {
     draw(balances)
     expect(kinds().map((kind) => kind.textContent)).toEqual(says)
     expect(chosen().map((kind) => kind.textContent)).toEqual([says[0]])
-    expect(kinds()[0]!.closest('[role="group"]')!.getAttribute('aria-label')).toBe('What happened')
+    expect(kinds()[0]!.closest('[role="radiogroup"]')!.getAttribute('aria-label')).toBe(
+      'What happened'
+    )
   })
 
   it('starts on what settles the largest balance, in its currency and on an account in it', () => {
@@ -119,7 +130,7 @@ describe('what happened', () => {
       account: '11',
       description: 'Repayment from Ana',
     })
-    expect(at('open-now').textContent).toBe('Owes you $80.00')
+    expect(who()).toBe('AnaOwes you $80.00')
   })
 
   it('fills in what fits each choice', () => {
@@ -140,6 +151,7 @@ describe('what happened', () => {
   it('keeps what somebody typed, whatever they choose after', () => {
     draw([open('EUR', 50)])
     put('amount-input', '12.50')
+    ask('description')
     put('desc-input', 'Half of the tent')
     at('kind-you-repaid').click()
     at('kind-lent').click()
@@ -149,24 +161,35 @@ describe('what happened', () => {
 
   it('keeps a currency somebody picked, and suggests what is open in it', () => {
     draw([open('EUR', 50), open('USD', 80)])
-    put('currency-input', 'USD', 'change')
+    ask('currency')
+    put('currency-input', 'USD')
     expect(filled()).toMatchObject({ amount: '80', currency: 'USD' })
-    expect(at('open-now').textContent).toBe('Owes you $80.00')
+    expect(who()).toBe('AnaOwes you $80.00')
 
     at('kind-lent').click()
     at('kind-they-repaid').click()
     expect(filled()).toMatchObject({ amount: '80', currency: 'USD' })
 
     // Nothing is open in yen: there is nothing to say or to suggest.
-    put('currency-input', 'JPY', 'change')
+    put('currency-input', 'JPY')
     expect(filled().amount).toBe('')
-    expect(at('open-now')).toBeNull()
+    expect(who()).toBe('Ana')
   })
 
   it('follows an account to its currency', () => {
     draw([open('EUR', 50)])
-    put('account-select', '11', 'change')
+    put('account-select', '11')
     expect(filled()).toMatchObject({ account: '11', currency: 'USD' })
+  })
+
+  it('asks for the currency only when it is not the one of the account', () => {
+    draw([open('EUR', 50)])
+    expect(isAsked('currency')).toBe(false)
+    dispose!()
+
+    // They owe you dollars and no account has any.
+    draw([open('USD', 50)], [ACCOUNTS[0]!])
+    expect(valueOf(at('currency-input'))).toBe('USD')
   })
 })
 
@@ -174,10 +197,9 @@ describe('the currency', () => {
   it('is a list with the base currency first, then those in use', () => {
     localStorage.setItem('localCurrency', 'CHF')
     draw([open('RSD', 900)])
-    const list = document.querySelector<HTMLSelectElement>('[data-test-id="record-currency-input"]')
-    const options = Array.from(list!.options)
+    const options = choicesOf(at('currency-input'))
     expect(options.slice(0, 4).map((option) => option.value)).toEqual(['CHF', 'RSD', 'EUR', 'USD'])
-    expect(options[0]!.textContent).toBe('CHF - Swiss Franc')
+    expect(options[0]!.label).toBe('CHF - Swiss Franc')
     // Every other currency is there too, as each could be typed before.
     expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(['HUF', 'THB']))
   })
@@ -225,25 +247,24 @@ describe('saving', () => {
 
   it('names an entry after what happened when its description is emptied', async () => {
     draw([open('EUR', 50)])
+    ask('description')
     put('desc-input', '  ')
     await save()
     expect(create.mock.calls[0]![0]).toMatchObject({ description: 'Repayment from Ana' })
   })
 
   it.each([
-    ['amount-input', '0', 'input', 'Enter an amount greater than 0.'],
-    ['date-input', '', 'input', 'Enter a date.'],
-    ['account-select', '', 'change', 'Choose an account.'],
-  ])('says what is missing at its field, and sends nothing: %s', async (id, value, event, says) => {
+    ['amount-input', '0', 'Enter an amount greater than 0.'],
+    ['date-input', '', 'Enter a date.'],
+  ])('says what is missing at its field, and sends nothing: %s', async (id, value, says) => {
     draw([open('EUR', 50)])
-    put(id, value, event)
+    put(id, value)
     await save()
 
     const field = at(id)
     expect(field.getAttribute('aria-invalid')).toBe('true')
     expect(document.activeElement).toBe(field)
-    const about = field.getAttribute('aria-describedby')!.split(' ')
-    expect(about.map((part) => document.getElementById(part)?.textContent)).toContain(says)
+    expect(saidOf(field)).toBe(says)
     expect(create).not.toHaveBeenCalled()
     expect(closed).not.toHaveBeenCalled()
   })
@@ -252,6 +273,7 @@ describe('saving', () => {
     create.mockRejectedValue(new Error('offline'))
     draw([open('EUR', 50)])
     put('amount-input', '12')
+    ask('description')
     put('desc-input', 'Half of the tent')
     await save()
 

@@ -54,6 +54,7 @@ vi.mock('../../../core/confirmStore', async (importOriginal) => {
   }
 })
 
+import { choicesOf, give } from '../../../components/lineForm/testing'
 import { OrbitAdd } from '../../../components/OrbitAdd/OrbitAdd'
 import { api } from '../../../core/api'
 import { invalidateForRequest } from '../../../core/dataVersions'
@@ -517,11 +518,9 @@ describe('an open row', () => {
     click(document.querySelector('[data-test-id="person-merge-item"]'))
     await flush()
     const merge = q(host, 'merge-person-modal')!
-    expect(merge.querySelector('h2')?.textContent).toBe('Merge Ana into...')
-    const targets = Array.from(
-      merge.querySelectorAll<HTMLOptionElement>('[data-test-id="merge-target-select"] option')
-    ).map((o) => o.textContent)
-    expect(targets).toEqual(['Cleo', 'Ben'])
+    expect(merge.querySelector('h2')?.textContent).toBe('Merge Ana into…')
+    const targets = choicesOf(q(merge, 'merge-target-select') as HTMLElement)
+    expect(targets.map((choice) => choice.label)).toEqual(['Cleo', 'Ben'])
     click(merge.querySelector('[aria-label="Close"]'))
     await flush()
 
@@ -618,12 +617,13 @@ describe('merging or deleting the person whose row is open', () => {
     click(document.querySelector('[data-test-id="person-merge-item"]'))
     await flush()
     const merge = q(host, 'merge-person-modal')!
+    give(q(merge, 'merge-target-select') as HTMLElement, '1')
     merge
       .querySelector('form')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flush()
 
-    // Merged into Ana (the first other person): her row opens, and Cleo's rows are never asked for.
+    // Merged into Ana: her row opens, and Cleo's rows are never asked for.
     expect(rowsSpy.mock.calls.map((c) => c[0])).not.toContain(3)
     expect(rowsSpy).toHaveBeenCalledWith(1)
     expect(toggleOf(host, 'Ana').getAttribute('aria-expanded')).toBe('true')

@@ -11,6 +11,7 @@
  * amounts.
  */
 import { expect, test } from '@playwright/test'
+import { choose, makeChoice } from './line-form'
 import { gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -216,7 +217,7 @@ test.describe('"Not named yet" on a phone', () => {
     const modal = page.getByTestId('name-person-modal')
     await expect(modal.getByRole('heading')).toHaveText('Assign a person')
     expect(await sideways(page), 'sideways scroll with the dialog open').toBe(0)
-    await page.getByTestId('name-person-select').selectOption({ label: 'Nika Horvat' })
+    await choose(modal, 'name-person-select', 'Nika Horvat')
     await page.getByTestId('name-person-submit').click()
     await expect(modal).toBeHidden()
     await expect(panel.getByTestId('unnamed-row')).toHaveCount(2)
@@ -226,8 +227,7 @@ test.describe('"Not named yet" on a phone', () => {
 
     // The bus fare goes to Pavle, who is not on the list yet: added on the way.
     await loanRow(panel, 'Bus fare cover').getByTestId('unnamed-assign-btn').click()
-    await page.getByTestId('name-person-select').selectOption('__new__')
-    await page.getByTestId('name-person-new-input').fill('Pavle Ries')
+    await makeChoice(modal, 'name-person-select', 'name-person-new', 'Pavle Ries')
     await page.getByTestId('name-person-submit').click()
     await expect(modal).toBeHidden()
     await expect(personRow(page, 'Pavle Ries').getByTestId('person-row-balance')).toHaveText(
@@ -256,7 +256,7 @@ test.describe('"Not named yet" on a phone', () => {
 
     // The last one: the row goes, and focus lands on the person it went to.
     await loanRow(panel, 'Concert tickets').getByTestId('unnamed-assign-btn').click()
-    await page.getByTestId('name-person-select').selectOption({ label: 'Pavle Ries' })
+    await choose(modal, 'name-person-select', 'Pavle Ries')
     await page.getByTestId('name-person-submit').click()
     await expect(item).toHaveCount(0)
     await expect(personRow(page, 'Pavle Ries').getByTestId('person-row-toggle')).toBeFocused()

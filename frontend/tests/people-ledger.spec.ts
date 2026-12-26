@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { addLine, choose } from './line-form'
 import { E2E_BASE, login, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -29,6 +30,7 @@ test.describe('People Ledger (Who owes whom)', () => {
     await openPageAdd(page, 'add-person-btn')
     await expect(page.getByTestId('person-modal')).toBeVisible()
     await page.getByTestId('person-name-input').fill(anaName)
+    await addLine(page, 'note')
     await page.getByTestId('person-note-input').fill('E2E friend')
     await Promise.all([
       page.waitForResponse(
@@ -55,7 +57,7 @@ test.describe('People Ledger (Who owes whom)', () => {
     await expect(anaRow.getByTestId('person-panel')).toBeVisible()
     await anaRow.getByTestId('record-money-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeVisible()
-    await expect(page.getByTestId('record-kind-lent')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('record-kind-lent')).toHaveAttribute('aria-checked', 'true')
     await page.getByTestId('record-amount-input').fill('100')
     await page.getByTestId('record-save-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeHidden()
@@ -68,7 +70,7 @@ test.describe('People Ledger (Who owes whom)', () => {
     await anaRow.getByTestId('record-money-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeVisible()
     await expect(page.getByTestId('record-kind-they-repaid')).toHaveAttribute(
-      'aria-pressed',
+      'aria-checked',
       'true'
     )
     await expect(page.getByTestId('record-amount-input')).toHaveValue('100')
@@ -113,12 +115,7 @@ test.describe('People Ledger (Who owes whom)', () => {
     await anaAltRow.getByTestId('person-panel-menu').click()
     await page.getByTestId('person-merge-item').click()
     await expect(page.getByTestId('merge-person-modal')).toBeVisible()
-    const targetOption = page
-      .getByTestId('merge-target-select')
-      .locator('option', { hasText: anaName })
-    const targetValue = await targetOption.getAttribute('value')
-    expect(targetValue).toBeTruthy()
-    await page.getByTestId('merge-target-select').selectOption(targetValue!)
+    await choose(page, 'merge-target-select', anaName)
     await page.getByTestId('merge-confirm-btn').click()
     await expect(page.getByTestId('merge-person-modal')).toBeHidden()
     // The merge opens the person kept: Ana's row, with every row of both.

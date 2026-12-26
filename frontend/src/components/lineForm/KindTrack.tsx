@@ -1,6 +1,7 @@
 /**
  * Which kind of thing a form is about, at its head: Expense, Income or Transfer; Bill or Subscription. Two
- * to four short words beside each other, one of them always chosen, before the line begins.
+ * or three short words beside each other, or four two by two, one of them always chosen, before the line
+ * begins.
  */
 import { For, Show } from 'solid-js'
 import ErrorGlyph from '../form/ErrorGlyph'
@@ -36,7 +37,7 @@ export default function KindTrack<T extends FormValues, K extends string>(
     track.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
   }
   return (
-    <div class={styles.kinds}>
+    <div class={styles.kinds} classList={{ [styles.twoByTwo]: props.kinds.length > 3 }}>
       <div
         ref={track}
         id={parts.controlId}

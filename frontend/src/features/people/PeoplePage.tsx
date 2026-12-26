@@ -46,7 +46,6 @@ import { api, formatCurrency, showToast } from '../../core/api'
 import { isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
-import { changedFields } from '../../core/changedFields'
 import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
 import { moneyAccounts } from '../../core/moneyAccounts'
@@ -58,18 +57,18 @@ import { activeIsReadOnly, isTotalsOnly } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
 import { slots, withSlots } from '../../core/richText'
 import { stickyPeriodBar } from '../../core/uiPrefs'
-import { useSheetViewport } from '../../core/visualViewport'
 import { WORDS } from '../../core/words.messages'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
-import { pressBeside } from '../../utils/pressBeside'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import AssignDialog from './AssignDialog'
 import ForgiveSheet from './ForgiveSheet'
 import LedgerRow from './LedgerRow'
+import MergeDialog from './MergeDialog'
 import { PEOPLE } from './people.messages'
 import styles from './PeoplePage.module.css'
 import { takePersonFromAddress, UNNAMED_ROW } from './peopleRoute'
+import PersonDialog from './PersonDialog'
 import PersonPanel from './PersonPanel'
 import RecordMoneySheet from './RecordMoneySheet'
 import type { JSX } from 'solid-js'
@@ -78,12 +77,13 @@ import type {
   HouseholdUnlinkedSummaryItem,
   PeopleListSummary,
   PersonLedgerRow,
-  PersonRecord,
   PersonSummaryItem,
   UnnamedLoanSummary,
 } from '../../../../shared/peopleLedger'
 import type { Account, Category } from '../../types/models'
+import type { AssignTo } from './AssignDialog'
 import type { PeopleRow } from './peopleRoute'
+import type { EditablePerson, PersonDialogProps } from './PersonDialog'
 import type { PanelStatus, PersonDetailData } from './PersonPanel'
 import type { RecordTarget } from './RecordMoneySheet'
 
@@ -94,9 +94,6 @@ interface UnnamedData {
   last_date: string | null
 }
 
-/** What the edit dialog needs of a person. */
-type EditablePerson = Pick<PersonRecord, 'id' | 'name' | 'note' | 'linked_profile_id'>
-
 const panelId = (personId: number) => `person-panel-${personId}`
 
 /** A row's last day: "3 Dec" this year, with its year in another ("3 Dec 2024"). */
@@ -105,24 +102,6 @@ const lastDay = (day: string) =>
 
 /** The open part of "Not named yet". */
 const UNNAMED_PANEL_ID = 'people-unnamed-panel'
-
-/** How the assign dialog opens: on the people list, or on a new person's name. */
-type AssignMode = 'pick' | 'new'
-
-/** The X in each dialog's corner. */
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-      <path
-        d="M6 6l12 12M18 6L6 18"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-      />
-    </svg>
-  )
-}
 
 /** At a row's end: it says the row opens downwards, and turns over once it has. */
 function RowHandle() {
@@ -208,18 +187,12 @@ export default function PeoplePage() {
   /** A row a link asked for: it is brought into view once the list has it. */
   const [pendingReveal, setPendingReveal] = createSignal<PeopleRow | null>(null)
 
-  // Add / Edit Person modal
-  const [personModalOpen, setPersonModalOpen] = createSignal(false)
-  const [editingPerson, setEditingPerson] = createSignal<EditablePerson | null>(null)
-  const [personName, setPersonName] = createSignal('')
-  const [personNote, setPersonNote] = createSignal('')
-  const [personLinkedProfile, setPersonLinkedProfile] = createSignal('')
-  const [personFormError, setPersonFormError] = createSignal<(() => string) | null>(null)
-  const [savingPerson, setSavingPerson] = createSignal(false)
-
-  // The assign dialog, for loan rows that name nobody
-  const [nameModalIds, setNameModalIds] = createSignal<number[] | null>(null)
-  const [nameModalMode, setNameModalMode] = createSignal<AssignMode>('pick')
+  // The dialogs: a person (null for somebody new, and what they start with), and who loan rows go to.
+  const [personOpen, setPersonOpen] = createSignal<{
+    person: EditablePerson | null
+    from?: PersonDialogProps['from']
+  } | null>(null)
+  const [assigning, setAssigning] = createSignal<number[] | null>(null)
   /**
    * Who the last assign went to, and the list as it was: once the list is read again, focus goes to
    * that person when no loan row is left to assign, and back to "Not named yet" when some are.
@@ -229,22 +202,12 @@ export default function PeoplePage() {
     personId: number | null
     before: PeopleListSummary | null
   } | null>(null)
-  const [nameTargetChoice, setNameTargetChoice] = createSignal('')
-  const [nameNewInput, setNameNewInput] = createSignal('')
-  const [nameFormError, setNameFormError] = createSignal<(() => string) | null>(null)
-  const [savingName, setSavingName] = createSignal(false)
 
   // Record money, and Forgive the rest: a person's id and the currency they owe you in
   const [recordTarget, setRecordTarget] = createSignal<RecordTarget | null>(null)
   const [forgiving, setForgiving] = createSignal<{ id: number; currency: string } | null>(null)
 
-  // Merge person modal
   const [mergeSource, setMergeSource] = createSignal<PersonSummaryItem | null>(null)
-  const [mergeTargetId, setMergeTargetId] = createSignal('')
-  const [mergeError, setMergeError] = createSignal<(() => string) | null>(null)
-  const [savingMerge, setSavingMerge] = createSignal(false)
-
-  useSheetViewport(() => personModalOpen() || nameModalIds() !== null || mergeSource() !== null)
 
   /** Open a row (a person's, or "Not named yet") and bring it into view once the list has it. */
   const revealRow = (key: PeopleRow) => {
@@ -567,77 +530,19 @@ export default function PeoplePage() {
     setSettledOpen(next)
   }
 
-  const openAddPersonModal = (prefill?: { name?: string; linkedProfileId?: number }) => {
-    if (activeIsReadOnly()) return
-    setEditingPerson(null)
-    setPersonName(prefill?.name ?? '')
-    setPersonNote('')
-    setPersonLinkedProfile(prefill?.linkedProfileId ? String(prefill.linkedProfileId) : '')
-    setPersonFormError(null)
-    setPersonModalOpen(true)
+  const openAddPerson = (from?: PersonDialogProps['from']) => {
+    if (!activeIsReadOnly()) setPersonOpen({ person: null, from })
   }
 
   // The add button's Add person (core/pageAdds.ts): the same dialog as the empty page's shortcut.
   usePageAdds('people', {
     person: () => {
-      openAddPersonModal()
+      openAddPerson()
     },
   })
 
-  const openEditPersonModal = (person: EditablePerson) => {
-    if (activeIsReadOnly()) return
-    setEditingPerson(person)
-    setPersonName(person.name)
-    setPersonNote(person.note ?? '')
-    setPersonLinkedProfile(person.linked_profile_id ? String(person.linked_profile_id) : '')
-    setPersonFormError(null)
-    setPersonModalOpen(true)
-  }
-
-  const handleSavePerson = async (e: Event) => {
-    e.preventDefault()
-    if (savingPerson()) return
-    const trimmed = personName().trim()
-    if (!trimmed) {
-      setPersonFormError(() => () => PERSON_MESSAGES.name)
-      return
-    }
-    const linked = personLinkedProfile() ? parseInt(personLinkedProfile(), 10) : null
-    setSavingPerson(true)
-    setPersonFormError(null)
-    try {
-      const editing = editingPerson()
-      if (editing) {
-        // Only what changed, so an older tab cannot write its old values back (core/changedFields).
-        const changed = changedFields(
-          {
-            name: editing.name.trim(),
-            note: (editing.note ?? '').trim(),
-            linked_profile_id: editing.linked_profile_id ?? null,
-          },
-          { name: trimmed, note: personNote().trim(), linked_profile_id: linked }
-        )
-        if (Object.keys(changed).length > 0) {
-          await api.updatePerson(editing.id, changed as Parameters<typeof api.updatePerson>[1])
-        }
-        showToast(PEOPLE.personChanged({ name: trimmed }), 'success')
-      } else {
-        const created = await api.createPerson({
-          name: trimmed,
-          note: personNote().trim(),
-          linked_profile_id: linked,
-        })
-        showToast(
-          PEOPLE.personAdded({ name: isAnswerLost(created) ? trimmed : created.name }),
-          'success'
-        )
-      }
-      setPersonModalOpen(false)
-    } catch (err) {
-      setPersonFormError(() => () => plainMessage(err, PEOPLE.personNotSaved))
-    } finally {
-      setSavingPerson(false)
-    }
+  const openEditPerson = (person: EditablePerson) => {
+    if (!activeIsReadOnly()) setPersonOpen({ person })
   }
 
   const handleDeletePerson = async (person: PersonSummaryItem) => {
@@ -663,105 +568,55 @@ export default function PeoplePage() {
   }
 
   const openMergeModal = (person: PersonSummaryItem) => {
-    if (activeIsReadOnly()) return
-    const others = otherPeople(person.id)
-    setMergeTargetId(others.length > 0 ? String(others[0]!.id) : '')
-    setMergeError(null)
-    setMergeSource(person)
+    if (!activeIsReadOnly()) setMergeSource(person)
   }
 
-  const handleConfirmMerge = async (e: Event) => {
-    e.preventDefault()
-    const current = mergeSource()
-    if (!current || savingMerge()) return
-    const targetId = parseInt(mergeTargetId(), 10)
-    if (!Number.isInteger(targetId) || targetId <= 0) {
-      setMergeError(() => () => PERSON_MESSAGES.mergeTarget)
-      return
-    }
-    setSavingMerge(true)
-    setMergeError(null)
+  const mergeInto = async (current: PersonSummaryItem, into: number) => {
     // The person merged away is gone once the merge lands: their row closes first, so nothing
     // reads their rows after it, and the row of the person kept opens instead.
     const wasOpen = openId() === current.id
     if (wasOpen) setOpenId(null)
+    const { name } = current
+    const other = otherPeople(current.id).find((p) => p.id === into)?.name
     try {
-      const { name } = current
-      const other = otherPeople(current.id).find((p) => p.id === targetId)?.name
-      await api.mergePerson(current.id, targetId)
-      setMergeSource(null)
-      showToast(
-        other === undefined ? PEOPLE.mergedChosen({ name }) : PEOPLE.merged({ name, other }),
-        'success'
-      )
-      revealRow(targetId)
+      await api.mergePerson(current.id, into)
     } catch (err) {
       if (wasOpen && openId() === null) setOpenId(current.id)
-      setMergeError(() => () => plainMessage(err, PEOPLE.notMerged))
-    } finally {
-      setSavingMerge(false)
+      throw err
     }
+    showToast(
+      other === undefined ? PEOPLE.mergedChosen({ name }) : PEOPLE.merged({ name, other }),
+      'success'
+    )
+    revealRow(into)
   }
 
-  /** The assign dialog for `ids`: on the people list, or, with nobody on it yet, on a new person's name. */
-  const openNameModal = (ids: number[]) => {
-    if (activeIsReadOnly() || ids.length === 0) return
-    const first = summary()?.people[0]
-    setNameModalMode(first ? 'pick' : 'new')
-    setNameModalIds(ids)
-    setNameTargetChoice(first ? String(first.id) : '__new__')
-    setNameNewInput('')
-    setNameFormError(null)
+  const openAssign = (ids: number[]) => {
+    if (!activeIsReadOnly() && ids.length > 0) setAssigning(ids)
   }
 
-  const handleConfirmNameRows = async (e: Event) => {
-    e.preventDefault()
-    const ids = nameModalIds()
-    if (!ids || ids.length === 0 || savingName()) return
-    const choice = nameTargetChoice()
-    const typed = nameNewInput().trim()
-    const payload: { ids: number[]; person_id?: number; person_name?: string } = { ids }
-    if (choice === '__new__') {
-      if (!typed) {
-        setNameFormError(() => () => PEOPLE.theirNameNeeded)
-        return
-      }
-      payload.person_name = typed
-    } else if (choice) {
-      payload.person_id = parseInt(choice, 10)
-    } else {
-      setNameFormError(() => () => PEOPLE.personNeeded)
-      return
-    }
-    setSavingName(true)
-    setNameFormError(null)
-    try {
-      const before = summary()
-      const answer = await api.markTransactionsAsLoan(payload)
-      // Assigned with its answer lost: what was asked for is what was done.
-      const res = isAnswerLost(answer)
-        ? {
-            updated: ids.length,
-            person_id: payload.person_id ?? null,
-            person_name:
-              payload.person_name ??
-              before?.people.find((person) => person.id === payload.person_id)?.name,
-          }
-        : answer
-      setNameModalIds(null)
-      setSelectedUnnamedIds([])
-      setAssignedTo({ personId: res.person_id, before })
-      showToast(
-        res.person_name
-          ? PEOPLE.assigned(res.updated, { name: res.person_name })
-          : PEOPLE.updated(res.updated),
-        'success'
-      )
-    } catch (err) {
-      setNameFormError(() => () => plainMessage(err, PEOPLE.notAssigned))
-    } finally {
-      setSavingName(false)
-    }
+  const assignRows = async (ids: number[], to: AssignTo) => {
+    const before = summary()
+    const answer = await api.markTransactionsAsLoan({ ids, ...to })
+    // Assigned with its answer lost: what was asked for is what was done.
+    const res = isAnswerLost(answer)
+      ? {
+          updated: ids.length,
+          person_id: 'person_id' in to ? to.person_id : null,
+          person_name:
+            'person_name' in to
+              ? to.person_name
+              : before?.people.find((person) => person.id === to.person_id)?.name,
+        }
+      : answer
+    setSelectedUnnamedIds([])
+    setAssignedTo({ personId: res.person_id, before })
+    showToast(
+      res.person_name
+        ? PEOPLE.assigned(res.updated, { name: res.person_name })
+        : PEOPLE.updated(res.updated),
+      'success'
+    )
   }
 
   const openRecord = (person: PersonSummaryItem) => {
@@ -860,7 +715,7 @@ export default function PeoplePage() {
               openRecord(person())
             }}
             onEdit={() => {
-              openEditPersonModal(person())
+              openEditPerson(person())
             }}
             onForgive={(currency) => {
               if (!activeIsReadOnly()) setForgiving({ id: person().id, currency })
@@ -1009,7 +864,7 @@ export default function PeoplePage() {
                       data-test-id="unnamed-bulk-assign-btn"
                       disabled={selectedUnnamedIds().length === 0}
                       onClick={() => {
-                        openNameModal(selectedUnnamedIds())
+                        openAssign(selectedUnnamedIds())
                       }}
                     >
                       {PEOPLE.assignSelected}
@@ -1051,7 +906,7 @@ export default function PeoplePage() {
                             data-test-id="unnamed-assign-btn"
                             aria-label={PEOPLE.assignRow({ row: rowName(row) })}
                             onClick={() => {
-                              openNameModal([row.id])
+                              openAssign([row.id])
                             }}
                           >
                             {PEOPLE.assign}
@@ -1090,7 +945,7 @@ export default function PeoplePage() {
             class={`${shell.inlineLink} ${styles.rowLink}`}
             data-test-id={`link-household-profile-${member.profile_id}`}
             onClick={() => {
-              openAddPersonModal({ name: member.name, linkedProfileId: member.profile_id })
+              openAddPerson({ name: member.name, linkedProfileId: member.profile_id })
             }}
           >
             {PEOPLE.linkToPerson}
@@ -1125,7 +980,7 @@ export default function PeoplePage() {
                 class={shell.btnPrimary}
                 data-test-id="add-person-btn"
                 onClick={() => {
-                  openAddPersonModal()
+                  openAddPerson()
                 }}
               >
                 {PEOPLE.addPerson}
@@ -1184,7 +1039,7 @@ export default function PeoplePage() {
                         class={shell.btnPrimary}
                         data-test-id="people-empty-add-btn"
                         onClick={() => {
-                          openAddPersonModal()
+                          openAddPerson()
                         }}
                       >
                         {PEOPLE.addPerson}
@@ -1270,259 +1125,25 @@ export default function PeoplePage() {
         </div>
       </Show>
 
-      {/* ── ADD / EDIT PERSON MODAL ── */}
-      <Show when={personModalOpen()}>
-        <div
-          class={shell.modalOverlay}
-          {...pressBeside(() => {
-            setPersonModalOpen(false)
-          })}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, { onEscape: () => setPersonModalOpen(false) })
-            }}
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="person-modal-heading"
-            data-test-id="person-modal"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={shell.modalHeader}>
-              <h2 id="person-modal-heading" class={shell.modalTitle}>
-                {editingPerson() ? PEOPLE.editPerson : PEOPLE.addPerson}
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label={WORDS.close}
-                onClick={() => setPersonModalOpen(false)}
-              >
-                <CloseIcon />
-              </button>
-            </div>
-
-            <form onSubmit={(e) => void handleSavePerson(e)}>
-              <Show when={personFormError()}>
-                {(err) => (
-                  <div class={styles.formError} role="alert" data-test-id="person-form-error">
-                    {err()()}
-                  </div>
-                )}
-              </Show>
-
-              <div class={styles.formGroup}>
-                <label class={styles.formLabel} for="person-name-field">
-                  {PEOPLE.name}
-                </label>
-                <input
-                  id="person-name-field"
-                  type="text"
-                  class={shell.textInput}
-                  data-test-id="person-name-input"
-                  placeholder={PEOPLE.nameExample}
-                  value={personName()}
-                  onInput={(e) => setPersonName(e.currentTarget.value)}
-                  required
-                />
-              </div>
-
-              <div class={styles.formGroup}>
-                <label class={styles.formLabel} for="person-note-field">
-                  {PEOPLE.note}
-                </label>
-                <textarea
-                  id="person-note-field"
-                  class={shell.textInput}
-                  data-test-id="person-note-input"
-                  rows={2}
-                  placeholder={PEOPLE.noteExample}
-                  value={personNote()}
-                  onInput={(e) => setPersonNote(e.currentTarget.value)}
-                />
-              </div>
-
-              <Show when={linkableProfiles().length > 0}>
-                <div class={styles.formGroup}>
-                  <div class={styles.formLabel}>
-                    <label for="person-linked-profile">{PEOPLE.linkedProfile}</label>
-                    <InfoTip
-                      text={PEOPLE.linkedProfileInfo}
-                      testId="person-linked-profile-info"
-                      onLabel
-                    />
-                  </div>
-                  <select
-                    id="person-linked-profile"
-                    class={shell.ctrlSelect}
-                    data-test-id="person-linked-profile-select"
-                    value={personLinkedProfile()}
-                    onChange={(e) => setPersonLinkedProfile(e.currentTarget.value)}
-                  >
-                    <option value="">{PEOPLE.notLinked}</option>
-                    <For each={linkableProfiles()}>
-                      {(prof) => (
-                        <option
-                          value={String(prof.id)}
-                          selected={String(prof.id) === personLinkedProfile()}
-                        >
-                          {prof.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </div>
-              </Show>
-
-              <div class={shell.modalFooter}>
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  onClick={() => setPersonModalOpen(false)}
-                >
-                  {WORDS.cancel}
-                </button>
-                <button
-                  type="submit"
-                  class={shell.btnPrimary}
-                  data-test-id="person-save-btn"
-                  disabled={savingPerson()}
-                >
-                  {savingPerson()
-                    ? PEOPLE.saving
-                    : editingPerson()
-                      ? PEOPLE.saveChanges
-                      : PEOPLE.addPerson}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      <Show when={personOpen()} keyed>
+        {(open) => (
+          <PersonDialog
+            person={open.person}
+            from={open.from}
+            profiles={linkableProfiles()}
+            onClose={() => setPersonOpen(null)}
+          />
+        )}
       </Show>
 
-      {/* ── ASSIGN LOAN ROWS MODAL: to someone on the list, or to a new person ── */}
-      <Show when={nameModalIds()}>
+      <Show when={assigning()} keyed>
         {(ids) => (
-          <div
-            class={shell.modalOverlay}
-            {...pressBeside(() => {
-              setNameModalIds(null)
-            })}
-          >
-            <div
-              ref={(el) => {
-                dialogFocus(el, { onEscape: () => setNameModalIds(null) })
-              }}
-              class={shell.modal}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="name-person-modal-heading"
-              data-test-id="name-person-modal"
-              onClick={(e) => {
-                e.stopPropagation()
-              }}
-            >
-              <div class={shell.modalHeader}>
-                <h2 id="name-person-modal-heading" class={shell.modalTitle}>
-                  {nameModalMode() === 'new' ? PEOPLE.newPerson : PEOPLE.assignPerson}
-                </h2>
-                <button
-                  type="button"
-                  class={shell.modalClose}
-                  aria-label={WORDS.close}
-                  onClick={() => setNameModalIds(null)}
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-
-              <form onSubmit={(e) => void handleConfirmNameRows(e)}>
-                <Show when={nameFormError()}>
-                  {(err) => (
-                    <div class={styles.formError} role="alert">
-                      {err()()}
-                    </div>
-                  )}
-                </Show>
-
-                <p class={shell.cardDesc}>
-                  {nameModalMode() === 'new'
-                    ? PEOPLE.assignToNew(ids().length)
-                    : PEOPLE.assignTo(ids().length)}
-                </p>
-
-                <Show when={nameModalMode() === 'pick'}>
-                  <div class={styles.formGroup}>
-                    <label class={styles.formLabel} for="name-person-select">
-                      {PEOPLE.person}
-                    </label>
-                    <select
-                      id="name-person-select"
-                      class={shell.ctrlSelect}
-                      data-test-id="name-person-select"
-                      value={nameTargetChoice()}
-                      onChange={(e) => setNameTargetChoice(e.currentTarget.value)}
-                    >
-                      <For each={summary()?.people ?? []}>
-                        {(p) => (
-                          <option
-                            value={String(p.id)}
-                            selected={String(p.id) === nameTargetChoice()}
-                          >
-                            {p.name}
-                          </option>
-                        )}
-                      </For>
-                      <option value="__new__">{PEOPLE.newPersonChoice}</option>
-                    </select>
-                  </div>
-                </Show>
-
-                <Show when={nameTargetChoice() === '__new__'}>
-                  <div class={styles.formGroup}>
-                    <label class={styles.formLabel} for="name-person-new-input">
-                      {PEOPLE.theirName}
-                    </label>
-                    <input
-                      id="name-person-new-input"
-                      type="text"
-                      class={shell.textInput}
-                      data-test-id="name-person-new-input"
-                      placeholder={PEOPLE.nameExample}
-                      value={nameNewInput()}
-                      onInput={(e) => setNameNewInput(e.currentTarget.value)}
-                      required
-                    />
-                  </div>
-                </Show>
-
-                <div class={shell.modalFooter}>
-                  <button
-                    type="button"
-                    class={shell.btnSecondary}
-                    onClick={() => setNameModalIds(null)}
-                  >
-                    {WORDS.cancel}
-                  </button>
-                  <button
-                    type="submit"
-                    class={shell.btnPrimary}
-                    data-test-id="name-person-submit"
-                    disabled={savingName()}
-                  >
-                    {savingName()
-                      ? PEOPLE.assigning
-                      : nameTargetChoice() === '__new__'
-                        ? PEOPLE.addAndAssign
-                        : PEOPLE.assign}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+          <AssignDialog
+            count={ids.length}
+            people={summary()?.people ?? []}
+            assign={(to) => assignRows(ids, to)}
+            onClose={() => setAssigning(null)}
+          />
         )}
       </Show>
 
@@ -1549,97 +1170,14 @@ export default function PeoplePage() {
         )}
       </Show>
 
-      {/* ── MERGE PERSON MODAL ── */}
-      <Show when={mergeSource()}>
-        {(d) => (
-          <div
-            class={shell.modalOverlay}
-            {...pressBeside(() => {
-              setMergeSource(null)
-            })}
-          >
-            <div
-              ref={(el) => {
-                dialogFocus(el, { onEscape: () => setMergeSource(null) })
-              }}
-              class={shell.modal}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="merge-person-heading"
-              data-test-id="merge-person-modal"
-              onClick={(e) => {
-                e.stopPropagation()
-              }}
-            >
-              <div class={shell.modalHeader}>
-                <h2 id="merge-person-heading" class={shell.modalTitle}>
-                  {PEOPLE.mergeTitle({ name: d().name })}
-                </h2>
-                <button
-                  type="button"
-                  class={shell.modalClose}
-                  aria-label={WORDS.close}
-                  onClick={() => setMergeSource(null)}
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-
-              <form onSubmit={(e) => void handleConfirmMerge(e)}>
-                <Show when={mergeError()}>
-                  {(err) => (
-                    <div class={styles.formError} role="alert">
-                      {err()()}
-                    </div>
-                  )}
-                </Show>
-
-                <p class={shell.cardDesc}>{PEOPLE.mergeLead({ name: d().name })}</p>
-
-                <div class={styles.formGroup}>
-                  <label class={styles.formLabel} for="merge-target-select">
-                    {PEOPLE.mergeKeep}
-                  </label>
-                  <select
-                    id="merge-target-select"
-                    class={shell.ctrlSelect}
-                    data-test-id="merge-target-select"
-                    value={mergeTargetId()}
-                    onChange={(e) => setMergeTargetId(e.currentTarget.value)}
-                  >
-                    <For each={otherPeople(d().id)}>
-                      {(other) => (
-                        <option
-                          value={String(other.id)}
-                          selected={String(other.id) === mergeTargetId()}
-                        >
-                          {other.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </div>
-
-                <div class={shell.modalFooter}>
-                  <button
-                    type="button"
-                    class={shell.btnSecondary}
-                    onClick={() => setMergeSource(null)}
-                  >
-                    {WORDS.cancel}
-                  </button>
-                  <button
-                    type="submit"
-                    class={shell.btnPrimary}
-                    data-test-id="merge-confirm-btn"
-                    disabled={savingMerge() || !mergeTargetId()}
-                  >
-                    {savingMerge() ? PEOPLE.merging : PEOPLE.merge}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
+      <Show when={mergeSource()} keyed>
+        {(person) => (
+          <MergeDialog
+            name={person.name}
+            others={otherPeople(person.id)}
+            merge={(into) => mergeInto(person, into)}
+            onClose={() => setMergeSource(null)}
+          />
         )}
       </Show>
     </div>
