@@ -39,7 +39,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Views on the Dashboard is a list of cards with a switch each.** The filter by a tag has its own button beside it, and Reset to defaults shows only when you've changed something.
 - **Tours opens at your next one.** Press a tour, then Start tour. How many you've done stands beside the title.
 - **The subscription catalog is a plain list.** A tick, the mark, the name and the price. A service's plans show once you've ticked it.
-- **Titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
+- **Most titles, labels and buttons have one capital.** So do the pages in the menu: "Savings goals", "Rent vs buy".
 - **Forms are questions on a line.** Adding or changing an entry, a bill, a recurring transaction, a category, a tag, a budget, a goal, an account, a housing cost, a holding, a profile or a transfer between profiles starts with its name or its amount in large type. Press a question and its choices open under it. The line lights up as far as you've answered, and notes, tags and the like wait as buttons underneath.
 - **Type a date the way you'd write it.** "15", "15 dec" and "tomorrow" work, and the calendar under the question takes a press.
 - **"New" is the last choice in a list of categories.** Name it and it's there, without leaving the form.
@@ -55,7 +55,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A category's icon says what the category is about.** Several names were given the wrong picture, or none.
 - **An entry can go back to Uncategorized.** Its form offered that and refused it. One an import left without a category can have its note or its date changed now, with no category asked for.
 - **The smallest text is larger.** Group names in the menu, badges, the log and a few notes were under 12 px.
-- **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so Balance check has a button for it, and so have rows that wait at one: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
+- **A balance below zero can be typed on an iPhone.** Its keys for numbers have no minus, so the form of an account, Balance check and the rows that wait at one have a button for it: "Owed" on a card, "Overdrawn" on another account. The field says which currency it counts in, too.
+- **Entries no longer show through the heading of their day** when Transactions opens at a place far down the list.
 - **The arrow keys no longer change the month behind an open window.**
 - **After a save, the keyboard is back at the account or holding you opened.** It was at the top of the page, and after deleting a bill as well.
 - **A transfer between profiles answers in the form you sent it from.** Close the form while it sends and open it again: a late answer used to show its error there, or close it with what you had typed. It comes as a notice now, which names the transfer.

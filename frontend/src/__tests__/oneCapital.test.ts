@@ -72,7 +72,8 @@ const NOT_READ = [
   'frontend/src/core/storage/reportCharts.ts',
   // Thrown for the console.
   'frontend/src/core/api.ts',
-  // Rewritten on branches of their own. Take one out once its branch is merged.
+  // Its tabs and lists go by their names elsewhere ("under Recent Imports"): in the import's messages, in
+  // mails, tours and docs. They change in one go.
   'frontend/src/features/Import.tsx',
   'frontend/src/features/import/',
 ]
