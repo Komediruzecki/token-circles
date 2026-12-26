@@ -83,13 +83,16 @@ for (const width of [390, 700]) {
 
 /**
  * The controls among `selectors` that a toast lies over: at the centre of each, or 3 px in from a
- * corner, the topmost element is inside the Notifications region.
+ * corner, the topmost element is inside the Notifications region. One that finds nothing is named too:
+ * it was renamed, and looked at no longer.
  */
 async function underAToast(page: Page, selectors: string[]): Promise<string[]> {
   return page.evaluate((selectors) => {
     const hits: string[] = []
     for (const selector of selectors) {
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
+      const found = Array.from(document.querySelectorAll<HTMLElement>(selector))
+      if (found.length === 0) hits.push(`nothing is ${selector}`)
+      for (const el of found) {
         const b = el.getBoundingClientRect()
         if (b.width === 0 || b.height === 0 || b.bottom <= 0 || b.top >= innerHeight) continue
         const points = [
@@ -405,9 +408,9 @@ test.describe('at 390, the toasts while the quick add sheet or a form is open', 
     await expect(toasts.locator(':scope > *')).toHaveCount(2)
     await settledBox(toasts.locator(':scope > *').last())
     expect(await toastsOnTop(page), 'both toasts on top').toBe(2)
-    // What the stack lay over above the quick add button: the account, the advanced options, the
+    // What the stack lay over above the quick add button: the account, what a form can go without, the
     // form's own buttons.
-    const lower = ['tx-account', 'tx-advanced-toggle', 'tx-cancel-btn', 'tx-save-btn']
+    const lower = ['tx-account', 'line-add-notes', 'tx-cancel-btn', 'tx-save-btn']
     expect(
       await underAToast(
         page,
