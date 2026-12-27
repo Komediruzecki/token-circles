@@ -15,7 +15,6 @@ import { resetAllTours } from '../../core/spotlightStore'
 import { WORDS } from '../../core/words.messages'
 import styles from '../SettingsPage.module.css'
 import { ABOUT } from './about.messages'
-import { SETTINGS } from './settings.messages'
 import { CardHead, IconAbout, IconTerminal } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
@@ -23,8 +22,8 @@ export function AboutSection(props: { state: SettingsState }) {
   const { setShowChangelog, showLogs } = props.state
   return (
     <>
-      <div class={styles.card}>
-        <CardHead icon={<IconAbout />} title={SETTINGS.about} />
+      <div class={`${styles.card} ${styles.aboutAnchor}`} data-test-id="settings-about">
+        <CardHead icon={<IconAbout />} title={ABOUT.title} />
         <div class={styles.formGroup}>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button

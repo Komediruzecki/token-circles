@@ -164,7 +164,7 @@ const EN = {
     'calc-housing': 'Find affordable housing costs from your income, expenses, and savings goals.',
     'settings-header': 'Your preferences, your account, your profiles and your data.',
     'settings-tabs':
-      'General: appearance, currency and reminders. Account: email and security. Plan & billing: your plan and subscription. Household: profiles and sharing. Data: backups, exports, storage and API access. About: version and tours.',
+      'General: appearance, currency, reminders and about. Account: email and security. Billing: your plan and subscription. Household: profiles and sharing. Data: backups, exports, storage and API access.',
     'settings-currency': 'Set the display currency used throughout the app.',
     'settings-theme': 'Choose one of four, or let this device decide between dark and light.',
     'settings-storage': 'In Data: switch between your account (cloud) and this browser only.',

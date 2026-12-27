@@ -68,14 +68,7 @@ import { DATA } from './data.messages'
 import { GENERAL } from './general.messages'
 import { HOUSEHOLD } from './household.messages'
 import { SETTINGS } from './settings.messages'
-import {
-  IconAbout,
-  IconAccount,
-  IconBilling,
-  IconExports,
-  IconGeneral,
-  IconUsers,
-} from './settingsUi'
+import { IconAccount, IconBilling, IconExports, IconGeneral, IconUsers } from './settingsUi'
 import type { JSX } from 'solid-js'
 import type { ReadState } from '../../components/Figure'
 import type { SettingsTab, SettingsView } from '../../core/settingsStore'
@@ -119,9 +112,9 @@ export function createSettingsState() {
     auth_provider?: string
     has_password?: number | boolean
   } | null>(null)
-  // Settings sections, in the rail's order (core/settingsStore.ts). Account and Plan & billing
-  // are a cloud account's only. API access (Data) is a subview: a row in its section that opens in
-  // place, kept in the address as `view`, so Back returns to the section.
+  // Settings sections, in the rail's order (core/settingsStore.ts). Account and Billing are a
+  // cloud account's only; About sits at the end of General. API access (Data) is a subview: a row
+  // in its section that opens in place, kept in the address as `view`, so Back returns to Data.
   const [activeTab, setActiveTab] = createSignal<SettingsTab>('general')
   const [view, setView] = createSignal<SettingsView | null>(null)
   const tabs: Array<{ id: SettingsTab; icon: () => JSX.Element }> = [
@@ -130,7 +123,6 @@ export function createSettingsState() {
     { id: 'billing', icon: IconBilling },
     { id: 'household', icon: IconUsers },
     { id: 'data', icon: IconExports },
-    { id: 'about', icon: IconAbout },
   ]
   // getStorageMode(), not the local storageMode() signal: that one is the dropdown's DRAFT and
   // flips before Apply, while apiFetch keeps routing by the committed mode. Showing the tab on
@@ -140,28 +132,89 @@ export function createSettingsState() {
 
   /** The control a subview or billing link was opened from: focus returns to it on Back. */
   let openedFrom: HTMLElement | null = null
-  /** The section to return to on Back (e.g. Email reminders' See plans -> Plan & billing). */
+  /** The section to return to on Back (e.g. Email reminders' See plans -> Billing). */
   let returnTab: SettingsTab | null = null
   /** Whether this tab's history holds the entry the subview was opened with (Back is ours). */
   let pushedView = false
+  /** Whether the current visit is anchored at About (`#settings?tab=about`). */
+  let atAboutAnchor = false
+  /** Stops any active scroll-follow watching async cards loading above About. */
+  let stopAboutFollow: (() => void) | null = null
+
+  const cancelAboutFollow = () => {
+    stopAboutFollow?.()
+    stopAboutFollow = null
+  }
+
+  /** Scroll to About and keep it in view while cards above it load; stop on user input. */
+  const followAboutAnchor = () => {
+    cancelAboutFollow()
+    const ac = new AbortController()
+    let ro: ResizeObserver | undefined
+    const align = () =>
+      document
+        .querySelector('[data-test-id="settings-about"]')
+        ?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+    const stop = () => {
+      ac.abort()
+      ro?.disconnect()
+      clearTimeout(timer)
+      if (stopAboutFollow === stop) stopAboutFollow = null
+    }
+    stopAboutFollow = stop
+    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+      window.addEventListener(ev, stop, { passive: true, signal: ac.signal })
+    }
+    const timer = setTimeout(stop, 4000)
+    queueMicrotask(() => {
+      if (ac.signal.aborted) return
+      const general = document.querySelector('[data-test-id="settings-section-general"]')
+      if (general && typeof ResizeObserver !== 'undefined') {
+        ro = new ResizeObserver(align)
+        ro.observe(general)
+      }
+      align()
+    })
+  }
+
+  /** Read `tab` from `#settings?tab=...` without consuming it. */
+  const tabInAddress = (): string | null => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    if (q < 0 || raw.slice(0, q) !== 'settings') return null
+    return new URLSearchParams(raw.slice(q + 1)).get('tab')
+  }
 
   /** Open a section and the subview asked for, if this mode has them. */
   const openRequest = (request: ReturnType<typeof resolveSettingsRequest>): void => {
     if (request === null || !isTabVisible(request.tab, getStorageMode())) return
+    cancelAboutFollow()
     setActiveTab(request.tab)
     if (request.view !== null && isViewVisible(request.view, getStorageMode())) {
       // Kept in the address, so Back closes it and a reload opens it again.
       history.replaceState(history.state, '', `#settings?view=${request.view}`)
       setView(request.view)
+      atAboutAnchor = false
     } else {
       setView(null)
       if (request.tab === 'billing') {
-        // Plan & billing keeps its `#settings?view=billing` address so links, reloads and Back match.
+        // Billing keeps its `#settings?view=billing` address so links, reloads and Back match.
         history.replaceState(history.state, '', '#settings?view=billing')
+        atAboutAnchor = false
+      } else if (request.anchor === 'about') {
+        // Keep `#settings?tab=about` in the address so reloads land back on About too.
+        if (window.location.hash.startsWith('#settings')) {
+          history.replaceState(history.state, '', '#settings?tab=about')
+        }
+        atAboutAnchor = true
+        followAboutAnchor()
       } else {
+        const wasAbout = atAboutAnchor
+        atAboutAnchor = false
         returnTab = null
         openedFrom = null
         pushedView = false
+        if (wasAbout) window.scrollTo?.({ top: 0, behavior: 'instant' })
       }
     }
   }
@@ -186,21 +239,27 @@ export function createSettingsState() {
   }
 
   // `#settings?tab=<name>` deep-links (household invite mails, Activity), old names included:
-  // `tab` is consumed once so switching later and reloading does not snap back. `view` stays.
+  // `tab` is consumed once (except `tab=about`, which stays so reloads return to About). `view`
+  // stays too.
   const applyTabFromHash = () => {
-    const tab = takeHashParam('settings', 'tab')
+    const rawTab = tabInAddress()
+    const tab = rawTab === 'about' ? 'about' : takeHashParam('settings', 'tab')
     const named = viewInAddress()
     if (tab !== null || named !== null) {
       openRequest(resolveSettingsRequest(tab, named))
       return
     }
-    // Back from a subview or from Plan & billing opened via an in-page link: return to the
-    // previous section and focus the control that opened it.
+    // Back from a subview, Billing opened via an in-page link, or `#settings?tab=about`: return
+    // to the previous section (or top of General) and focus any control that opened it.
     const closingView = view()
     const closingBilling = activeTab() === 'billing' && returnTab !== null
-    if (closingView !== null || closingBilling) {
+    const closingAbout = atAboutAnchor
+    if (closingView !== null || closingBilling || closingAbout) {
+      cancelAboutFollow()
+      atAboutAnchor = false
       setView(null)
       if (returnTab !== null) setActiveTab(returnTab)
+      else if (closingAbout) window.scrollTo?.({ top: 0, behavior: 'instant' })
       returnTab = null
       pushedView = false
       // The section is drawn again: its control is a new element. The one that opened it (by
@@ -226,15 +285,17 @@ export function createSettingsState() {
 
   /** Open a subview from its row: a history entry of its own, so Back returns to the section. */
   const openView = (next: SettingsView, from?: HTMLElement | null) => {
+    cancelAboutFollow()
     openedFrom = from ?? (document.activeElement as HTMLElement | null)
     returnTab = activeTab()
     pushedView = true
     window.location.hash = `#settings?view=${next}`
   }
 
-  /** Open Plan & billing from an in-page link: a history entry so Back returns to the caller. */
+  /** Open Billing from an in-page link: a history entry so Back returns to the caller. */
   const openBilling = (from?: HTMLElement | null) => {
     if (!isTabVisible('billing', getStorageMode())) return
+    cancelAboutFollow()
     openedFrom = from ?? (document.activeElement as HTMLElement | null)
     returnTab = activeTab()
     pushedView = true
@@ -251,12 +312,15 @@ export function createSettingsState() {
     applyTabFromHash()
   }
 
-  // A section picked in the rail closes any open subview. Plan & billing keeps its address;
-  // switching to any other section clears `?view=` so a reload stays on that section.
+  // A section picked in the rail closes any open subview. Billing keeps its address; switching to
+  // any other section clears `?view=` and `?tab=about` so a reload stays where the user picked.
   const pickTab = (tab: SettingsTab) => {
+    cancelAboutFollow()
+    const wasAbout = atAboutAnchor
+    atAboutAnchor = false
     if (tab === 'billing') {
       history.replaceState(history.state, '', '#settings?view=billing')
-    } else if (view() !== null || viewInAddress() !== null) {
+    } else if (view() !== null || viewInAddress() !== null || tabInAddress() === 'about') {
       history.replaceState(history.state, '', '#settings')
     }
     pushedView = false
@@ -264,21 +328,26 @@ export function createSettingsState() {
     returnTab = null
     setView(null)
     setActiveTab(tab)
+    if (wasAbout) {
+      window.scrollTo?.({ top: 0, behavior: 'instant' })
+    }
   }
 
   onMount(() => {
     applyTabFromHash()
     const onHashChange = () => {
-      // If a cross-component link (e.g. ProfileModal) pushes `#settings?tab=billing` while
-      // Settings is already open on another section, remember that section for Back.
+      // If a cross-component link (e.g. ProfileModal) pushes `#settings?tab=billing` or
+      // `#settings?tab=about` while Settings is already open on another section, remember that
+      // section for Back.
       const raw = window.location.hash.replace(/^#/, '')
       const q = raw.indexOf('?')
       if (q >= 0 && raw.slice(0, q) === 'settings' && returnTab === null) {
         const params = new URLSearchParams(raw.slice(q + 1))
-        if (
-          (params.get('tab') === 'billing' || params.get('view') === 'billing') &&
-          activeTab() !== 'billing'
-        ) {
+        const targetTab = params.get('tab')
+        const targetView = params.get('view')
+        if ((targetTab === 'billing' || targetView === 'billing') && activeTab() !== 'billing') {
+          returnTab = activeTab()
+        } else if (targetTab === 'about' && activeTab() !== 'general') {
           returnTab = activeTab()
         }
       }
@@ -286,6 +355,7 @@ export function createSettingsState() {
     }
     window.addEventListener('hashchange', onHashChange)
     onCleanup(() => {
+      cancelAboutFollow()
       window.removeEventListener('hashchange', onHashChange)
     })
   })

@@ -376,7 +376,6 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
 
     await navigateToRoute(page, 'settings')
-    await page.getByTestId('settings-tab-about').click()
     await keepsTab(page, {
       name: 'Changelog',
       opener: page.getByRole('button', { name: 'View changelog' }),

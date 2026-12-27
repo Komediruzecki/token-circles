@@ -1,7 +1,7 @@
 /**
  * Settings, Account (a cloud account only): email and sign-in with Sign out at its top right and
- * the current plan's name linking to Plan & billing, security and, where it is offered, deleting
- * the account.
+ * the current plan's name linking to Billing, security and, where it is offered, deleting the
+ * account.
  */
 import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../../shared/captchaActions'

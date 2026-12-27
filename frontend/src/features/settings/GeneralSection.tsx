@@ -19,6 +19,7 @@ import { setStickyPeriodBar, stickyPeriodBar } from '../../core/uiPrefs'
 import { WORDS } from '../../core/words.messages'
 import styles from '../SettingsPage.module.css'
 import WeekOneMails from '../WeekOneMails'
+import { AboutSection } from './AboutSection'
 import { APPEARANCE } from './appearance.messages'
 import BadgeViewPicker from './BadgeViewPicker'
 import { GENERAL } from './general.messages'
@@ -393,6 +394,8 @@ export function GeneralSection(props: { state: SettingsState }) {
           </form>
         </div>
       </Show>
+
+      <AboutSection state={props.state} />
     </>
   )
 }

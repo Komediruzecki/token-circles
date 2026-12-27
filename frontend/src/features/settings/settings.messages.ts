@@ -6,10 +6,9 @@ const EN = {
   sections: 'Settings sections',
   general: 'General',
   account: 'Account',
-  billing: 'Plan & billing',
+  billing: 'Billing',
   household: 'Household',
   data: 'Data',
-  about: 'About',
   /** The "i" beside a card's title, for a screen reader. */
   aboutCard: 'About {title}',
   apiAccess: 'API access',

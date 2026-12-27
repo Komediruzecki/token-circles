@@ -110,20 +110,20 @@ test.describe('the page behind the setup wizard, on a phone', () => {
     await leaveTheWizard(page)
 
     await page.evaluate(() => {
-      window.location.hash = 'settings'
+      window.location.hash = 'settings?tab=about'
     })
-    await page.getByTestId('settings-tab-about').click()
     const relaunch = page.getByTestId('settings-run-onboarding')
-    // Halfway down: a place to keep, with room to move both ways. At the end of the page a scroll
-    // down could not move it, with or without the wizard holding it.
+    // A place with room to move both ways so a scroll down would move it unless the wizard holds it.
     await expect(relaunch).toBeVisible()
-    const max = await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)
-    await page.evaluate(
-      (y) => {
-        window.scrollTo(0, y)
-      },
-      Math.floor(max / 2)
-    )
+    await relaunch.scrollIntoViewIfNeeded()
+    const { max, targetY } = await relaunch.evaluate((el) => {
+      const m = document.scrollingElement!.scrollHeight - innerHeight
+      const top = el.getBoundingClientRect().top + window.scrollY
+      return { max: m, targetY: Math.max(1, Math.min(m - 1, Math.floor(top - innerHeight / 3))) }
+    })
+    await page.evaluate((y) => {
+      window.scrollTo(0, y)
+    }, targetY)
     await expect(relaunch).toBeInViewport()
     const before = await scrollY(page)
     expect(before).toBeGreaterThan(0)

@@ -668,12 +668,11 @@ test.describe('onboarding wizard', () => {
       'skipped'
     )
 
-    // Settings, About, Run setup again relaunches on demand.
+    // Settings, General, About: Run setup wizard relaunches on demand.
     await page.evaluate(() => {
-      window.location.hash = 'settings'
+      window.location.hash = 'settings?tab=about'
     })
     await expect(page.getByTestId('settings-header')).toBeVisible()
-    await page.getByTestId('settings-tab-about').click()
     await page.getByTestId('settings-run-onboarding').click()
     await expect(page.getByTestId('onboarding-wizard')).toBeVisible()
   })

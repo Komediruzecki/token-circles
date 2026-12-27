@@ -53,8 +53,8 @@
   /* As wide as its caption needs, never under 52px; the column rail stretches every button to
      the widest. */
   min-width: 52px;
-  height: 52px;
-  padding: 0 6px;
+  min-height: 52px;
+  padding: 4px 6px;
   border-radius: 15px;
   border: 1px solid transparent;
   background: transparent;
@@ -219,6 +219,11 @@
   gap: 10px;
   font-size: 14px;
   color: var(--text-secondary);
+}
+
+.account-plan-row .inline-link {
+  min-width: 44px;
+  text-align: right;
 }
 
 /* ── A subview's row (Plan & billing, API access): opens in place ── */
@@ -673,34 +678,40 @@ select.form-control:disabled {
   }
 }
 
+/* About lives at the end of General: keep it clear of the phone top strip when #settings?tab=about
+   scrolls to it. */
+.about-anchor {
+  scroll-margin-top: calc(var(--top-strip-h, 0px) + 16px);
+}
+
 /* ── Responsive ── */
 @media (max-width: 720px) {
   .layout {
     flex-direction: column;
   }
 
-  /* Six items sit in two even rows of three; four (local-first) share one row, or two of two on
-     the narrowest phones so longer translations stay whole. */
+  /* Five items (three in local-first) sit in one even row on every phone from 320 px up.
+     flex: 1 0 auto lets shorter labels give longer ones (Household, Abrechnung) room without
+     scrolling at 100% text size, while overflow-x: auto keeps 200% zoomed text on screen. */
   .rail {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex-direction: row;
     position: static;
     top: auto;
     width: 100%;
     box-sizing: border-box;
     padding: 8px;
-    gap: 6px;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     border-radius: 16px;
   }
 
-  .rail[data-count='4'] {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .rail-btn {
-    min-width: 0;
-    width: 100%;
-    padding: 0 4px;
+    flex: 1 0 auto;
+    min-width: 44px;
+    padding: 4px 5px;
   }
 
   .content {
@@ -708,9 +719,18 @@ select.form-control:disabled {
   }
 }
 
-@media (max-width: 359px) {
-  .rail[data-count='4'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 380px) {
+  .rail {
+    padding: 6px;
+    gap: 2px;
+  }
+
+  .rail-btn {
+    padding: 4px 3px;
+  }
+
+  .rail-caption {
+    letter-spacing: 0;
   }
 }
 

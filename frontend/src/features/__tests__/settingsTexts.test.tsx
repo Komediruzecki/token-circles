@@ -193,10 +193,22 @@ describe('what Settings says about the plan', () => {
     expect(looseIn(lastToast()!)).toEqual(language === 'en' ? [words] : [])
   })
 
-  it('hides the Plan & billing tab in local-first mode', async () => {
+  it('hides the Billing and Account tabs in local-first mode', async () => {
     await open('general', 'serverless')
     expect(byId('settings-tab-billing')).toBeNull()
     expect(byId('settings-tab-account')).toBeNull()
+    expect(byId('settings-tab-about')).toBeNull()
+    expect(
+      [...host.querySelectorAll('[data-test-id^="settings-tab-"] small')].map(
+        (el) => el.textContent
+      )
+    ).toEqual(['General', 'Household', 'Data'])
+  })
+
+  it('labels both the rail item and the Account link Billing', async () => {
+    await open('account')
+    expect(byId('settings-tab-billing')!.textContent?.trim()).toBe('Billing')
+    expect(byId('settings-account-plan-link')!.textContent?.trim()).toBe('Billing')
   })
 })
 
@@ -217,10 +229,12 @@ describe('a sentence with a button or a name in it', () => {
   })
 })
 
-describe('what Settings, About says', () => {
+describe('what Settings, About Token Circles (at the foot of General) says', () => {
   it('about a version that is newer than the one on the screen', async () => {
     server.newer = '9.9.9'
     await open('about')
+    expect(byId('settings-section-general')).not.toBeNull()
+    expect(byId('settings-about')!.querySelector('h2')!.textContent).toBe('About Token Circles')
     expect(host.textContent).toContain(
       'v0.0.0-test (testsha). v9.9.9 is available and loads on your next navigation.'
     )
@@ -341,6 +355,7 @@ describe('Settings in another language', () => {
 
   it.each([
     ['general', 'self-hosted', undefined],
+    ['general', 'serverless', undefined],
     ['account', 'self-hosted', undefined],
     ['billing', 'self-hosted', undefined],
     ['household', 'self-hosted', undefined],
@@ -348,7 +363,6 @@ describe('Settings in another language', () => {
     ['data', 'self-hosted', undefined],
     ['data', 'self-hosted', 'settings-row-api'],
     ['data', 'serverless', undefined],
-    ['about', 'self-hosted', undefined],
   ] as const)('%s, %s, %s: reads every text through the layer', async (tab, mode, row) => {
     await open(tab, mode, row)
     expect(unmovedTexts(host, theirs).length).toBeGreaterThan(5)
