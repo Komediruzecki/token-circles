@@ -8,6 +8,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.2.1] — 2026-12-27
+
+### Changed
+
+- **The price list CSV uses semicolon-separated columns and decimal commas.** It lists each paid plan's name, retail price, special-sale flag, and base price under the current file-naming format, while earlier published lists stay available under their original names.
+
 ## [6.2.0] — 2026-12-26
 
 ### Added

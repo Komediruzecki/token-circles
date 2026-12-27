@@ -9,6 +9,15 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.2.1] — 2026-12-27
+
+### Price list CSV format, naming and crawler access
+
+- **CSV format (`worker/src/priceList.ts`):** `priceListLines()` now writes UTF-8 semicolon-separated rows with `\r\n` endings in the order set by Narodne novine 132/2026, item 1584 (`NAZIV USLUGE;MALOPRODAJNA CIJENA (EUR);POSEBNI OBLIK PRODAJE;BAZNA CIJENA (EUR)`), with decimal commas (`3,00`), `NE` for regular prices (`DA` for a special sale), and each plan's base price (item 1583: 10 September 2026, or first day of sale if later). Currency and date columns are dropped; fields containing `;`, `"`, or line breaks are CSV-quoted.
+- **Append-only `PRICE_LISTS` and per-entry naming (`worker/src/priceList.ts`):** Entry 2 is appended in the current format while the 26 December 2026 entry keeps its original lines and original file name (`format: 1`), linked for 30 days after replacement (15 required). Current file names join the trader's registry number (omitted when unset so the name starts at `webshop`), `POINT_OF_SALE` (`webshop`), the seller's address, `POINT_OF_SALE_MARK` (`WEB1`), `PRICE_LIST_KIND` (`USLUGE`), the list's number, and Zagreb local time as `YYYYMMDD_HHMM`, followed by `.csv`. `ownPart()` resolves both formats by their mark-to-end suffix so earlier links keep working after an address or prefix change.
+- **`SELLER_REGISTRY_NUMBER` (`worker/src/index.ts`, `worker/src/emailTemplates.ts`, `worker/src/routes/plans.ts`, `.github/workflows/deploy-worker.yml`, `.github/workflows/release-prod.yml`):** Optional Worker var on `Env` and `MailSenderVars`, passed from a repository secret on deploy (never stored in the repo or printed in mail footers). Dev and local deployments still serve the list without it (starting the file name at `webshop`); a production deploy stops before D1 backups, migrations, or Worker upload if the secret is missing or blank.
+- **API `/robots.txt` (`worker/src/index.ts`, `worker/test/crawler-policy.test.ts`):** Allows `/api/price-list.csv` and `/api/price-lists/` before `Disallow: /` so automated programs can fetch the public price lists (Narodne novine 132/2026, item 1584, art. 5), while keeping every other API path disallowed and `X-Robots-Tag: noindex, nofollow` on all responses.
+
 ## [6.2.0] — 2026-12-26
 
 ### What the user changelog says in fewer lines (6.2.0)

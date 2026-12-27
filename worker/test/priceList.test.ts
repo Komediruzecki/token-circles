@@ -42,7 +42,7 @@ describe('the price list', () => {
         ],
       },
       {
-        publishedAt: '2026-12-27T15:00:00.000Z',
+        publishedAt: '2026-12-27T16:45:00.000Z',
         lines: [
           'NAZIV USLUGE;MALOPRODAJNA CIJENA (EUR);POSEBNI OBLIK PRODAJE;BAZNA CIJENA (EUR)',
           'Basic (monthly);3,00;NE;3,00',
@@ -121,10 +121,10 @@ describe('the price list', () => {
   });
 
   it('keeps the 26 December 2026 entry under its own lines and its own name', async () => {
-    const [newest, earlier] = priceListLinks(new Date('2026-12-27T16:00:00.000Z'), SELLER);
+    const [newest, earlier] = priceListLinks(new Date('2026-12-27T17:00:00.000Z'), SELLER);
     expect(newest).toEqual({
       path: '/api/price-list.csv',
-      publishedAt: '2026-12-27T15:00:00.000Z',
+      publishedAt: '2026-12-27T16:45:00.000Z',
     });
     const earlierName = decodeURIComponent(earlier.path.replace('/api/price-lists/', ''));
     expect(earlierName).toBe(`webshop_${ADDRESS}_P-01_1_26.12.2026_21:30.csv`);
@@ -156,7 +156,7 @@ describe('over the API, signed out', () => {
       newest.headers.get('Content-Disposition')?.split("filename*=UTF-8''")[1] ?? ''
     );
     expect(name).toBe(
-      `${REGISTRY}_webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_WEB1_USLUGE_2_20261227_1600.csv`
+      `${REGISTRY}_webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_WEB1_USLUGE_2_20261227_1745.csv`
     );
 
     const byName = (asked: string) =>
@@ -196,7 +196,7 @@ describe('over the API, signed out', () => {
         res.headers.get('Content-Disposition')?.split("filename*=UTF-8''")[1] ?? ''
       );
       expect(name, JSON.stringify(extra)).toBe(
-        `webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_WEB1_USLUGE_2_20261227_1600.csv`
+        `webshop_${FAKE_SENDER_VARS.PUBLIC_COMPANY_STREET} ${FAKE_SENDER_VARS.PUBLIC_COMPANY_CITY}_WEB1_USLUGE_2_20261227_1745.csv`
       );
     }
   });
@@ -208,7 +208,7 @@ describe('over the API, signed out', () => {
     const name = decodeURIComponent(
       res.headers.get('Content-Disposition')?.split("filename*=UTF-8''")[1] ?? ''
     );
-    expect(name).toBe('webshop_tokencircles.com_WEB1_USLUGE_2_20261227_1600.csv');
+    expect(name).toBe('webshop_tokencircles.com_WEB1_USLUGE_2_20261227_1745.csv');
     expect(await res.text()).toBe(
       priceListLines()
         .map((line) => `${line}\r\n`)
