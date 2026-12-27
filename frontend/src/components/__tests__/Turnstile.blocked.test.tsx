@@ -70,11 +70,13 @@ afterEach(() => {
 })
 
 describe('captchaStatusMessage', () => {
-  it('names the domain to unblock, because that is the only actionable fact', async () => {
+  it('names both the connection and the domain without guessing which one is at fault', async () => {
     const { captchaStatusMessage } = await loadModule()
     const msg = captchaStatusMessage('unreachable')
     expect(msg).toContain(CHALLENGE_HOST)
+    expect(msg.toLowerCase()).toContain('connection')
     expect(msg.toLowerCase()).toContain('blocker')
+    expect(msg.toLowerCase()).not.toContain('almost always')
   })
 
   it('says nothing while the check is on its way: the held button says it instead', async () => {
@@ -125,7 +127,21 @@ describe('Turnstile widget', () => {
     expect(seen).toHaveLength(0)
   })
 
-  it('explains itself when the script is blocked, and offers a way out', async () => {
+  /** Fail the initial load and both automatic retries with growing gaps (2s, 4s). */
+  async function failAllInitialTries() {
+    expect(turnstileScripts()).toHaveLength(1)
+    turnstileScripts()[0]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(turnstileScripts()).toHaveLength(2)
+    turnstileScripts()[1]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(turnstileScripts()).toHaveLength(3)
+    turnstileScripts()[2]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  it('retries twice with growing gaps before showing the panel, then stops', async () => {
+    vi.useFakeTimers()
     const mod = await loadModule()
     const seen: string[] = []
     const tokens: string[] = []
@@ -139,24 +155,63 @@ describe('Turnstile widget', () => {
       ),
       host
     )
-    const script = turnstileScripts()[0]
-    expect(script).toBeTruthy()
-    script.onerror?.(new Event('error'))
+    expect(turnstileScripts()).toHaveLength(1)
+    turnstileScripts()[0]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(1900)
+    expect(turnstileScripts()).toHaveLength(1)
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
 
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
-    })
+    // First gap (2 s) triggers the second try.
+    await vi.advanceTimersByTimeAsync(100)
+    expect(turnstileScripts()).toHaveLength(2)
+    turnstileScripts()[1]!.onerror?.(new Event('error'))
+    // Second gap is longer than the first: still 2 scripts after another 2 s.
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(turnstileScripts()).toHaveLength(2)
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(turnstileScripts()).toHaveLength(3)
+    turnstileScripts()[2]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
     expect(seen.at(-1)).toBe('unreachable')
-    // The token is cleared, so the form's submit button stays disabled — the panel is the
-    // explanation for that, not a way around it.
     expect(tokens.at(-1)).toBe('')
     expect(host.querySelector('[data-test-id="captcha-blocked"]')?.textContent).toContain(
       CHALLENGE_HOST
     )
     expect(host.querySelector('[data-test-id="captcha-retry"]')).toBeTruthy()
+
+    // No endless loop after the retries are spent.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(turnstileScripts()).toHaveLength(3)
   })
 
-  it('gives up on a host that never answers instead of loading forever', async () => {
+  it('recovers without showing the panel when an automatic retry loads', async () => {
+    vi.useFakeTimers()
+    const mod = await loadModule()
+    const seen: string[] = []
+    dispose = render(
+      () => <mod.default action="sign-in" onToken={() => {}} onStatus={(s) => seen.push(s)} />,
+      host
+    )
+    turnstileScripts()[0]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(turnstileScripts()).toHaveLength(2)
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
+
+    const rendered = installTurnstileApi()
+    turnstileScripts()[1]!.onload?.(new Event('load'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(rendered).toHaveLength(1)
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
+    expect(seen).not.toContain('unreachable')
+    expect(seen.at(-1)).toBe('ready')
+  })
+
+  it('gives up on a host that never answers after its retries instead of loading forever', async () => {
     vi.useFakeTimers()
     const mod = await loadModule()
     const seen: string[] = []
@@ -166,33 +221,33 @@ describe('Turnstile widget', () => {
     )
     expect(turnstileScripts()).toHaveLength(1)
     // No onload, no onerror — the shape a null-routed or silently-dropped host takes.
+    // Still trying after the first 12 s timeout, then gives up after 2 more timed-out tries.
+    await vi.advanceTimersByTimeAsync(12_000)
     expect(seen.at(-1)).toBe('loading')
-    await vi.advanceTimersByTimeAsync(13000)
-    await vi.waitFor(() => {
-      expect(seen.at(-1)).toBe('unreachable')
-    })
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(2_000 + 12_000 + 4_000 + 12_000)
+    expect(turnstileScripts()).toHaveLength(3)
+    expect(seen.at(-1)).toBe('unreachable')
     expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
   })
 
-  it('Retry is a real second attempt, not a replay of the first failure', async () => {
+  it('Retry is a real new attempt, not a replay of the earlier failure', async () => {
+    vi.useFakeTimers()
     const mod = await loadModule()
     dispose = render(() => <mod.default action="sign-in" onToken={() => {}} />, host)
-    turnstileScripts()[0].onerror?.(new Event('error'))
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="captcha-retry"]')).toBeTruthy()
-    })
+    await failAllInitialTries()
+    expect(host.querySelector('[data-test-id="captcha-retry"]')).toBeTruthy()
 
     // The user turns their blocker off for this site; from here the load succeeds.
     const rendered = installTurnstileApi()
     ;(host.querySelector('[data-test-id="captcha-retry"]') as HTMLButtonElement).click()
+    await vi.advanceTimersByTimeAsync(0)
 
-    await vi.waitFor(() => {
-      expect(turnstileScripts()).toHaveLength(2)
-    })
-    turnstileScripts()[1].onload?.(new Event('load'))
-    await vi.waitFor(() => {
-      expect(rendered).toHaveLength(1)
-    })
+    expect(turnstileScripts()).toHaveLength(4)
+    turnstileScripts()[3]!.onload?.(new Event('load'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rendered).toHaveLength(1)
     expect(rendered[0].sitekey).toBe(SITE_KEY)
     expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
   })
@@ -202,18 +257,103 @@ describe('Turnstile widget', () => {
     // handoff. A cached rejection would make that second instance fail instantly without ever
     // asking for the script, so a user whose first load was blocked could never recover
     // without a full page reload.
+    vi.useFakeTimers()
     const mod = await loadModule()
     const first = render(() => <mod.default action="sign-in" onToken={() => {}} />, host)
-    turnstileScripts()[0].onerror?.(new Event('error'))
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
-    })
+    await failAllInitialTries()
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
     first()
 
     dispose = render(() => <mod.default action="sign-in" onToken={() => {}} />, host)
-    await vi.waitFor(() => {
-      expect(turnstileScripts()).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(turnstileScripts()).toHaveLength(4)
+  })
+
+  it('tries again on online (while already online), navigator.connection change, and page shown', async () => {
+    vi.useFakeTimers()
+    const conn = new EventTarget()
+    Object.defineProperty(window.navigator, 'connection', {
+      configurable: true,
+      value: conn,
     })
+    let visibility: DocumentVisibilityState = 'visible'
+    const visSpy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    try {
+      const mod = await loadModule()
+      dispose = render(() => <mod.default action="sign-in" onToken={() => {}} />, host)
+      await failAllInitialTries()
+      expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
+
+      // Online event while the browser was already online (e.g. VPN switch).
+      window.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(turnstileScripts()).toHaveLength(4)
+      turnstileScripts()[3]!.onerror?.(new Event('error'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(turnstileScripts()).toHaveLength(4)
+
+      // navigator.connection change event.
+      conn.dispatchEvent(new Event('change'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(turnstileScripts()).toHaveLength(5)
+      turnstileScripts()[4]!.onerror?.(new Event('error'))
+      await vi.advanceTimersByTimeAsync(0)
+
+      // Hidden does nothing; visible tries again and clears the panel on load.
+      visibility = 'hidden'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(turnstileScripts()).toHaveLength(5)
+
+      visibility = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(turnstileScripts()).toHaveLength(6)
+
+      const rendered = installTurnstileApi()
+      turnstileScripts()[5]!.onload?.(new Event('load'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(rendered).toHaveLength(1)
+      expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
+    } finally {
+      visSpy.mockRestore()
+      Reflect.deleteProperty(window.navigator, 'connection')
+    }
+  })
+
+  it('never runs two script requests at once, and stops after unmount', async () => {
+    vi.useFakeTimers()
+    const conn = new EventTarget()
+    Object.defineProperty(window.navigator, 'connection', {
+      configurable: true,
+      value: conn,
+    })
+    try {
+      const mod = await loadModule()
+      dispose = render(() => <mod.default action="sign-in" onToken={() => {}} />, host)
+      await failAllInitialTries()
+
+      // Burst of network events while one request is in flight: never two concurrent scripts.
+      window.dispatchEvent(new Event('online'))
+      conn.dispatchEvent(new Event('change'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(turnstileScripts()).toHaveLength(4)
+
+      // Unmount while the retry is in flight, then fail it and fire network events: nothing more.
+      const unmount = dispose
+      dispose = undefined
+      unmount()
+      turnstileScripts()[3]!.onerror?.(new Event('error'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      window.dispatchEvent(new Event('online'))
+      conn.dispatchEvent(new Event('change'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(turnstileScripts()).toHaveLength(4)
+    } finally {
+      Reflect.deleteProperty(window.navigator, 'connection')
+    }
   })
 
   it('reports ready then solved on the happy path, and shows no panel', async () => {

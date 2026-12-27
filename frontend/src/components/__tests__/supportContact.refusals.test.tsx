@@ -237,12 +237,11 @@ describe('the captcha', () => {
     expect(marked(message())).toBe(false)
   })
 
-  it('says what to fix, and sends nothing, when the check cannot run', async () => {
-    const { captchaStatusMessage } = await vi.importActual<typeof TurnstileModule>('../Turnstile')
+  it('sends nothing and leaves the panel to explain when the check cannot run', async () => {
     await open({ status: 'unreachable' })
     await send('name@example.com', 'I cannot sign in.')
 
-    expect(notice()).toBe(captchaStatusMessage('unreachable'))
+    expect(notice()).toBe('')
     expect(marked(address())).toBe(false)
     expect(sent).toEqual([])
   })

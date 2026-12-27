@@ -26,6 +26,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   text-align: left;
+  /* Opened from a nowrap container such as LoginScreen's footer: text inside the dialog wraps. */
+  white-space: normal;
 }
 
 .head {

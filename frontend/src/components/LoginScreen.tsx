@@ -506,7 +506,7 @@ export default function LoginScreen() {
                 <SubmitButton
                   busy={form.submitting()}
                   blocked={captcha.asking()}
-                  aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+                  aria-describedby={captcha.describedBy()}
                   savingLabel={SIGN_IN.creatingAccount}
                   busyLabel={captcha.busyLabel(
                     mode() === 'register'

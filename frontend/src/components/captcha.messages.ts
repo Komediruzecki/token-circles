@@ -13,7 +13,7 @@ const EN = {
   offline:
     "You're offline, so the verification step can't load. It loads by itself once you're back online.",
   unreachable:
-    'The verification step could not load. It comes from {host}, and an ad blocker, a privacy extension or a network filter is almost always the reason. Allow that domain for this site, or try a different network, then retry.',
+    "The verification step couldn't load. Check your connection, or allow {host} if a blocker or filter is stopping it.",
   failed:
     'Verification could not run. That is usually a blocked third-party request, or a temporary problem at Cloudflare. Retry, or try a different network.',
   unsupported:

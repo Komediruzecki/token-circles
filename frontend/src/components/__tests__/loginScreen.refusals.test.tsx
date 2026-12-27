@@ -356,14 +356,14 @@ describe('the captcha', () => {
     )
   })
 
-  it('says what to fix when the widget cannot load, before anything is sent', async () => {
+  it('sends nothing and leaves the panel to explain when the widget cannot load', async () => {
     await mount({ status: 'unreachable' })
     type(email(), 'name@example.com')
     type(password(), 'the-password')
     await submit()
 
     expect(sent).toEqual([])
-    expect(notice()).toContain('The verification step could not load.')
+    expect(notice()).toBe('')
     expect(marked(email())).toBe(false)
   })
 })

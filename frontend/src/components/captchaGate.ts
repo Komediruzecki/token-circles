@@ -35,22 +35,18 @@
  * form sends that sign-in again with the next token (`checkAgain`): the box comes back for someone
  * Cloudflare asks to click, and the sign-in goes by itself for everyone else.
  *
- * The captcha's refusals mark no field. They are said in the form's notice:
- * - a widget that cannot run (blocked, failed, an unsupported browser) says what to fix, before
- *   anything is sent;
- * - no token within 20 seconds, or a token the Worker refused (its 403), says to try again and to
- *   complete the check if one appears.
+ * The captcha's refusals mark no field:
+ * - a widget that cannot run (blocked, failed, an unsupported browser) already shows its panel
+ *   above the button: a send focuses that panel and steps back without a word (NOT_SENT), and the
+ *   button points to it (`describedBy`), so the same message never stands on screen twice;
+ * - no token within 20 seconds, or a token the Worker refused (its 403), says in the form's notice
+ *   to try again and to complete the check if one appears.
  */
 import { createSignal, createUniqueId } from 'solid-js'
 import { ApiError } from '../core/apiError'
 import { CAPTCHA } from './captcha.messages'
 import { NOT_SENT } from './form'
-import {
-  captchaIsStuck,
-  captchaStatusMessage,
-  turnstileEnabled,
-  waitForTurnstileToken,
-} from './Turnstile'
+import { captchaIsStuck, turnstileEnabled, waitForTurnstileToken } from './Turnstile'
 import type { TurnstileStatus } from './Turnstile'
 
 /** How long a send waits for a token before it says so. */
@@ -76,10 +72,16 @@ export interface CaptchaGate {
   status: () => TurnstileStatus
   /** True while Cloudflare shows its box and waits for a tick. */
   asking: () => boolean
+  /** True while the widget cannot run and its panel is shown above the button. */
+  stuck: () => boolean
   /** True while a send holds for a token that is on its way. */
   holding: () => boolean
-  /** The id of the line that says to tick the box: the submit button's `aria-describedby`. */
+  /** The id of the line that says to tick the box. */
   hintId: string
+  /** The id of the panel shown while the widget cannot run. */
+  panelId: string
+  /** The submit button's `aria-describedby`: the tick hint while asking, the panel while stuck. */
+  describedBy: () => string | undefined
   /**
    * The submit button's busy words: the captcha's while a send holds, `sending` after. Undefined for a
    * send that saves something, whose words are the button's `savingLabel`.
@@ -137,7 +139,23 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
   /** The latest send was a sign-in that went out on the solved check alone, with no token. */
   let lastCovered = false
 
+  const hintId = createUniqueId()
+  const panelId = createUniqueId()
   const asking = () => status() === 'interactive'
+  const stuck = () => captchaIsStuck(status())
+  const describedBy = () => (asking() ? hintId : stuck() ? panelId : undefined)
+
+  /** Move focus to the stuck-state panel, waiting one microtask if it is flushing into the DOM. */
+  const focusPanel = () => {
+    const panel = document.getElementById(panelId)
+    if (panel) {
+      panel.focus()
+      return
+    }
+    queueMicrotask(() => {
+      document.getElementById(panelId)?.focus()
+    })
+  }
 
   /** The form's next send is a sign-in that a solved check still covers. */
   const covered = () => (options.signingIn?.() ?? false) && Date.now() < coveredUntil
@@ -145,14 +163,8 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
   /** The widget handed over a token and it went out with a send: a new check is due. */
   const lastTokenSpent = () => token() === '' && status() === 'solved'
 
-  /** Why it was refused, as things were then: only its language can change while it is shown. */
-  const refusal = () => {
-    const now = status()
-    const offline = !window.navigator.onLine
-    return new ApiError(403, () =>
-      captchaIsStuck(now) ? captchaStatusMessage(now, offline) : CAPTCHA.refused
-    )
-  }
+  /** Why a request the check stopped was refused, in the language of the moment. */
+  const refusal = () => new ApiError(403, () => CAPTCHA.refused)
 
   /** Starts the widget's check over, for the next request's token. */
   const rearm = () => {
@@ -167,15 +179,21 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
     token,
     status,
     asking,
+    stuck,
     holding,
-    hintId: createUniqueId(),
+    hintId,
+    panelId,
+    describedBy,
     busyLabel: (sending) => (holding() ? CAPTCHA.checking : sending),
     onToken: setToken,
     onStatus: (next) => {
       setStatus(next)
       if (next === 'loading' || next === 'ready' || next === 'expired') checkStartedAt = Date.now()
       if (next === 'interactive') hold?.end(NOT_SENT)
-      else if (captchaIsStuck(next)) hold?.end(refusal())
+      else if (captchaIsStuck(next) && hold) {
+        hold.end(NOT_SENT)
+        focusPanel()
+      }
     },
     onWidget: (reset) => {
       resetWidget = reset
@@ -205,7 +223,10 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
         lastCovered = inHand === ''
         return inHand
       }
-      if (captchaIsStuck(status())) throw refusal()
+      if (stuck()) {
+        focusPanel()
+        throw NOT_SENT
+      }
       if (lastTokenSpent()) rearm()
       let issued = token()
       if (!issued) {
@@ -258,7 +279,14 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
         }
         if (lastTokenSpent() && !covered()) rearm()
       }
-      return error instanceof ApiError && error.status === 403 ? refusal() : error
+      if (error instanceof ApiError && error.status === 403) {
+        if (stuck()) {
+          focusPanel()
+          return NOT_SENT
+        }
+        return refusal()
+      }
+      return error
     },
     checkAgain: (error, sent) => {
       const onTheCoverAlone = sent === '' && sent === lastIssued && lastCovered

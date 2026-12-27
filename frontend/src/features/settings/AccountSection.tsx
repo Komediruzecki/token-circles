@@ -65,7 +65,7 @@ function NewPasswordLink(props: { email: string; hasPassword: boolean }) {
           data-test-id="settings-new-password-send"
           busy={form.submitting()}
           blocked={captcha.asking()}
-          aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+          aria-describedby={captcha.describedBy()}
           busyLabel={captcha.busyLabel(ACCOUNT.sending)}
         >
           {props.hasPassword ? ACCOUNT.sendLinkForNewPassword : ACCOUNT.sendLinkForPassword}
