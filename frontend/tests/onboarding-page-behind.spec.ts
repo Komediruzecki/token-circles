@@ -128,15 +128,16 @@ test.describe('the page behind the setup wizard, on a phone', () => {
     const { max, targetY } = await relaunch.evaluate((el) => {
       const m = document.scrollingElement!.scrollHeight - innerHeight
       const top = el.getBoundingClientRect().top + window.scrollY
-      return { max: m, targetY: Math.max(1, Math.min(m - 1, Math.floor(top - innerHeight / 3))) }
+      return { max: m, targetY: Math.max(40, Math.min(m - 40, Math.floor(top - innerHeight / 2))) }
     })
     await page.evaluate((y) => {
       window.scrollTo(0, y)
     }, targetY)
     await expect(relaunch).toBeInViewport()
     const before = await scrollY(page)
-    expect(before).toBeGreaterThan(0)
-    expect(before).toBeLessThan(max)
+    expect(max, 'Settings needs at least 80 px of scroll range').toBeGreaterThanOrEqual(80)
+    expect(before, 'room to scroll up before the wizard opens').toBeGreaterThanOrEqual(40)
+    expect(max - before, 'room to scroll down before the wizard opens').toBeGreaterThanOrEqual(40)
 
     await relaunch.click()
     await expect(page.getByTestId('onboarding-panel')).toBeVisible()

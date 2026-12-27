@@ -55,6 +55,8 @@ describe('startAboutFollow', () => {
   })
 
   it('re-aligns on General resize until a scroll moves About away', async () => {
+    let pageY = 1200
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => pageY })
     stop = startAboutFollow()
     await Promise.resolve()
     expect(scrollCalls).toBe(1)
@@ -64,11 +66,29 @@ describe('startAboutFollow', () => {
     resizeCallback?.()
     expect(scrollCalls).toBe(2)
 
-    // A scroll that isn't ours (scrollbar drag / window.scrollTo) moves About away: stop following.
+    // A scroll that isn't ours (scrollbar drag / window.scrollTo) moves both page and About: stop.
+    pageY = 1251
     aboutTop = 9
     window.dispatchEvent(new Event('scroll'))
     expect(resizeCallback).toBeNull()
     expect(scrollCalls).toBe(2)
+  })
+
+  it('keeps following when a card grows before align own delayed scroll event fires', async () => {
+    const pageY = 1200
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => pageY })
+    stop = startAboutFollow()
+    await Promise.resolve()
+    expect(scrollCalls).toBe(1)
+
+    // Exact order: align ran (pageY=1200, aboutTop=60), a card above About grows before the
+    // delayed scroll event from align's scrollIntoView arrives (pageY is still 1200, aboutTop
+    // moved to 360), then ResizeObserver runs: About must still be followed.
+    aboutTop = 360
+    window.dispatchEvent(new Event('scroll'))
+    resizeCallback?.()
+    expect(scrollCalls).toBe(2)
+    expect(resizeCallback).not.toBeNull()
   })
 
   it('stops when a modal dialog opens over Settings', async () => {

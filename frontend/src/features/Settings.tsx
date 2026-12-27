@@ -26,7 +26,7 @@
  * Settings Component
  * Application configuration and preferences with storage switching
  */
-import { For, Match, Show, Switch } from 'solid-js'
+import { createEffect, For, Match, Show, Switch } from 'solid-js'
 import ChangelogModal from '../components/ChangelogModal'
 import { AccountSection } from './settings/AccountSection'
 import { ApiView } from './settings/ApiView'
@@ -41,6 +41,28 @@ import styles from './SettingsPage.module.css'
 export default function Settings() {
   const state = createSettingsState()
   const { showChangelog, setShowChangelog, activeTab, pickTab, visibleTabs, view } = state
+  let railRef: HTMLElement | undefined
+
+  // When the horizontal rail overflows (e.g. 200% zoom on a narrow phone), bring the chosen item
+  // into view inside the rail without moving the page's own scroll position.
+  createEffect(() => {
+    const tab = activeTab()
+    queueMicrotask(() => {
+      const rail = railRef
+      if (!rail || rail.scrollWidth <= rail.clientWidth + 1) return
+      const btn = rail.querySelector<HTMLElement>(`[data-test-id="settings-tab-${tab}"]`)
+      if (!btn) return
+      const rr = rail.getBoundingClientRect()
+      const br = btn.getBoundingClientRect()
+      const pad = 6
+      if (br.left < rr.left + pad) {
+        rail.scrollLeft += br.left - (rr.left + pad)
+      } else if (br.right > rr.right - pad) {
+        rail.scrollLeft += br.right - (rr.right - pad)
+      }
+    })
+  })
+
   return (
     <div class={`page page-settings page-enter ${styles.settingsPage}`}>
       <div class={styles.pageHeader}>
@@ -50,7 +72,12 @@ export default function Settings() {
       </div>
       <div class={styles.pageContent}>
         <div class={styles.layout}>
-          <nav class={styles.rail} data-tour="settings-tabs" aria-label={SETTINGS.sections}>
+          <nav
+            ref={railRef}
+            class={styles.rail}
+            data-tour="settings-tabs"
+            aria-label={SETTINGS.sections}
+          >
             <For each={visibleTabs()}>
               {(tab) => (
                 <button
