@@ -51,7 +51,12 @@ export default function Settings() {
       </div>
       <div class={styles.pageContent}>
         <div class={styles.layout}>
-          <nav class={styles.rail} data-tour="settings-tabs" aria-label={SETTINGS.sections}>
+          <nav
+            class={styles.rail}
+            data-count={visibleTabs().length}
+            data-tour="settings-tabs"
+            aria-label={SETTINGS.sections}
+          >
             <For each={visibleTabs()}>
               {(tab) => (
                 <button
@@ -74,9 +79,6 @@ export default function Settings() {
 
           <div class={styles.content} data-test-id={`settings-section-${activeTab()}`}>
             <Switch>
-              <Match when={view() === 'billing'}>
-                <BillingView state={state} />
-              </Match>
               <Match when={view() === 'api'}>
                 <ApiView state={state} />
               </Match>
@@ -85,6 +87,9 @@ export default function Settings() {
               </Match>
               <Match when={activeTab() === 'account'}>
                 <AccountSection state={state} />
+              </Match>
+              <Match when={activeTab() === 'billing'}>
+                <BillingView state={state} />
               </Match>
               <Match when={activeTab() === 'household'}>
                 <HouseholdSection state={state} />

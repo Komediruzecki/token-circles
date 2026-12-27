@@ -166,13 +166,14 @@ describe('what Settings says about the plan', () => {
     ],
   ])('%o', async (billing, line) => {
     server.billing = billing
-    await open('account', 'self-hosted', 'settings-row-billing')
+    await open('billing')
     expect(byId('settings-billing-status')!.textContent).toBe(line)
+    expect(byId('settings-subview-back')).toBeNull()
   })
 
   it('when the address has to be confirmed first', async () => {
     server.billing = { plan: 'free', email_verification_required: true }
-    await open('account', 'self-hosted', 'settings-row-billing')
+    await open('billing')
     const notice = host.querySelector('[data-testid="billing-verify-email-notice"]')!
     expect(notice.textContent).toContain(
       'Confirm your email address before subscribing. Receipts, renewal notices and the way back into your account all go there.'
@@ -184,12 +185,18 @@ describe('what Settings says about the plan', () => {
     ['en-XA', null],
   ] as const)('when the billing portal does not open, in %s', async (language, words) => {
     server.billing = { plan: 'basic', status: 'active' }
-    await open('account', 'self-hosted', 'settings-row-billing')
+    await open('billing')
     await openLanguage(language)
     host.querySelector<HTMLElement>('[data-testid="billing-manage-link"]')!.click()
     await settle()
     if (words !== null) expect(lastToast()).toBe(words)
     expect(looseIn(lastToast()!)).toEqual(language === 'en' ? [words] : [])
+  })
+
+  it('hides the Plan & billing tab in local-first mode', async () => {
+    await open('general', 'serverless')
+    expect(byId('settings-tab-billing')).toBeNull()
+    expect(byId('settings-tab-account')).toBeNull()
   })
 })
 
@@ -335,7 +342,7 @@ describe('Settings in another language', () => {
   it.each([
     ['general', 'self-hosted', undefined],
     ['account', 'self-hosted', undefined],
-    ['account', 'self-hosted', 'settings-row-billing'],
+    ['billing', 'self-hosted', undefined],
     ['household', 'self-hosted', undefined],
     ['household', 'serverless', undefined],
     ['data', 'self-hosted', undefined],

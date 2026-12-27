@@ -1,12 +1,16 @@
 /**
- * Settings in five sections (core/settingsStore.ts): General, Account, Household, Data and About,
- * with Plan & billing and API access as subviews. Signed in as the fixture account.
+ * Settings in six sections (core/settingsStore.ts): General, Account, Plan & billing, Household,
+ * Data and About, with API access as a subview in Data. Signed in as the fixture account.
  *
- * - The five fit the rail at 390 px and at 1280 px, with no sideways scroll.
+ * - The six fit the rail at phone, tablet and desktop widths in English and Croatian, even and
+ *   with no sideways scroll or clipped labels.
+ * - Plan & billing opens directly from the rail (no back control to Account), keeps its address
+ *   (`#settings?view=billing`), and still opens from `#settings?view=billing`,
+ *   `#settings?tab=billing`, Email reminders' "See plans" and browser Back.
  * - Manage account opens Account, from the rail and from the phone's profile panel: a signed-in
  *   account was asked to sign in there before.
- * - A subview opens from its row, says which section it belongs to, takes Back, and opens from the
- *   address (`view`); the names links used before 6.0.1 (billing, api, exports) still open.
+ * - API access opens from its row in Data, names its section, takes Back, and opens from the
+ *   address (`view`); old link names (api, exports) still open.
  * - Sign out stands at the top right of Account's first card, a finger's size, beside its title at
  *   320 px too. It is not pressed here: that would sign out the account every spec shares
  *   (accountSection.test.tsx presses it).
@@ -15,9 +19,19 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
+import { gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
-const SECTIONS = ['General', 'Account', 'Household', 'Data', 'About']
+const SECTIONS = ['General', 'Account', 'Plan & billing', 'Household', 'Data', 'About']
+const SECTIONS_HR = ['Općenito', 'Račun', 'Plan i naplata', 'Kućanstvo', 'Podaci', 'O aplikaciji']
+const RAIL_SIZES = [
+  { width: 320, height: 640 },
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+  { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
+] as const
 
 async function openSettings(page: Page, hash = '#settings'): Promise<void> {
   await page.goto(`${E2E_BASE}/${hash}`, { waitUntil: 'domcontentloaded' })
@@ -69,6 +83,85 @@ async function contrastOf(target: Locator): Promise<number> {
   })
 }
 
+async function assertRailClean(page: Page, viewportWidth: number, labels: readonly string[]) {
+  const rail = page.getByRole('navigation', { name: 'Settings sections' })
+  await expect(rail.locator('small')).toHaveText([...labels])
+  const metrics = await rail.evaluate((el) => {
+    const railRect = el.getBoundingClientRect()
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('button')].map((btn) => {
+      const r = btn.getBoundingClientRect()
+      const small = btn.querySelector('small')!
+      const sr = small.getBoundingClientRect()
+      return {
+        text: (small.textContent ?? '').trim(),
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+        fontSize: parseFloat(getComputedStyle(small).fontSize),
+        captionOverflow: small.scrollWidth > small.clientWidth + 1,
+        captionOutside: sr.left < r.left - 1 || sr.right > r.right + 1,
+      }
+    })
+    return {
+      railScrollOverflow: el.scrollWidth > el.clientWidth + 1,
+      pageScrollOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+      railRect: { left: railRect.left, right: railRect.right },
+      buttons,
+    }
+  })
+  expect(metrics.railScrollOverflow, 'rail has no sideways scroll').toBe(false)
+  expect(metrics.pageScrollOverflow, 'page has no sideways scroll').toBe(false)
+  expect(metrics.buttons).toHaveLength(labels.length)
+
+  const widths = metrics.buttons.map((b) => b.width)
+  const heights = metrics.buttons.map((b) => b.height)
+  expect(Math.max(...widths) - Math.min(...widths), 'even button widths').toBeLessThanOrEqual(2)
+  expect(Math.max(...heights) - Math.min(...heights), 'even button heights').toBeLessThanOrEqual(2)
+
+  for (let i = 0; i < metrics.buttons.length; i++) {
+    const b = metrics.buttons[i]!
+    expect(b.height, `${b.text} height`).toBeGreaterThanOrEqual(44)
+    expect(b.width, `${b.text} width`).toBeGreaterThanOrEqual(44)
+    expect(b.fontSize, `${b.text} font size`).toBeGreaterThanOrEqual(12)
+    expect(b.captionOverflow, `${b.text} caption not cut`).toBe(false)
+    expect(b.captionOutside, `${b.text} caption stays inside button`).toBe(false)
+    expect(b.left, `${b.text} left inside rail`).toBeGreaterThanOrEqual(metrics.railRect.left - 1)
+    expect(b.right, `${b.text} right inside rail`).toBeLessThanOrEqual(metrics.railRect.right + 1)
+    expect(b.right, `${b.text} stays in viewport`).toBeLessThanOrEqual(viewportWidth + 1)
+    for (let j = i + 1; j < metrics.buttons.length; j++) {
+      const o = metrics.buttons[j]!
+      const overlaps =
+        b.left < o.right - 1 && b.right > o.left + 1 && b.top < o.bottom - 1 && b.bottom > o.top + 1
+      expect(overlaps, `${b.text} and ${o.text} do not overlap`).toBe(false)
+    }
+  }
+}
+
+for (const viewport of RAIL_SIZES) {
+  test.describe(`rail at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, contextOptions: { reducedMotion: 'reduce' } })
+
+    test('six sections fit evenly in English and Croatian with nothing cut', async ({ page }) => {
+      await openSettings(page)
+      await assertRailClean(page, viewport.width, SECTIONS)
+
+      // Longer labels, as Croatian has them.
+      await page.evaluate((hr) => {
+        const captions = document.querySelectorAll<HTMLElement>(
+          '[data-test-id^="settings-tab-"] small'
+        )
+        hr.forEach((label, i) => {
+          if (captions[i]) captions[i].textContent = label
+        })
+      }, SECTIONS_HR)
+      await assertRailClean(page, viewport.width, SECTIONS_HR)
+    })
+  })
+}
+
 for (const viewport of [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
@@ -76,19 +169,36 @@ for (const viewport of [
   test.describe(`at ${viewport.width} px`, () => {
     test.use({ viewport })
 
-    test('the five sections fit the rail, in order, with no sideways scroll', async ({ page }) => {
+    test('Plan & billing opens directly from the rail with no back control', async ({ page }) => {
       await openSettings(page)
-      const rail = page.getByRole('navigation', { name: 'Settings sections' })
-      await expect(rail.locator('small')).toHaveText(SECTIONS)
-      const fits = await rail.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
-      expect(fits).toBe(true)
-      const pageFits = await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth + 1
-      )
-      expect(pageFits).toBe(true)
+      const tab = page.getByTestId('settings-tab-billing')
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-current', 'page')
+      await expect(section(page, 'billing')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your plan', level: 2 })).toBeVisible()
+      await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
+      expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+
+      // Switching to another tab clears the billing query so reload stays there.
+      await page.getByTestId('settings-tab-general').click()
+      await expect(section(page, 'general')).toBeVisible()
+      expect(new URL(page.url()).hash).toBe('#settings')
+
+      // Account shows the current plan name and links straight to Plan & billing; Back returns.
+      await page.getByTestId('settings-tab-account').click()
+      const planRow = page.getByTestId('settings-account-plan')
+      await expect(planRow).toContainText('Ultimate')
+      const planLink = page.getByTestId('settings-account-plan-link')
+      await planLink.click()
+      await expect(section(page, 'billing')).toBeVisible()
+      await expect(tab).toHaveAttribute('aria-current', 'page')
+      expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+      await page.goBack()
+      await expect(section(page, 'account')).toBeVisible()
+      await expect(planLink).toBeFocused()
     })
 
-    test('a subview opens from its row, names its section, and Back returns to the row', async ({
+    test('API access opens from its row, names its section, and Back returns to the row', async ({
       page,
     }) => {
       await openSettings(page)
@@ -108,12 +218,11 @@ for (const viewport of [
       await expect(row).toBeFocused()
 
       // The back control does the same.
-      await page.getByTestId('settings-tab-account').click()
-      await page.getByTestId('settings-row-billing').click()
-      await expect(page.getByRole('heading', { name: 'Plan & billing', level: 2 })).toBeVisible()
+      await row.click()
+      await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()
       await page.getByTestId('settings-subview-back').click()
-      await expect(section(page, 'account')).toBeVisible()
-      await expect(page.getByTestId('settings-row-billing')).toBeFocused()
+      await expect(section(page, 'data')).toBeVisible()
+      await expect(row).toBeFocused()
     })
   })
 }
@@ -146,22 +255,31 @@ test.describe('on a touch phone', () => {
     await tall(page.getByRole('button', { name: 'Select all' }), 'Select all')
     await tall(page.getByRole('button', { name: 'Clear', exact: true }), 'Clear')
 
-    await openSettings(page, '#settings?tab=billing')
-    await expect(page.getByRole('heading', { name: 'Plan & billing', level: 2 })).toBeVisible()
-    await tall(page.getByTestId('settings-section-account').getByRole('button'), 'Plan & billing')
+    await openSettings(page, '#settings?view=billing')
+    await expect(section(page, 'billing')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your plan', level: 2 })).toBeVisible()
+    await tall(page.getByTestId('settings-section-billing').getByRole('button'), 'Plan & billing')
   })
 })
 
-test('links open their place, the names used before 6.0.1 too', async ({ page }) => {
+test('links open their place, including #settings?view=billing, See plans and Back', async ({
+  page,
+}) => {
   await openSettings(page, '#settings?tab=data&view=api')
   await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()
 
+  await openSettings(page, '#settings?view=billing')
+  await expect(section(page, 'billing')).toBeVisible()
+  await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Your plan', level: 2 })).toBeVisible()
+  await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
+  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+
   await openSettings(page, '#settings?tab=billing')
-  await expect(page.getByRole('heading', { name: 'Plan & billing', level: 2 })).toBeVisible()
-  await expect(page.getByTestId('settings-subview-back')).toHaveText('Account')
-  // Opened from a link, its back control goes to the section, not out of Settings.
-  await page.getByTestId('settings-subview-back').click()
-  await expect(section(page, 'account')).toBeVisible()
+  await expect(section(page, 'billing')).toBeVisible()
+  await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
+  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
 
   await openSettings(page, '#settings?tab=api')
   await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()
@@ -171,6 +289,75 @@ test('links open their place, the names used before 6.0.1 too', async ({ page })
   await expect(page.locator('[data-test-id^="household-profile-"]').first()).toBeVisible({
     timeout: 20_000,
   })
+})
+
+test('Email reminders See plans opens Plan & billing and Back returns to General', async ({
+  page,
+}) => {
+  await page.route('**/api/billing/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ plan: 'free', status: null, renews_at: null, configured: false }),
+    })
+  })
+  await openSettings(page, '#settings')
+  const seePlans = page.getByRole('button', { name: 'See plans' })
+  await expect(seePlans).toBeVisible({ timeout: 20_000 })
+  await seePlans.click()
+  await expect(section(page, 'billing')).toBeVisible()
+  await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
+  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+
+  await page.goBack()
+  await expect(section(page, 'general')).toBeVisible()
+  await expect(seePlans).toBeFocused()
+})
+
+test('Profile dialog Upgrade opens Plan & billing and Back returns to Dashboard', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.route('**/api/profiles', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        status: 402,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Free plan is limited to 2 profiles. Upgrade for more.' }),
+      })
+      return
+    }
+    await route.continue()
+  })
+  await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+  await page.getByTestId('profile-dropdown-btn').click({ timeout: 30_000 })
+  await page.getByTestId('profile-create-item').click()
+  const modal = page.getByTestId('profile-modal')
+  await expect(modal).toBeVisible()
+  await page.getByTestId('profile-name-input').fill('Extra Space')
+  await page.getByTestId('profile-create-submit').click()
+  const upgrade = modal.getByRole('button', { name: 'Upgrade' })
+  await expect(upgrade).toBeVisible()
+  await upgrade.click()
+
+  await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
+  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+
+  await page.goBack()
+  await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 20_000 })
+})
+
+test('local-first hides Plan & billing from the rail and ignores #settings?view=billing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await gotoServerless(page, 'settings?view=billing', 'settings-header')
+  await expect(page.getByTestId('settings-tab-billing')).toHaveCount(0)
+  await expect(page.getByTestId('settings-tab-account')).toHaveCount(0)
+  await expect(section(page, 'general')).toBeVisible()
+  await assertRailClean(page, 390, ['General', 'Household', 'Data', 'About'])
 })
 
 test('Manage account opens Account from the rail, never a sign-in', async ({ page }) => {

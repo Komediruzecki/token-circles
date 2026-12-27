@@ -19,6 +19,7 @@ const EN = {
   saving: 'Saving…',
   changeAddress: 'Change address',
   signsInWith: 'Signs in with',
+  plan: 'Plan',
   security: 'Security',
   signOut: 'Sign out',
   googleOrPassword: 'Google or password',
