@@ -2,6 +2,7 @@
 import { defineCopy } from '../../../../shared/i18n/copy'
 
 const EN = {
+  title: 'About Token Circles',
   progressAndBadges: 'Progress and badges',
   changelog: 'View changelog',
   shortcuts: 'Keyboard shortcuts',

@@ -411,7 +411,6 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
   }) => {
     await navigateToRoute(page, 'settings')
 
-    await page.getByTestId('settings-tab-about').click()
     const changelog = page.getByRole('dialog', { name: 'Changelog' })
     await roundTrip(page, {
       opener: page.getByRole('button', { name: 'View changelog' }),

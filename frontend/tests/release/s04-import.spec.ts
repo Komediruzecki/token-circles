@@ -76,10 +76,9 @@ async function bankImportsTab(page: Page): Promise<Locator> {
   return scope
 }
 
-/** Settings > About > relaunch the setup wizard, then forward to its import step. */
+/** Settings > General > About > relaunch the setup wizard, then forward to its import step. */
 async function wizardImportStep(page: Page): Promise<Locator> {
   await goPage(page, 'settings', 'settings-header')
-  await page.getByTestId('settings-tab-about').click()
   await page.getByTestId('settings-run-onboarding').click()
   const wizard = page.getByTestId('onboarding-wizard')
   await expect(wizard).toBeVisible()

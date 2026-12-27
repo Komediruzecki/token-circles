@@ -28,7 +28,6 @@
  */
 import { For, Match, Show, Switch } from 'solid-js'
 import ChangelogModal from '../components/ChangelogModal'
-import { AboutSection } from './settings/AboutSection'
 import { AccountSection } from './settings/AccountSection'
 import { ApiView } from './settings/ApiView'
 import { BillingView } from './settings/BillingView'
@@ -51,12 +50,7 @@ export default function Settings() {
       </div>
       <div class={styles.pageContent}>
         <div class={styles.layout}>
-          <nav
-            class={styles.rail}
-            data-count={visibleTabs().length}
-            data-tour="settings-tabs"
-            aria-label={SETTINGS.sections}
-          >
+          <nav class={styles.rail} data-tour="settings-tabs" aria-label={SETTINGS.sections}>
             <For each={visibleTabs()}>
               {(tab) => (
                 <button
@@ -96,9 +90,6 @@ export default function Settings() {
               </Match>
               <Match when={activeTab() === 'data'}>
                 <DataSection state={state} />
-              </Match>
-              <Match when={activeTab() === 'about'}>
-                <AboutSection state={state} />
               </Match>
             </Switch>
           </div>

@@ -187,9 +187,10 @@ test('local-first Settings shows no account email', async ({ page }) => {
   // The rest of General is there, so the email card's absence is not a page still loading.
   await expect(page.getByRole('heading', { name: 'Base currency' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Email reminders' })).toHaveCount(0)
-  // No Account or Plan & billing section with no account, and so no address anywhere.
+  // No Account or Billing section with no account, no About tab, and so no address anywhere.
   await expect(getByTestId(page, 'settings-tab-account')).toHaveCount(0)
   await expect(getByTestId(page, 'settings-tab-billing')).toHaveCount(0)
+  await expect(getByTestId(page, 'settings-tab-about')).toHaveCount(0)
   await expect(getByTestId(page, 'settings-email-input')).toHaveCount(0)
   await expect(getByTestId(page, 'settings-email-pending')).toHaveCount(0)
   await getByTestId(page, 'settings-tab-data').click()

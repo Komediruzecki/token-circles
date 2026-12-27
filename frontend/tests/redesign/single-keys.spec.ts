@@ -164,7 +164,6 @@ test.describe('the Settings switch, at 1280 px', () => {
 
     // The guide, opened from Settings, says they are off and where to turn them on.
     await visit(page, 'settings', 'settings-tab-general')
-    await page.getByTestId('settings-tab-about').click()
     await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
     await expect(page.getByTestId('shortcuts-off')).toHaveText(
       'N, T and ? are off on this device. Settings turns them back on, under Appearance.'
@@ -172,7 +171,6 @@ test.describe('the Settings switch, at 1280 px', () => {
     await page.keyboard.press('Escape')
 
     // Back on.
-    await page.getByTestId('settings-tab-general').click()
     await page.getByRole('switch', { name: 'Single-key shortcuts' }).click()
     await visit(page, 'bills', 'bills-header')
     await page.keyboard.press('n')

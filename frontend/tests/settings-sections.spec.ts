@@ -1,12 +1,15 @@
 /**
- * Settings in six sections (core/settingsStore.ts): General, Account, Plan & billing, Household,
- * Data and About, with API access as a subview in Data. Signed in as the fixture account.
+ * Settings in five sections (core/settingsStore.ts): General (with About at its end), Account,
+ * Billing, Household and Data, with API access as a subview in Data. Signed in as the fixture
+ * account.
  *
- * - The six fit the rail at phone, tablet and desktop widths in English and Croatian, even and
- *   with no sideways scroll or clipped labels.
- * - Plan & billing opens directly from the rail (no back control to Account), keeps its address
+ * - The five fit the rail in one row on every phone from 320 px up, and as a column on tablets
+ *   and desktops, in English, Croatian and German, with no sideways scroll or clipped labels.
+ * - Billing opens directly from the rail (no back control to Account), keeps its address
  *   (`#settings?view=billing`), and still opens from `#settings?view=billing`,
- *   `#settings?tab=billing`, Email reminders' "See plans" and browser Back.
+ *   `#settings?tab=billing`, Email reminders' "See plans", Create profile's Upgrade and Back.
+ * - `#settings?tab=about` opens General and scrolls to the About part, also from inside the app,
+ *   after a reload, with Back, and while Email reminders loads above it.
  * - Manage account opens Account, from the rail and from the phone's profile panel: a signed-in
  *   account was asked to sign in there before.
  * - API access opens from its row in Data, names its section, takes Back, and opens from the
@@ -22,8 +25,9 @@ import { E2E_BASE } from './e2e-constants'
 import { gotoServerless } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
-const SECTIONS = ['General', 'Account', 'Plan & billing', 'Household', 'Data', 'About']
-const SECTIONS_HR = ['Općenito', 'Račun', 'Plan i naplata', 'Kućanstvo', 'Podaci', 'O aplikaciji']
+const SECTIONS = ['General', 'Account', 'Billing', 'Household', 'Data']
+const SECTIONS_HR = ['Općenito', 'Račun', 'Naplata', 'Kućanstvo', 'Podaci']
+const SECTIONS_DE = ['Allgemein', 'Konto', 'Abrechnung', 'Haushalt', 'Daten']
 const RAIL_SIZES = [
   { width: 320, height: 640 },
   { width: 360, height: 740 },
@@ -116,10 +120,20 @@ async function assertRailClean(page: Page, viewportWidth: number, labels: readon
   expect(metrics.pageScrollOverflow, 'page has no sideways scroll').toBe(false)
   expect(metrics.buttons).toHaveLength(labels.length)
 
-  const widths = metrics.buttons.map((b) => b.width)
   const heights = metrics.buttons.map((b) => b.height)
-  expect(Math.max(...widths) - Math.min(...widths), 'even button widths').toBeLessThanOrEqual(2)
   expect(Math.max(...heights) - Math.min(...heights), 'even button heights').toBeLessThanOrEqual(2)
+
+  if (viewportWidth <= 720) {
+    // Strictly one row on phones, with even gaps between adjacent items.
+    const tops = metrics.buttons.map((b) => b.top)
+    expect(Math.max(...tops) - Math.min(...tops), 'single row on phone').toBeLessThanOrEqual(2)
+    const gaps = metrics.buttons.slice(1).map((b, i) => b.left - metrics.buttons[i]!.right)
+    expect(Math.max(...gaps) - Math.min(...gaps), 'even horizontal gaps').toBeLessThanOrEqual(2)
+  } else {
+    // Vertical column on tablets and desktops: every button shares the column width.
+    const widths = metrics.buttons.map((b) => b.width)
+    expect(Math.max(...widths) - Math.min(...widths), 'even column widths').toBeLessThanOrEqual(2)
+  }
 
   for (let i = 0; i < metrics.buttons.length; i++) {
     const b = metrics.buttons[i]!
@@ -144,20 +158,23 @@ for (const viewport of RAIL_SIZES) {
   test.describe(`rail at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport, contextOptions: { reducedMotion: 'reduce' } })
 
-    test('six sections fit evenly in English and Croatian with nothing cut', async ({ page }) => {
+    test('five sections fit on one row in English, Croatian and German with nothing cut', async ({
+      page,
+    }) => {
       await openSettings(page)
       await assertRailClean(page, viewport.width, SECTIONS)
 
-      // Longer labels, as Croatian has them.
-      await page.evaluate((hr) => {
-        const captions = document.querySelectorAll<HTMLElement>(
-          '[data-test-id^="settings-tab-"] small'
-        )
-        hr.forEach((label, i) => {
-          if (captions[i]) captions[i].textContent = label
-        })
-      }, SECTIONS_HR)
-      await assertRailClean(page, viewport.width, SECTIONS_HR)
+      for (const labels of [SECTIONS_HR, SECTIONS_DE]) {
+        await page.evaluate((words) => {
+          const captions = document.querySelectorAll<HTMLElement>(
+            '[data-test-id^="settings-tab-"] small'
+          )
+          words.forEach((label, i) => {
+            if (captions[i]) captions[i].textContent = label
+          })
+        }, labels)
+        await assertRailClean(page, viewport.width, labels)
+      }
     })
   })
 }
@@ -184,11 +201,12 @@ for (const viewport of [
       await expect(section(page, 'general')).toBeVisible()
       expect(new URL(page.url()).hash).toBe('#settings')
 
-      // Account shows the current plan name and links straight to Plan & billing; Back returns.
+      // Account shows the current plan name and links straight to Billing; Back returns.
       await page.getByTestId('settings-tab-account').click()
       const planRow = page.getByTestId('settings-account-plan')
       await expect(planRow).toContainText('Ultimate')
       const planLink = page.getByTestId('settings-account-plan-link')
+      await expect(planLink).toHaveText('Billing')
       await planLink.click()
       await expect(section(page, 'billing')).toBeVisible()
       await expect(tab).toHaveAttribute('aria-current', 'page')
@@ -349,15 +367,82 @@ test('Profile dialog Upgrade opens Plan & billing and Back returns to Dashboard'
   await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 20_000 })
 })
 
-test('local-first hides Plan & billing from the rail and ignores #settings?view=billing', async ({
+test('local-first shows General, Household and Data on one row and ignores #settings?view=billing', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await gotoServerless(page, 'settings?view=billing', 'settings-header')
   await expect(page.getByTestId('settings-tab-billing')).toHaveCount(0)
   await expect(page.getByTestId('settings-tab-account')).toHaveCount(0)
+  await expect(page.getByTestId('settings-tab-about')).toHaveCount(0)
   await expect(section(page, 'general')).toBeVisible()
-  await assertRailClean(page, 390, ['General', 'Household', 'Data', 'About'])
+  await assertRailClean(page, 390, ['General', 'Household', 'Data'])
+})
+
+test.describe('#settings?tab=about lands on About at the foot of General', () => {
+  test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: 'reduce' } })
+
+  test('opens General, scrolls to About on load, reload, in-app navigation, Back and while content loads above it', async ({
+    page,
+  }) => {
+    // Hold /api/notifications/settings so Email reminders mounts ABOVE About after initial scroll.
+    let releaseNotifications!: () => void
+    let heldNotifications = true
+    const notificationsRequested = new Promise<void>((resolve) => {
+      void page.route('**/api/notifications/settings', async (route) => {
+        if (heldNotifications) {
+          heldNotifications = false
+          resolve()
+          await new Promise<void>((r) => {
+            releaseNotifications = r
+          })
+        }
+        await route.continue()
+      })
+    })
+
+    await openSettings(page, '#settings?tab=about')
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'About Token Circles', level: 2 })).toBeVisible()
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+    expect(new URL(page.url()).hash).toBe('#settings?tab=about')
+
+    // Release Email reminders above About: About stays in view instead of being pushed off-screen.
+    await notificationsRequested
+    releaseNotifications()
+    await expect(page.getByTestId('settings-reminders-address')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+    const topAfterLoad = await page
+      .getByTestId('settings-about')
+      .evaluate((el) => el.getBoundingClientRect().top)
+    expect(topAfterLoad).toBeGreaterThanOrEqual(40)
+    expect(topAfterLoad).toBeLessThan(260)
+
+    // Reload keeps About in view.
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('settings-reminders-address')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+
+    // In-app navigation from another tab (Data -> #settings?tab=about) and from Dashboard + Back.
+    await page.getByTestId('settings-tab-data').click()
+    await expect(section(page, 'data')).toBeVisible()
+    expect(new URL(page.url()).hash).toBe('#settings')
+    await page.evaluate(() => {
+      window.location.hash = '#settings?tab=about'
+    })
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => {
+      window.location.hash = '#settings?tab=about'
+    })
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 15_000 })
+    await page.goBack()
+    await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15_000 })
+  })
 })
 
 test('Manage account opens Account from the rail, never a sign-in', async ({ page }) => {

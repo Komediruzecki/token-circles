@@ -30,6 +30,7 @@ export const FINGERTIP_PAGES = [
 export const FINGERTIP_SETTINGS = [
   'settings?tab=general',
   'settings?tab=account',
+  'settings?tab=billing',
   'settings?tab=household',
   'settings?tab=data',
   'settings?tab=about',
