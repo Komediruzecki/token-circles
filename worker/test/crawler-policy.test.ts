@@ -5,7 +5,8 @@
  * likely found through certificate-transparency logs, because nothing told it not to. The 404 was
  * correct (there is no root route) but the crawl should never have happened. These pin the two
  * signals that stop it: an `X-Robots-Tag` on every response, including the ones no handler wrote
- * (404s from notFound, 500s from onError), and a `/robots.txt` that disallows everything.
+ * (404s from notFound, 500s from onError), and a `/robots.txt` that allows only the public price
+ * list paths (Narodne novine 132/2026, item 1584, art. 5) and disallows everything else.
  */
 import { SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
@@ -32,13 +33,20 @@ describe('crawler policy', () => {
     expect(res.headers.get('x-robots-tag')).toBe(NOINDEX);
   });
 
-  it('serves a robots.txt that disallows everything', async () => {
+  it('serves a robots.txt that allows only the public price list paths and disallows everything else', async () => {
     const res = await SELF.fetch('https://example.com/robots.txt');
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(body).toMatch(/^User-agent: \*$/m);
-    expect(body).toMatch(/^Disallow: \/$/m);
-    expect(body).not.toMatch(/^Allow:/m);
+    const lines = body
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    expect(lines).toEqual([
+      'User-agent: *',
+      'Allow: /api/price-list.csv',
+      'Allow: /api/price-lists/',
+      'Disallow: /',
+    ]);
     expect(res.headers.get('x-robots-tag')).toBe(NOINDEX);
   });
 });
