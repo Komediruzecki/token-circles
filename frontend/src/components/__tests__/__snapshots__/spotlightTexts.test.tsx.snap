@@ -416,7 +416,7 @@ exports[`in English > what the tour of settings says 1`] = `
     [
       "Step 2 of 5",
       "Settings tabs",
-      "General: appearance, currency and reminders. Account: email, security and your plan. Household: profiles and sharing. Data: backups, exports, storage and API access. About: version and tours.",
+      "General: appearance, currency, reminders, version and tours. Account: email and security. Billing: your plan and subscription. Household: profiles and sharing. Data: backups, exports, storage and API access.",
     ],
     [
       "Step 3 of 5",
