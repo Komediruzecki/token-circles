@@ -70,6 +70,8 @@ export interface MailSenderVars {
   PUBLIC_COMPANY_STREET?: unknown;
   PUBLIC_COMPANY_CITY?: unknown;
   PUBLIC_COMPANY_COUNTRY?: unknown;
+  /** Optional trader registry number (OIB or registry number) for the price list file name; never printed in mail footers. */
+  SELLER_REGISTRY_NUMBER?: unknown;
 }
 
 /** A part of the sender as a footer prints it: trimmed, any run of spaces or line breaks one space. */

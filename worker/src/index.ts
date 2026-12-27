@@ -95,12 +95,15 @@ export interface Env {
   RESEND_API_KEY?: string; // secret — Resend API key for reminder emails (unset → emails skip)
   EMAIL_FROM?: string; // var — From address, e.g. "Token Circles <hello@tokencircles.com>" (repliable, not no-reply)
   // vars — the sender's legal name and postal address every mail's footer prints (emailTemplates.ts
-  // mailSenderOf). The deploy passes them from repository secrets; never put them in this repo.
-  // The footer leaves them out unless all four are set (local dev, tests).
+  // mailSenderOf), and the trader's registry number in the price list file name (priceList.ts).
+  // The deploy passes them from repository secrets; never put them in this repo.
+  // The footer leaves the address out unless all four PUBLIC_COMPANY_* vars are set (local dev,
+  // tests); without SELLER_REGISTRY_NUMBER the price list file name starts at webshop.
   PUBLIC_COMPANY_NAME?: string;
   PUBLIC_COMPANY_STREET?: string;
   PUBLIC_COMPANY_CITY?: string; // postcode and city
   PUBLIC_COMPANY_COUNTRY?: string;
+  SELLER_REGISTRY_NUMBER?: string;
   DEV_MAIL_SINK?: string; // var — development only: a loopback mailbox URL mails go to without a Resend key (email.ts devMailSink)
   SUPPORT_EMAIL?: string; // secret — private inbox the contact form relays to (unset → disabled)
   TURNSTILE_SECRET?: string; // secret — Cloudflare Turnstile secret; unset → captcha gate disabled
