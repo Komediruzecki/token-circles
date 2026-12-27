@@ -145,14 +145,20 @@ describe("a deployment's sender, the legal name and postal address in every foot
       return found[0]!;
     };
     const check = step("Check the sender's name and address secrets");
+    const checkRegistry = step('Check the seller registry number secret (prod)');
     const deploy = step('Deploy worker');
     const names = Object.keys(FAKE_SENDER_VARS);
     const passed = [...deploy.matchAll(/--var "([A-Z_]+):\$\{\1\}"/g)].map((flag) => flag[1]);
-    expect(passed).toEqual(names);
+    expect([...passed].sort()).toEqual([...names, 'SELLER_REGISTRY_NUMBER'].sort());
     // Each comes from the repository secret of that name.
     for (const name of names) {
       for (const s of [check, deploy])
         expect(s).toContain(`\n          ${name}: \${{ secrets.${name} }}`);
+    }
+    for (const s of [checkRegistry, deploy]) {
+      expect(s).toContain(
+        '\n          SELLER_REGISTRY_NUMBER: ${{ secrets.SELLER_REGISTRY_NUMBER }}'
+      );
     }
   });
 
@@ -161,7 +167,8 @@ describe("a deployment's sender, the legal name and postal address in every foot
     const blocks = [configured.vars, ...Object.values(configured.env).map((env) => env.vars)];
     expect(blocks.length).toBeGreaterThanOrEqual(3);
     for (const vars of blocks) {
-      for (const name of Object.keys(FAKE_SENDER_VARS)) expect(vars ?? {}).not.toHaveProperty(name);
+      for (const name of [...Object.keys(FAKE_SENDER_VARS), 'SELLER_REGISTRY_NUMBER'])
+        expect(vars ?? {}).not.toHaveProperty(name);
     }
   });
 });
