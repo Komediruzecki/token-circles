@@ -388,8 +388,8 @@ describe('what stays', () => {
     await settle()
     expect(panel()).toEqual(pressed)
     await press('trace-drawer-open-transactions')
-    expect(location.hash).toContain('2026-12-01')
-    expect(location.hash).not.toContain('2026-10')
+    expect(window.location.hash).toContain('2026-12-01')
+    expect(window.location.hash).not.toContain('2026-10')
   })
   it('the failure of one day is not said of the next', async () => {
     await play(DAYS, 'a day that did not load')

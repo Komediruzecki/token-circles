@@ -548,7 +548,7 @@ describe('an open panel keeps what it was opened with', () => {
     await settle()
     expect(words(one('[role="dialog"]'))).toEqual(opened)
     await press('trace-drawer-open-transactions')
-    expect(location.hash).toContain('from=2026-12-01&to=2026-12-31')
+    expect(window.location.hash).toContain('from=2026-12-01&to=2026-12-31')
   })
 
   it('net worth, while a profile shared as Totals only is left out', async () => {
