@@ -32,6 +32,7 @@ import { takeHashParam } from '../../core/hashRoute'
 import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
 import { isTotalsOnlyRefusal } from '../../core/loadFailure'
+import { onboardingOpen } from '../../core/onboardingStore'
 import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
@@ -65,6 +66,7 @@ import { createProfileRenameForm } from '../profileForm'
 import { ACCOUNT } from './account.messages'
 import { BILLING } from './billing.messages'
 import { DATA } from './data.messages'
+import { startAboutFollow } from './followAboutAnchor'
 import { GENERAL } from './general.messages'
 import { HOUSEHOLD } from './household.messages'
 import { SETTINGS } from './settings.messages'
@@ -146,36 +148,15 @@ export function createSettingsState() {
     stopAboutFollow = null
   }
 
-  /** Scroll to About and keep it in view while cards above it load; stop on user input. */
+  /** Scroll to About and keep it in view while cards above it load; stop on user scroll or overlay. */
   const followAboutAnchor = () => {
     cancelAboutFollow()
-    const ac = new AbortController()
-    let ro: ResizeObserver | undefined
-    const align = () =>
-      document
-        .querySelector('[data-test-id="settings-about"]')
-        ?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
-    const stop = () => {
-      ac.abort()
-      ro?.disconnect()
-      clearTimeout(timer)
-      if (stopAboutFollow === stop) stopAboutFollow = null
-    }
-    stopAboutFollow = stop
-    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
-      window.addEventListener(ev, stop, { passive: true, signal: ac.signal })
-    }
-    const timer = setTimeout(stop, 4000)
-    queueMicrotask(() => {
-      if (ac.signal.aborted) return
-      const general = document.querySelector('[data-test-id="settings-section-general"]')
-      if (general && typeof ResizeObserver !== 'undefined') {
-        ro = new ResizeObserver(align)
-        ro.observe(general)
-      }
-      align()
-    })
+    stopAboutFollow = startAboutFollow()
   }
+
+  createEffect(() => {
+    if (onboardingOpen()) cancelAboutFollow()
+  })
 
   /** Read `tab` from `#settings?tab=...` without consuming it. */
   const tabInAddress = (): string | null => {

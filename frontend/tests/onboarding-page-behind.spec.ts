@@ -12,7 +12,7 @@
  * hidden, which holds wherever Safari draws.
  */
 import { devices, expect, test } from '@playwright/test'
-import { gotoServerlessZeroState } from './test-helpers'
+import { atRest, gotoServerlessZeroState } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 const iPhone = devices['iPhone 13']
@@ -115,6 +115,15 @@ test.describe('the page behind the setup wizard, on a phone', () => {
     const relaunch = page.getByTestId('settings-run-onboarding')
     // A place with room to move both ways so a scroll down would move it unless the wizard holds it.
     await expect(relaunch).toBeVisible()
+    // Wait for the Dashboard -> Settings page wipe (core/pageTransition.ts) to finish: while a
+    // View Transition runs, Chromium hit-tests `<html>` over the live button and Playwright's
+    // click() scrolls to the bottom of the page trying to uncover it.
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.querySelector('[style*="view-transition-name"]') === null)
+      )
+      .toBe(true)
+    await atRest(page)
     await relaunch.scrollIntoViewIfNeeded()
     const { max, targetY } = await relaunch.evaluate((el) => {
       const m = document.scrollingElement!.scrollHeight - innerHeight
