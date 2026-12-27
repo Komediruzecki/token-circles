@@ -49,7 +49,7 @@ export function GeneralSection(props: { state: SettingsState }) {
     resubscribeError,
     resubscribe,
     sendTestEmail,
-    openView,
+    openBilling,
     accountEmail,
     pickTab,
     handleExport,
@@ -203,8 +203,10 @@ export function GeneralSection(props: { state: SettingsState }) {
               {withSlots(GENERAL.alertsArePremium(slots('plans')), {
                 plans: () => (
                   <button
+                    type="button"
+                    data-test-id="settings-reminders-see-plans"
                     onclick={(event) => {
-                      openView('billing', event.currentTarget)
+                      openBilling(event.currentTarget)
                     }}
                     style="background:none; border:none; padding:0; color:var(--primary-text); cursor:pointer; text-decoration:underline; font:inherit;"
                   >

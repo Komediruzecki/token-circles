@@ -230,8 +230,8 @@ export function CardHead(props: {
 }
 
 /**
- * A subview's row in its section (Plan & billing in Account, API access in Data): the subview's
- * name, its state now (the plan's name, how many tokens) and a chevron. It opens in place.
+ * A subview's row in its section (API access in Data): the subview's name, its state now (how
+ * many tokens) and a chevron. It opens in place.
  */
 export function SubviewRow(props: {
   icon: JSX.Element

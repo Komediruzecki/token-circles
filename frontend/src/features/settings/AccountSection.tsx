@@ -1,8 +1,7 @@
 /**
- * Settings, Account (a cloud account only): email and sign-in with Sign out at its top right,
- * security, Plan & billing (a subview) and, where it is offered, deleting the account. Laid out as
- * Notion, Linear and Google lay out an account: the address and how you sign in first, then
- * security, then the plan.
+ * Settings, Account (a cloud account only): email and sign-in with Sign out at its top right and
+ * the current plan's name linking to Plan & billing, security and, where it is offered, deleting
+ * the account.
  */
 import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../../shared/captchaActions'
@@ -23,13 +22,11 @@ import {
   ACCOUNT_DELETION_ENABLED,
   CardHead,
   IconAccount,
-  IconBilling,
   IconCheck,
   IconSend,
   IconShield,
   IconSignOut,
   IconX,
-  SubviewRow,
 } from './settingsUi'
 import { signInMethod } from './signInMethod'
 import type { SettingsState } from './settingsState'
@@ -97,7 +94,7 @@ export function AccountSection(props: { state: SettingsState }) {
     cancelEmailChange,
     billing,
     planLabel,
-    openView,
+    openBilling,
   } = props.state
   return (
     <>
@@ -216,6 +213,26 @@ export function AccountSection(props: { state: SettingsState }) {
             </>
           )}
         </Show>
+        <Show when={billing()}>
+          {(b) => (
+            <div class={styles.accountPlanRow} data-test-id="settings-account-plan">
+              <span class={styles.rowLabel}>{ACCOUNT.plan}</span>
+              <span class={styles.accountPlanValue}>
+                <span>{planLabel(b().plan)}</span>
+                <button
+                  type="button"
+                  class={styles.inlineLink}
+                  data-test-id="settings-account-plan-link"
+                  onclick={(event) => {
+                    openBilling(event.currentTarget)
+                  }}
+                >
+                  {SETTINGS.billing}
+                </button>
+              </span>
+            </div>
+          )}
+        </Show>
       </div>
 
       <div class={styles.card} data-test-id="settings-security">
@@ -224,16 +241,6 @@ export function AccountSection(props: { state: SettingsState }) {
         <PasskeySettings />
         <SignedInDevices />
       </div>
-
-      <SubviewRow
-        icon={<IconBilling />}
-        title={SETTINGS.planAndBilling}
-        state={billing() ? planLabel(billing()?.plan) : null}
-        testId="settings-row-billing"
-        onOpen={(from) => {
-          openView('billing', from)
-        }}
-      />
 
       <Show when={ACCOUNT_DELETION_ENABLED}>
         <AccountDeletion />

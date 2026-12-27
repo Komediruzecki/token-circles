@@ -1,4 +1,4 @@
-/** Settings, Account, Plan & billing. */
+/** Settings, Plan & billing. */
 import { defineCopy, select } from '../../../../shared/i18n/copy'
 
 const EN = {

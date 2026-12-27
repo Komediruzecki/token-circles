@@ -201,6 +201,26 @@
   text-align: right;
 }
 
+/* Account's compact plan line at the foot of the first card: shows the current plan's name and
+   links straight to the Plan & billing section without duplicating a full subview card. */
+.account-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.account-plan-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
 /* ── A subview's row (Plan & billing, API access): opens in place ── */
 .subview-row {
   display: flex;
@@ -659,21 +679,38 @@ select.form-control:disabled {
     flex-direction: column;
   }
 
+  /* Six items sit in two even rows of three; four (local-first) share one row, or two of two on
+     the narrowest phones so longer translations stay whole. */
   .rail {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     position: static;
     top: auto;
     width: 100%;
-    /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-x: contain;
-    touch-action: pan-x pan-y;
+    box-sizing: border-box;
+    padding: 8px;
+    gap: 6px;
     border-radius: 16px;
+  }
+
+  .rail[data-count='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .rail-btn {
+    min-width: 0;
+    width: 100%;
+    padding: 0 4px;
   }
 
   .content {
     max-width: 100%;
+  }
+}
+
+@media (max-width: 359px) {
+  .rail[data-count='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

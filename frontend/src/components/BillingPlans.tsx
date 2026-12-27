@@ -95,8 +95,8 @@ export default function BillingPlans(props: {
   onUpgrade: (planId: string, interval: 'monthly' | 'annual') => void
   onManage: () => void
   /**
-   * The billing portal has its own link under the plan's status line (Settings, Account, Plan &
-   * billing): the current plan's card then offers no second Manage subscription.
+   * The billing portal has its own link under the plan's status line (Settings, Plan & billing):
+   * the current plan's card then offers no second Manage subscription.
    */
   manageElsewhere?: boolean
   /**

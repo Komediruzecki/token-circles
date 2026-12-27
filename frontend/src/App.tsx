@@ -988,7 +988,7 @@ export function App() {
         clearPlanIntent()
         setHighlightedPlan(wanted)
         setActivePage('settings')
-        // Settings, Account, Plan & billing: the address names it, so Back returns from it.
+        // Settings, Plan & billing: the address names it, so Back returns from it.
         window.location.hash = '#settings?tab=billing'
       }
     }
