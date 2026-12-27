@@ -92,6 +92,9 @@ for (const viewport of [
 
     test('every control in a dialog takes a fingertip', async ({ page }) => {
       test.setTimeout(180_000)
+      // Mid-month so the example household's Bill Calendar still has unpaid bills in this month
+      // (from the 27th on, every monthly bill in Example Mid Income is already paid).
+      await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'))
       await gotoServerless(page, 'dashboard', 'dashboard-header')
       for (const [name, route, open] of DIALOGS) {
         await openPage(page, route)
