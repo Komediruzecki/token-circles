@@ -165,6 +165,10 @@ Prerequisites:
   both lines out. A deploy replaces every plain var the Worker had, so a deploy by hand
   (`pnpm run deploy:dev`) needs the same four `--var` flags, or the mails lose the address until the
   next CI deploy.
+- Repo secret **`SELLER_REGISTRY_NUMBER`**: the trader's registry number (OIB or registry number)
+  used at the start of the price list file name (Narodne novine 132/2026, item 1584). Passed to the
+  Worker as `--var` when set; dev and local runs work without it (the file name starts at `webshop`),
+  and a production deploy stops before migrating or uploading when it is missing or blank.
 - The one-time `d1:create` / `r2:create` / `secret:` setup above must be done per env, and the
   printed `database_id` pasted into `wrangler.jsonc`, before the first CI deploy. On `prod`,
   `worker/scripts/check-prod-secrets.mjs` verifies all required Worker secrets are present before
