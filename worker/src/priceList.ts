@@ -71,7 +71,7 @@ export const PRICE_LISTS: readonly PriceList[] = [
     ],
   },
   {
-    publishedAt: '2026-12-27T15:00:00.000Z',
+    publishedAt: '2026-12-27T16:45:00.000Z',
     lines: [
       HEADER,
       'Basic (monthly);3,00;NE;3,00',
