@@ -80,7 +80,7 @@ export default function CheckInbox(props: { email: string; onBack: () => void })
           data-test-id="check-inbox-resend"
           busy={resend.submitting()}
           blocked={captcha.asking()}
-          aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+          aria-describedby={captcha.describedBy()}
           busyLabel={captcha.busyLabel(SIGN_IN.sending)}
           class={`${layoutStyles.btn} ${layoutStyles.btnSecondary} ${styles.submit}`}
         >

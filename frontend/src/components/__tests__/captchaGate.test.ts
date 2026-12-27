@@ -120,41 +120,32 @@ describe('a send', () => {
     expect(gate.holding()).toBe(false)
   })
 
-  it('says what to fix when the widget fails during the hold', async () => {
-    const { gate, captchaStatusMessage } = await makeGate()
-    const sent = outcome(gate.next())
+  it('steps back without repeating the panel when the widget fails or is unsupported', async () => {
+    const { gate, NOT_SENT } = await makeGate()
+    const panel = document.createElement('div')
+    panel.id = gate.panelId
+    panel.tabIndex = -1
+    document.body.appendChild(panel)
+    try {
+      const sent = outcome(gate.next())
+      gate.onStatus('failed')
+      expect((await sent).error).toBe(NOT_SENT)
+      expect(gate.describedBy()).toBe(gate.panelId)
+      expect(document.activeElement).toBe(panel)
 
-    gate.onStatus('failed')
-    const { error } = await sent
-    expect(error).toMatchObject({ status: 403, message: captchaStatusMessage('failed') })
-  })
-
-  it('says what to fix when Cloudflare cannot run in this browser', async () => {
-    const { gate, captchaStatusMessage } = await makeGate()
-    const sent = outcome(gate.next())
-
-    gate.onStatus('unsupported')
-    expect((await sent).error).toMatchObject({
-      status: 403,
-      message: captchaStatusMessage('unsupported'),
-    })
-    expect((await outcome(gate.next())).error).toMatchObject({ status: 403 })
+      gate.onStatus('unsupported')
+      expect((await outcome(gate.next())).error).toBe(NOT_SENT)
+      expect(gate.describedBy()).toBe(gate.panelId)
+    } finally {
+      panel.remove()
+    }
   })
 })
 
 describe('what a refused send says', () => {
-  it.each([
-    [
-      'why Cloudflare cannot run',
-      (gate: { onStatus: (now: 'unsupported') => void }) => {
-        gate.onStatus('unsupported')
-      },
-    ],
-    ['that the check did not go through', () => undefined],
-  ])('is %s, in the language of the moment, as it was refused', async (_what, first) => {
+  it('says the check did not go through, in the language of the moment', async () => {
     const { gate, widget, answer } = await makeGate()
     const { openLanguage } = await import('../../core/language')
-    first(gate)
     const refused = gate.explain(answer(403), undefined) as { says: () => string }
     const english = refused.says()
     widget.drawn()
@@ -163,14 +154,10 @@ describe('what a refused send says', () => {
     expect(refused.says()).not.toBe(english)
   })
 
-  it('stays that the connection was gone, once it is back', async () => {
-    const { gate, answer, captchaStatusMessage } = await makeGate()
-    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+  it('steps back on a 403 when the panel is already showing a stuck widget', async () => {
+    const { gate, answer, NOT_SENT } = await makeGate()
     gate.onStatus('unreachable')
-    const refused = gate.explain(answer(403), undefined) as { says: () => string }
-    online.mockRestore()
-    expect(refused.says()).toBe(captchaStatusMessage('unreachable', true))
-    expect(refused.says()).not.toBe(captchaStatusMessage('unreachable', false))
+    expect(gate.explain(answer(403), undefined)).toBe(NOT_SENT)
   })
 })
 

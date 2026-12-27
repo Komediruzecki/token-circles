@@ -115,7 +115,7 @@ export default function EmailCodeLogin(props: {
               data-test-id="emailcode-send"
               busy={request.submitting()}
               blocked={captcha.asking()}
-              aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+              aria-describedby={captcha.describedBy()}
               busyLabel={captcha.busyLabel(SIGN_IN.sending)}
               class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
             >

@@ -231,7 +231,7 @@ export default function FinishSignUp(props: {
               data-test-id="finish-signup-submit"
               busy={form.submitting()}
               blocked={captcha.asking()}
-              aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+              aria-describedby={captcha.describedBy()}
               busyLabel={captcha.busyLabel(SIGN_IN.signingIn)}
               class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
             >

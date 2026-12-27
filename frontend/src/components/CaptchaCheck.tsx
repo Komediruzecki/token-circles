@@ -32,7 +32,7 @@ const VISUALLY_HIDDEN: JSX.CSSProperties = {
  *     busy={form.submitting()}
  *     busyLabel={captcha.busyLabel('Signing in…')}
  *     blocked={captcha.asking()}
- *     aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+ *     aria-describedby={captcha.describedBy()}
  *   >
  *
  * The sheet toggles CSS classes on the same persistent wrapper so Turnstile's container never
@@ -96,6 +96,7 @@ export default function CaptchaCheck(props: {
           action={props.action}
           appearance="interaction-only"
           size="flexible"
+          panelId={props.gate.panelId}
           onToken={props.gate.onToken}
           onStatus={props.gate.onStatus}
           onWidget={props.gate.onWidget}

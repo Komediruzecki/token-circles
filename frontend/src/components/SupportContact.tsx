@@ -276,7 +276,7 @@ export default function SupportContact(props: {
                     <SubmitButton
                       busy={form.submitting()}
                       blocked={captcha.asking()}
-                      aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+                      aria-describedby={captcha.describedBy()}
                       busyLabel={captcha.busyLabel(SUPPORT.sending)}
                       class="tc-primary"
                     >

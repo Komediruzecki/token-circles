@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
-import { connection } from '../core/connectivity'
+import { connection, FIRST_RETRY_MS } from '../core/connectivity'
 import { CAPTCHA } from './captcha.messages'
 import type { CaptchaAction } from '../../../shared/captchaActions'
 
@@ -14,14 +14,16 @@ const SCRIPT_SRC = `https://${CHALLENGE_HOST}/turnstile/v0/api.js?render=explici
 // widget sits in 'loading' forever and every send holds for a token that never comes, with
 // nothing to say why: from the person's side, an app that is simply broken.
 const SCRIPT_TIMEOUT_MS = 12000
+/** Growing waits before the two automatic retries of a script that failed or got no answer. */
+const AUTO_RETRY_GAPS_MS = [FIRST_RETRY_MS, FIRST_RETRY_MS * 2] as const
 
 export const turnstileEnabled = !!SITE_KEY
 
 /**
  * What the captcha is doing right now. The distinction that matters is `unreachable` vs `ready`:
  * both leave us without a token, but only one of them clears up on its own. A stuck widget
- * (`captchaIsStuck`) gets a panel that says what to fix, and a send refuses at once in the same
- * words instead of holding for a token.
+ * (`captchaIsStuck`) gets a panel that says what to fix, and the form points to that panel instead
+ * of repeating it in its notice.
  */
 export type TurnstileStatus =
   | 'disabled' // no site key in this build — the gate is off, forms submit unguarded
@@ -45,18 +47,37 @@ declare global {
   }
 }
 
+interface NetworkConnection {
+  addEventListener?: (type: 'change', listener: () => void) => void
+  removeEventListener?: (type: 'change', listener: () => void) => void
+}
+
+function networkConnection(): NetworkConnection | undefined {
+  try {
+    return (window.navigator as Navigator & { connection?: NetworkConnection }).connection
+  } catch {
+    return undefined
+  }
+}
+
 let scriptPromise: Promise<void> | null = null
+let scriptInFlight = false
 
 function loadScript(): Promise<void> {
   if (scriptPromise) return scriptPromise
+  scriptInFlight = true
   scriptPromise = new Promise((resolve, reject) => {
     const s = document.createElement('script')
     let settled = false
     const finish = (err?: Error) => {
       if (settled) return
       settled = true
+      scriptInFlight = false
       clearTimeout(timer)
+      s.onload = null
+      s.onerror = null
       if (err) {
+        s.remove()
         // Drop the cached promise so a retry is a real second attempt rather than a replay of
         // the same rejection — a blocked request often succeeds once the user allows the domain
         // for this site, and that retry has to be able to work.
@@ -86,6 +107,7 @@ function loadScript(): Promise<void> {
 /** Forget any in-flight or completed script load, so the next call re-fetches. */
 export function resetTurnstileScriptCache(): void {
   scriptPromise = null
+  scriptInFlight = false
 }
 
 /**
@@ -189,11 +211,18 @@ export default function Turnstile(props: {
   appearance?: 'always' | 'interaction-only'
   /** Widget size passed to Turnstile (`flexible` fills its container down to 300px). */
   size?: 'normal' | 'compact' | 'flexible'
+  /** Id for the stuck-state panel, so the form can point to it via `aria-describedby` and focus. */
+  panelId?: string
 }) {
   let el: HTMLDivElement | undefined
   let widgetId: string | undefined
   /** Unmounted: a script that loads after this draws nothing and reports nothing. */
   let disposed = false
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let loading = false
+  let justStarted = false
+  let wakePending = false
+  let autoRetriesLeft = 0
   const [status, setStatus] = createSignal<TurnstileStatus>(SITE_KEY ? 'loading' : 'disabled')
 
   const report = (next: TurnstileStatus) => {
@@ -201,11 +230,33 @@ export default function Turnstile(props: {
     props.onStatus?.(next)
   }
 
-  const mountWidget = () => {
-    if (!SITE_KEY || !el) return
+  const clearRetryTimer = () => {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+
+  const giveUp = (err: unknown) => {
+    autoRetriesLeft = 0
+    wakePending = false
+    console.warn(`Turnstile script did not load: ${String(err)}`)
+    props.onToken('')
+    report('unreachable')
+  }
+
+  const attemptLoad = () => {
+    if (disposed || !SITE_KEY || !el || loading) return
+    clearRetryTimer()
+    loading = true
+    justStarted = true
+    queueMicrotask(() => {
+      justStarted = false
+    })
     report('loading')
     loadScript()
       .then(() => {
+        loading = false
+        wakePending = false
+        autoRetriesLeft = 0
         // The form left before the script came: the widget the next form draws is its own.
         if (disposed) return
         if (!window.turnstile || !el) {
@@ -275,15 +326,63 @@ export default function Turnstile(props: {
         })
       })
       .catch((err: unknown) => {
+        loading = false
         if (disposed) return
-        console.warn(`Turnstile script did not load: ${String(err)}`)
-        props.onToken('')
-        report('unreachable')
+        if (wakePending && connection() !== 'offline') {
+          wakePending = false
+          attemptLoad()
+          return
+        }
+        if (autoRetriesLeft > 0 && connection() !== 'offline') {
+          const gap = AUTO_RETRY_GAPS_MS[AUTO_RETRY_GAPS_MS.length - autoRetriesLeft]!
+          autoRetriesLeft -= 1
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined
+            if (disposed) return
+            if (connection() === 'offline') {
+              giveUp(err)
+              return
+            }
+            attemptLoad()
+          }, gap)
+          return
+        }
+        giveUp(err)
       })
   }
 
+  const startLoad = (retries: number) => {
+    if (disposed || !SITE_KEY || !el) return
+    clearRetryTimer()
+    autoRetriesLeft = retries
+    if (loading) return
+    attemptLoad()
+  }
+
+  /**
+   * Re-try loading the script after a network change or when the page is shown again. Never starts
+   * a second concurrent request; if one is already on its way from before this news, tries once
+   * more if it fails.
+   */
+  const wake = (allowWhileOffline = false) => {
+    if (disposed || !SITE_KEY || !el) return
+    if (!allowWhileOffline && connection() === 'offline') return
+    if (loading) {
+      if (!justStarted) wakePending = true
+      return
+    }
+    if (retryTimer !== undefined) {
+      attemptLoad()
+      return
+    }
+    if (status() === 'unreachable') startLoad(0)
+  }
+
   const retry = () => {
-    resetTurnstileScriptCache()
+    if (disposed || !SITE_KEY || !el || loading) return
+    clearRetryTimer()
+    wakePending = false
+    if (!scriptInFlight) resetTurnstileScriptCache()
     if (widgetId && window.turnstile) {
       try {
         window.turnstile.remove(widgetId)
@@ -292,22 +391,55 @@ export default function Turnstile(props: {
       }
       widgetId = undefined
     }
-    if (el) el.textContent = ''
-    mountWidget()
+    el.textContent = ''
+    startLoad(0)
   }
 
-  onMount(mountWidget)
+  onMount(() => {
+    if (!SITE_KEY) return
+    startLoad(AUTO_RETRY_GAPS_MS.length)
+    const onOnline = () => {
+      wake(true)
+    }
+    const onConnectionChange = () => {
+      wake()
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') wake()
+    }
+    const conn = networkConnection()
+    window.addEventListener('online', onOnline)
+    conn?.addEventListener?.('change', onConnectionChange)
+    document.addEventListener('visibilitychange', onVisible)
+    onCleanup(() => {
+      window.removeEventListener('online', onOnline)
+      conn?.removeEventListener?.('change', onConnectionChange)
+      document.removeEventListener('visibilitychange', onVisible)
+    })
+  })
 
-  // A script that could not load offline loads by itself once the connection is back.
+  // A script that could not load offline or while the origin was unreachable loads by itself once
+  // the connection is back; going offline mid-backoff stops waiting and says offline at once.
   createEffect(
     on(connection, (now, before) => {
+      if (now === 'offline' && retryTimer !== undefined) {
+        clearRetryTimer()
+        autoRetriesLeft = 0
+        wakePending = false
+        props.onToken('')
+        report('unreachable')
+        return
+      }
       if (now !== 'online' || before === undefined || before === 'online') return
-      if (status() === 'unreachable') retry()
+      wake(true)
     })
   )
 
   onCleanup(() => {
     disposed = true
+    clearRetryTimer()
+    wakePending = false
+    autoRetriesLeft = 0
     // The form can outlive its widget (the sign-in screen's other steps): a token from a widget
     // that is gone, and a way to reset it, are no use to it. The next widget brings its own. This
     // comes before the remove, so a hold ends even when Cloudflare cannot remove its widget.
@@ -341,13 +473,18 @@ export default function Turnstile(props: {
       />
       <Show when={captchaIsStuck(status())}>
         <div
+          id={props.panelId}
+          tabIndex={-1}
           data-test-id="captcha-blocked"
           role="alert"
           style={{
             display: 'flex',
             'align-items': 'flex-start',
             gap: '8px',
+            width: '100%',
+            'box-sizing': 'border-box',
             'text-align': 'left',
+            'white-space': 'normal',
             padding: '10px 12px',
             margin: '0 0 12px',
             'border-radius': '10px',

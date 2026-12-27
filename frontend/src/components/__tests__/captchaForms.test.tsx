@@ -40,6 +40,8 @@ let sent: { url: string; body: Record<string, unknown> }[]
 let answers: Record<string, () => Response | Promise<Response>>
 /** While set, Cloudflare's script waits here to load, until the test lets it. */
 let scriptLoads: (() => void)[] | undefined
+/** While set, each Cloudflare script element is handed here instead of loading automatically. */
+let scriptElements: HTMLScriptElement[] | undefined
 let appendSpy: { mockRestore: () => void }
 
 function json(body: unknown, status = 200): Response {
@@ -161,9 +163,14 @@ beforeEach(() => {
   sent = []
   answers = {}
   scriptLoads = undefined
+  scriptElements = undefined
   // jsdom runs no remote script: "load" Cloudflare's by installing the stand-in.
   appendSpy = vi.spyOn(document.head, 'appendChild').mockImplementation(((node: Node) => {
     if (node instanceof HTMLScriptElement && node.src.includes('challenges.cloudflare.com')) {
+      if (scriptElements) {
+        scriptElements.push(node)
+        return node
+      }
       const load = () => {
         window.turnstile = {
           render: (_el: HTMLElement, opts: Record<string, unknown>) => {
@@ -737,19 +744,168 @@ describe('a submit while the box waits', () => {
 })
 
 describe('a browser Cloudflare cannot run in', () => {
-  it('says so, offers no retry that cannot help, and sends nothing', async () => {
+  it('says so once in the panel, points to it on submit, offers no retry, and sends nothing', async () => {
     await signInScreen('login')
     cf.call('unsupported-callback')
     await settle()
 
-    const panel = host.querySelector('[data-test-id="captcha-blocked"]')
+    const panel = host.querySelector<HTMLElement>('[data-test-id="captcha-blocked"]')
     expect(panel?.textContent).toContain("This browser can't run Cloudflare's verification")
     expect(host.querySelector('[data-test-id="captcha-retry"]')).toBeNull()
+    expect(button().getAttribute('aria-describedby')).toBe(panel?.id)
     await press()
     expect(sent).toEqual([])
-    expect(host.querySelector('[data-test-id="login-error"]')?.textContent).toContain(
-      "This browser can't run Cloudflare's verification"
-    )
+    expect(host.querySelector('[data-test-id="login-error"]')?.textContent).toBe('')
+    expect(document.activeElement).toBe(panel)
+  })
+})
+
+describe('when the check cannot load on each form', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function failAllScriptTries() {
+    expect(scriptElements).toHaveLength(1)
+    scriptElements![0]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(scriptElements).toHaveLength(2)
+    scriptElements![1]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(scriptElements).toHaveLength(3)
+    scriptElements![2]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  /** Forms that keep their own fields and notice: sign-in, sign-up, reset, support. */
+  const blockedScreens = [
+    {
+      name: 'sign-in',
+      noticeId: 'login-error',
+      open: async () => {
+        vi.doMock('../SupportContact', () => ({ default: () => null }))
+        vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
+        const { default: LoginScreen } = await import('../LoginScreen')
+        host = document.createElement('div')
+        document.body.appendChild(host)
+        dispose = render(() => <LoginScreen />, host)
+        await vi.advanceTimersByTimeAsync(0)
+        type(field('#login-email'), 'someone@example.com')
+        type(field('#login-password'), 'a-long-enough-password')
+      },
+      values: () => [field('#login-email').value, field('#login-password').value],
+      expectedValues: ['someone@example.com', 'a-long-enough-password'],
+    },
+    {
+      name: 'sign-up',
+      noticeId: 'login-error',
+      open: async () => {
+        vi.doMock('../SupportContact', () => ({ default: () => null }))
+        vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
+        const { default: LoginScreen } = await import('../LoginScreen')
+        host = document.createElement('div')
+        document.body.appendChild(host)
+        dispose = render(() => <LoginScreen />, host)
+        await vi.advanceTimersByTimeAsync(0)
+        byText('Create one').click()
+        await vi.advanceTimersByTimeAsync(0)
+        type(field('#login-email'), 'someone@example.com')
+        type(field('#login-password'), 'a-long-enough-password')
+      },
+      values: () => [field('#login-email').value, field('#login-password').value],
+      expectedValues: ['someone@example.com', 'a-long-enough-password'],
+    },
+    {
+      name: 'reset',
+      noticeId: 'login-error',
+      open: async () => {
+        vi.doMock('../SupportContact', () => ({ default: () => null }))
+        vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
+        const { default: LoginScreen } = await import('../LoginScreen')
+        host = document.createElement('div')
+        document.body.appendChild(host)
+        dispose = render(() => <LoginScreen />, host)
+        await vi.advanceTimersByTimeAsync(0)
+        byText('Forgot password?').click()
+        await vi.advanceTimersByTimeAsync(0)
+        type(field('#login-email'), 'someone@example.com')
+      },
+      values: () => [field('#login-email').value],
+      expectedValues: ['someone@example.com'],
+    },
+    {
+      name: 'support',
+      noticeId: 'support-error',
+      open: async () => {
+        const { default: SupportContact } = await import('../SupportContact')
+        host = document.createElement('div')
+        document.body.appendChild(host)
+        dispose = render(() => <SupportContact />, host)
+        ;[...host.querySelectorAll('button')]
+          .find((b) => b.textContent?.includes('Contact support'))!
+          .click()
+        await vi.advanceTimersByTimeAsync(0)
+        type(field('input[type="email"]'), 'someone@example.com')
+        type(field('textarea'), 'I cannot sign in.')
+      },
+      values: () => [field('input[type="email"]').value, field('textarea').value],
+      expectedValues: ['someone@example.com', 'I cannot sign in.'],
+    },
+  ]
+
+  it.each(blockedScreens)(
+    'shows one message only and points to the panel on $name without sending or losing input',
+    async (screen) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      scriptElements = []
+      await screen.open()
+      await failAllScriptTries()
+
+      const panel = host.querySelector<HTMLElement>('[data-test-id="captcha-blocked"]')
+      expect(panel).toBeTruthy()
+      expect(button().getAttribute('aria-describedby')).toBe(panel!.id)
+
+      button().click()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(sent).toEqual([])
+      expect(host.querySelector(`[data-test-id="${screen.noticeId}"]`)?.textContent).toBe('')
+      expect(document.activeElement).toBe(panel)
+      expect(screen.values()).toEqual(screen.expectedValues)
+    }
+  )
+
+  it('moves focus to the panel without repeating it when the check fails after Send message was pressed', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    scriptElements = []
+    const { default: SupportContact } = await import('../SupportContact')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SupportContact />, host)
+    ;[...host.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Contact support'))!
+      .click()
+    await vi.advanceTimersByTimeAsync(0)
+    type(field('input[type="email"]'), 'someone@example.com')
+    type(field('textarea'), 'I cannot sign in.')
+
+    button().click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button().textContent).toBe(CHECKING)
+
+    await failAllScriptTries()
+
+    const panel = host.querySelector<HTMLElement>('[data-test-id="captcha-blocked"]')
+    expect(panel).toBeTruthy()
+    expect(sent).toEqual([])
+    expect(button().textContent).toBe('Send message')
+    expect(button().getAttribute('aria-describedby')).toBe(panel!.id)
+    expect(host.querySelector('[data-test-id="support-error"]')?.textContent).toBe('')
+    expect(document.activeElement).toBe(panel)
+    expect(field('input[type="email"]').value).toBe('someone@example.com')
+    expect(field('textarea').value).toBe('I cannot sign in.')
   })
 })
 
