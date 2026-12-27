@@ -188,9 +188,10 @@ app.use('*', (c, next) =>
 // Crawlers. This host is an API: nothing it returns is a page, and the dev host is a copy of prod
 // besides. Search Console did try — api.dev.tokencircles.com/ came back as a 404 report — because
 // nothing told it not to. The header is the signal that counts: it rides on every response, 404s
-// and errors included, where a robots.txt only gates the crawl. The /robots.txt route is the
-// courtesy copy for anyone who looks; Cloudflare's managed robots.txt prepends its own "content
-// signals" block to whatever the origin serves there, and the Disallow survives that.
+// and errors included, where a robots.txt only gates the crawl. The /robots.txt route allows
+// automated programs to fetch the public price list (Narodne novine 132/2026, item 1584, art. 5)
+// and disallows everything else; Cloudflare's managed robots.txt prepends its own "content
+// signals" block to whatever the origin serves there, and these rules survive that.
 app.use('*', async (c, next) => {
   try {
     await next();
@@ -198,7 +199,9 @@ app.use('*', async (c, next) => {
     c.res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
 });
-app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
+app.get('/robots.txt', (c) =>
+  c.text('User-agent: *\nAllow: /api/price-list.csv\nAllow: /api/price-lists/\nDisallow: /\n')
+);
 
 // The person's language: every text and number from here on is in it, a refusal's too
 // (request-language.ts).
