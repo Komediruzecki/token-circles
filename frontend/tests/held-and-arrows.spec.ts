@@ -35,6 +35,9 @@ test('a day in the list has a ground of its own only while it is held at the top
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  // Mid-month so "this month" on the example household has enough day groups to scroll past the
+  // viewport (on the 1st of a month only one day exists, so nothing can pin at the top).
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00'))
   await gotoServerless(page, 'transactions', 'transactions-header')
   await atRest(page)
   const days = () =>
