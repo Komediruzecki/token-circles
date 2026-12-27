@@ -18,7 +18,7 @@ lifecycle (which cannot be covered by unit tests).
 | Boot watchdog        | inline script in `frontend/index.html`                                                   | Pre-JS last resort: app asset fails before boot, or nothing mounts in 12 s -> clear SW + caches, reload (one attempt per 2-minute cooldown), else the "Update needed" panel.                                                                               |
 | Service worker       | `vite-plugin-pwa` (generateSW), production builds only                                   | `skipWaiting` + `clientsClaim`; precaches only icons/fonts; navigations and js/css are NetworkFirst runtime caches. Registered by the plugin-emitted `registerSW.js` (plain registration, no reload-on-update wiring).                                     |
 | Edge                 | `frontend/server/assets-worker.ts`, `public/_headers`                                    | Hashed assets immutable; `index.html`, `sw.js`, `version.json` no-cache; asset misses are real 404s (never the SPA fallback); navigations fall back to `index.html`.                                                                                       |
-| Version display      | `LoginScreen` footer, Settings -> About, crash modal                                     | All read `displayVersion()` from `appVersion.ts` — never raw `__APP_VERSION__`.                                                                                                                                                                            |
+| Version display      | `LoginScreen` footer, Settings -> General (About Token Circles), crash modal             | All read `displayVersion()` from `appVersion.ts` — never raw `__APP_VERSION__`.                                                                                                                                                                            |
 
 ## The update sequence for an already-open tab
 
@@ -27,7 +27,8 @@ State: tab runs build A (sha `aaaa`), its service worker SW-A is active. Deploy 
 
 1. Within 5 minutes (or on the next tab focus), `checkForUpdate()` reads `version.json`
    (no-cache, NetworkOnly — the SW never interferes). `gitSha bbbb != aaaa` -> `updateAvailable`
-   flips, one toast is shown, Settings About renders "vB available", and a reload is armed.
+   flips, one toast is shown, About Token Circles (at the end of Settings -> General) renders
+   "vB available", and a reload is armed.
 2. On the user's next in-app navigation (hashchange), `reloadForUpdate()`:
    - checks the guards (below); if spent, does nothing — the toast remains as the manual path;
    - records the attempt, then calls `activateUpdatedServiceWorker()`: triggers
@@ -143,9 +144,9 @@ versions (bump a string, rebuild) served over `vite preview` or wrangler dev:
    `finance-manager-js-css-v4`, and the workbox precache (icons/fonts only — confirm
    `index.html` is NOT in the precache list).
 2. **Normal update**: with the tab open, deploy build B. Wait for the poll (or refocus the
-   tab); expect the toast once and Settings -> About to show "vB available, loads on your next
-   navigation". Navigate anywhere in-app: exactly ONE reload; About now shows vB and the same
-   gitSha as `curl /version.json`; the SW panel shows the new worker active (no waiting
+   tab); expect the toast once and Settings -> General (About Token Circles) to show "vB available,
+   loads on your next navigation". Navigate anywhere in-app: exactly ONE reload; About now shows vB
+   and the same gitSha as `curl /version.json`; the SW panel shows the new worker active (no waiting
    worker); no errors in the console.
 3. **Stale-chunk path**: open the app on build A, deploy B, then (before the poll fires,
    within 5 min) navigate to a route whose chunk was not yet loaded (e.g. a calculator).
