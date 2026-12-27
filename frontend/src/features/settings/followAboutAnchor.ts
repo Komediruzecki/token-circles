@@ -15,6 +15,7 @@ export function startAboutFollow(): () => void {
   const ac = new AbortController()
   let ro: ResizeObserver | undefined
   let anchoredTop: number | null = null
+  let anchoredY = 0
   const about = () => document.querySelector<HTMLElement>('[data-test-id="settings-about"]')
 
   const stop = () => {
@@ -32,6 +33,7 @@ export function startAboutFollow(): () => void {
     const el = about()
     if (!el) return
     el.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+    anchoredY = window.scrollY
     anchoredTop = el.getBoundingClientRect().top
   }
 
@@ -43,7 +45,11 @@ export function startAboutFollow(): () => void {
     () => {
       if (anchoredTop === null) return
       const el = about()
-      if (el && Math.abs(el.getBoundingClientRect().top - anchoredTop) > 2) stop()
+      // Stop only when both the page scroll position and About's screen position moved: scroll
+      // anchoring moves only the first, and a card growing above About moves only the second.
+      const pageMoved = Math.abs(window.scrollY - anchoredY) > 2
+      const aboutMoved = el !== null && Math.abs(el.getBoundingClientRect().top - anchoredTop) > 2
+      if (pageMoved && aboutMoved) stop()
     },
     { passive: true, signal: ac.signal }
   )

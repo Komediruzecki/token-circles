@@ -443,6 +443,216 @@ test.describe('#settings?tab=about lands on About at the foot of General', () =>
     await page.goBack()
     await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15_000 })
   })
+
+  for (const vp of [
+    { name: 'phone', width: 390, height: 844 },
+    { name: 'desktop', width: 1280, height: 800 },
+  ] as const) {
+    for (const delayMs of [300, 1200] as const) {
+      test(`lands with About at the top when cards above load after ${delayMs} ms (${vp.name})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: vp.width, height: vp.height })
+        await page.route('**/api/notifications/settings', async (route) => {
+          await new Promise((r) => setTimeout(r, delayMs))
+          await route.continue()
+        })
+        await page.route('**/api/settings', async (route) => {
+          await new Promise((r) => setTimeout(r, delayMs))
+          await route.continue()
+        })
+        await openSettings(page, '#settings?tab=about')
+        await expect(page.getByTestId('settings-reminders-address')).toBeVisible({
+          timeout: 15_000,
+        })
+        await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+        const pos = await page.getByTestId('settings-about').evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+          return {
+            top: Math.round(r.top),
+            bottom: Math.round(r.bottom),
+            scrollY: Math.round(window.scrollY),
+            maxScroll: Math.round(maxScroll),
+            atBottom: window.scrollY >= maxScroll - 2,
+          }
+        })
+        expect(
+          pos.top,
+          `About top in view after ${delayMs} ms on ${vp.name}`
+        ).toBeGreaterThanOrEqual(0)
+        expect(pos.bottom, `About wholly in view on ${vp.name}`).toBeLessThanOrEqual(vp.height)
+        expect(
+          pos.top <= 80 || pos.atBottom,
+          `About at top or scrolled to end (top=${pos.top}, scrollY=${pos.scrollY}/${pos.maxScroll})`
+        ).toBe(true)
+      })
+    }
+  }
+})
+
+test.describe('Billing Back, focus fallback, About return stack, and narrow-rail scroll', () => {
+  test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: 'reduce' } })
+
+  test('Back leaves Billing after reload (from Account and See plans) and after pressing active Billing, focusing the rail item', async ({
+    page,
+  }) => {
+    // 1. Account -> Billing link -> reload -> Back leaves Billing to General, focusing General tab.
+    await openSettings(page, '#settings')
+    await page.getByTestId('settings-tab-account').click()
+    await page.getByTestId('settings-account-plan-link').click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+    await page.goBack()
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByTestId('settings-tab-general')).toBeFocused()
+
+    // 2. Account -> Billing link -> press already active Billing tab -> Back leaves Billing.
+    await page.getByTestId('settings-tab-account').click()
+    await page.getByTestId('settings-account-plan-link').click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.getByTestId('settings-tab-billing').click()
+    await page.goBack()
+    await expect(section(page, 'billing')).toHaveCount(0)
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(page.getByTestId('settings-tab-general')).toBeFocused()
+
+    // 3. Account -> Billing link -> Back -> Forward -> Back focuses Account's rail item, not body.
+    await page.getByTestId('settings-tab-account').click()
+    await page.getByTestId('settings-account-plan-link').click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.goBack()
+    await expect(section(page, 'account')).toBeVisible()
+    await expect(page.getByTestId('settings-account-plan-link')).toBeFocused()
+    await page.goForward()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.goBack()
+    await expect(section(page, 'account')).toBeVisible()
+    await expect(page.getByTestId('settings-tab-account')).toBeFocused()
+  })
+
+  test('Email reminders See plans -> reload -> Back leaves Billing to General', async ({
+    page,
+  }) => {
+    await page.route('**/api/billing/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ plan: 'free', status: null, renews_at: null, configured: false }),
+      })
+    })
+    await openSettings(page, '#settings')
+    const seePlans = page.getByRole('button', { name: 'See plans' })
+    await expect(seePlans).toBeVisible({ timeout: 20_000 })
+    await seePlans.click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+    await page.goBack()
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(page.getByTestId('settings-tab-general')).toBeFocused()
+  })
+
+  test('See plans from #settings?tab=about returns to See plans focused, and chained Back from Data ends in Data', async ({
+    page,
+  }) => {
+    await page.route('**/api/billing/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ plan: 'free', status: null, renews_at: null, configured: false }),
+      })
+    })
+
+    // Direct #settings?tab=about -> scroll up to See plans -> click -> Back lands on See plans.
+    await openSettings(page, '#settings?tab=about')
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+    const seePlans = page.getByRole('button', { name: 'See plans' })
+    await expect(seePlans).toBeVisible({ timeout: 20_000 })
+    await seePlans.scrollIntoViewIfNeeded()
+    await seePlans.click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.goBack()
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(seePlans).toBeFocused()
+    await expect(seePlans).toBeInViewport()
+
+    // Chain: Data -> link to #settings?tab=about -> See plans -> Back -> Back ends in Data.
+    await page.getByTestId('settings-tab-data').click()
+    await expect(section(page, 'data')).toBeVisible()
+    await page.evaluate(() => {
+      window.location.hash = '#settings?tab=about'
+    })
+    await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+    await seePlans.scrollIntoViewIfNeeded()
+    await seePlans.click()
+    await expect(section(page, 'billing')).toBeVisible()
+
+    await page.goBack()
+    await expect(section(page, 'general')).toBeVisible()
+    await expect(seePlans).toBeFocused()
+
+    await page.goBack()
+    await expect(section(page, 'data')).toBeVisible()
+  })
+
+  test('chosen rail item scrolls into view in a 160 px rail (320x640 at 200% zoom) without moving the page', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 160, height: 320 })
+    await openSettings(page, '#settings?view=billing')
+    await expect(section(page, 'billing')).toBeVisible()
+    await expect(page.getByTestId('settings-billing-status')).toBeVisible({ timeout: 15_000 })
+    const check = await page.evaluate(() => {
+      const rail = document.querySelector<HTMLElement>('[aria-label="Settings sections"]')!
+      const btn = document.querySelector<HTMLElement>('[data-test-id="settings-tab-billing"]')!
+      const rr = rail.getBoundingClientRect()
+      const br = btn.getBoundingClientRect()
+      return {
+        railOverflow: rail.scrollWidth > rail.clientWidth,
+        btnLeft: br.left,
+        btnRight: br.right,
+        railLeft: rr.left,
+        railRight: rr.right,
+        scrollY: Math.round(window.scrollY),
+      }
+    })
+    expect(check.railOverflow, 'rail scrolls horizontally at 160 px').toBe(true)
+    expect(check.btnLeft, 'Billing left inside rail').toBeGreaterThanOrEqual(check.railLeft - 1)
+    expect(check.btnRight, 'Billing right inside rail').toBeLessThanOrEqual(check.railRight + 1)
+    expect(check.scrollY, 'page did not scroll').toBe(0)
+
+    // Scroll the page down, then open Data via hash: Data enters view in the rail without scrolling page.
+    await page.evaluate(() => window.scrollTo(0, 120))
+    const yBefore = await page.evaluate(() => Math.round(window.scrollY))
+    expect(yBefore).toBeGreaterThan(0)
+    await page.evaluate(() => {
+      window.location.hash = '#settings?tab=data'
+    })
+    await expect(section(page, 'data')).toBeVisible()
+    const afterData = await page.evaluate(() => {
+      const rail = document.querySelector<HTMLElement>('[aria-label="Settings sections"]')!
+      const btn = document.querySelector<HTMLElement>('[data-test-id="settings-tab-data"]')!
+      const rr = rail.getBoundingClientRect()
+      const br = btn.getBoundingClientRect()
+      return {
+        btnLeft: br.left,
+        btnRight: br.right,
+        railLeft: rr.left,
+        railRight: rr.right,
+        scrollY: Math.round(window.scrollY),
+      }
+    })
+    expect(afterData.btnLeft, 'Data left inside rail').toBeGreaterThanOrEqual(
+      afterData.railLeft - 1
+    )
+    expect(afterData.btnRight, 'Data right inside rail').toBeLessThanOrEqual(
+      afterData.railRight + 1
+    )
+    expect(afterData.scrollY, 'switching tab in rail did not move page scroll').toBe(yBefore)
+  })
 })
 
 test('Manage account opens Account from the rail, never a sign-in', async ({ page }) => {
