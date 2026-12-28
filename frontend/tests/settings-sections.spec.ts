@@ -450,6 +450,58 @@ test('View logs closes after switching tabs and Back from See plans returns to G
   await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
 })
 
+test('household link #settings?tab=household&household=<id> focuses the household box cold and warm', async ({
+  page,
+}) => {
+  const sampleHouseholds = [
+    {
+      id: 42,
+      name: 'Example Cedar House',
+      role: 'owner',
+      created_at: '2026-01-01T00:00:00.000Z',
+      members: [
+        {
+          user_id: 1,
+          email: 'owner@example.test',
+          username: 'Owner',
+          role: 'owner',
+          joined_at: '2026-01-01T00:00:00.000Z',
+          is_self: true,
+        },
+      ],
+      pending_invites: [],
+      profiles: [],
+    },
+  ]
+  await page.route('**/api/households', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(sampleHouseholds),
+      })
+      return
+    }
+    await route.continue()
+  })
+
+  // Cold open (mail link)
+  await openSettings(page, '#settings?tab=household&household=42')
+  await expect(section(page, 'household')).toBeVisible()
+  await expect(page.getByTestId('household-box-42')).toBeFocused({ timeout: 15_000 })
+
+  // Warm navigation from Dashboard (Settings already mounted behind display: none)
+  await page.evaluate(() => {
+    window.location.hash = '#dashboard'
+  })
+  await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => {
+    window.location.hash = '#settings?tab=household&household=42'
+  })
+  await expect(section(page, 'household')).toBeVisible()
+  await expect(page.getByTestId('household-box-42')).toBeFocused({ timeout: 15_000 })
+})
+
 test('local-first shows General, Household and Data on one row and ignores #settings?view=billing', async ({
   page,
 }) => {

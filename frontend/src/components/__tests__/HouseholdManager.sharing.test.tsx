@@ -9,6 +9,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setPage } from '../../core/appStore'
 import { removeToast, toasts } from '../../core/toastStore'
 import HouseholdManager from '../HouseholdManager'
 import { choicesOf } from '../lineForm/testing'
@@ -249,6 +250,39 @@ describe('telling look-alike households apart (H-S4)', () => {
     })
     // The address no longer asks for it, so a reload does not jump back.
     expect(window.location.hash).toBe('#settings')
+  })
+
+  it('waits until a hidden Settings container becomes active before focusing the linked household', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = new URL(raw, 'http://localhost')
+        if (url.pathname === '/api/households') return respond(TWINS)
+        if (url.pathname === '/api/transfers/balances') return respond({ balances: [], groups: [] })
+        return respond({ error: 'not stubbed' }, 404)
+      })
+    )
+    setPage('dashboard')
+    const wrapper = host.appendChild(document.createElement('div'))
+    wrapper.setAttribute('data-page-container', 'settings')
+    wrapper.style.display = 'none'
+    dispose = render(() => <HouseholdManager profiles={[OWN]} />, wrapper)
+
+    history.replaceState(null, '', '#settings?household=10')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await vi.waitFor(() => {
+      expect(byTestId('household-box-10')).not.toBeNull()
+    })
+    // Still hidden behind Dashboard: focus waits instead of firing into display: none.
+    expect(document.activeElement).not.toBe(byTestId('household-box-10'))
+
+    wrapper.style.display = 'block'
+    setPage('settings')
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(byTestId('household-box-10'))
+    })
   })
 })
 
