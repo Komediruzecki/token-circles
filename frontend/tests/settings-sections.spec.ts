@@ -44,6 +44,18 @@ async function openSettings(page: Page, hash = '#settings'): Promise<void> {
 
 const section = (page: Page, name: string) => page.getByTestId(`settings-section-${name}`)
 
+function hashParts(page: Page) {
+  const raw = new URL(page.url()).hash.replace(/^#/, '')
+  const q = raw.indexOf('?')
+  const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
+  return {
+    route: q < 0 ? raw : raw.slice(0, q),
+    tab: params.get('tab'),
+    view: params.get('view'),
+    period: params.get('period'),
+  }
+}
+
 /** Contrast of the element's text over what is behind it (as a11y-phone.spec.ts reads it). */
 async function contrastOf(target: Locator): Promise<number> {
   return target.evaluate((el) => {
@@ -194,12 +206,12 @@ for (const viewport of [
       await expect(section(page, 'billing')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Your plan', level: 2 })).toBeVisible()
       await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
-      expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+      expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', tab: null })
 
       // Switching to another tab clears the billing query so reload stays there.
       await page.getByTestId('settings-tab-general').click()
       await expect(section(page, 'general')).toBeVisible()
-      expect(new URL(page.url()).hash).toBe('#settings')
+      expect(hashParts(page)).toMatchObject({ route: 'settings', view: null, tab: null })
 
       // Account shows the current plan name and links straight to Billing; Back returns.
       await page.getByTestId('settings-tab-account').click()
@@ -210,7 +222,7 @@ for (const viewport of [
       await planLink.click()
       await expect(section(page, 'billing')).toBeVisible()
       await expect(tab).toHaveAttribute('aria-current', 'page')
-      expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+      expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', tab: null })
       await page.goBack()
       await expect(section(page, 'account')).toBeVisible()
       await expect(planLink).toBeFocused()
@@ -229,7 +241,7 @@ for (const viewport of [
       const back = page.getByTestId('settings-subview-back')
       await expect(back).toHaveText('Data')
       expect((await back.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
-      expect(new URL(page.url()).hash).toBe('#settings?view=api')
+      expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'api', tab: null })
 
       await page.goBack()
       await expect(section(page, 'data')).toBeVisible()
@@ -291,13 +303,13 @@ test('links open their place, including #settings?view=billing, See plans and Ba
   await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { name: 'Your plan', level: 2 })).toBeVisible()
   await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
-  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+  expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', tab: null })
 
   await openSettings(page, '#settings?tab=billing')
   await expect(section(page, 'billing')).toBeVisible()
   await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
-  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+  expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', tab: null })
 
   await openSettings(page, '#settings?tab=api')
   await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()
@@ -325,7 +337,7 @@ test('Email reminders See plans opens Plan & billing and Back returns to General
   await seePlans.click()
   await expect(section(page, 'billing')).toBeVisible()
   await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
-  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+  expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', tab: null })
 
   await page.goBack()
   await expect(section(page, 'general')).toBeVisible()
@@ -361,10 +373,37 @@ test('Profile dialog Upgrade opens Plan & billing and Back returns to Dashboard'
   await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByTestId('settings-subview-back')).toHaveCount(0)
-  expect(new URL(page.url()).hash).toBe('#settings?view=billing')
+  expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', tab: null })
 
   await page.goBack()
   await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 20_000 })
+})
+
+test('switching Settings sections keeps the selected ?period= parameter across reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`${E2E_BASE}/#dashboard?period=2026-03`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('nav-link-settings').click()
+  await expect(section(page, 'general')).toBeVisible()
+  expect(hashParts(page).period).toBe('2026-03')
+
+  await page.getByTestId('settings-tab-billing').click()
+  await expect(section(page, 'billing')).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'settings', view: 'billing', period: '2026-03' })
+
+  await page.getByTestId('settings-tab-account').click()
+  await expect(section(page, 'account')).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'settings', view: null, period: '2026-03' })
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30_000 })
+  expect(hashParts(page).period).toBe('2026-03')
+
+  await page.getByTestId('nav-link-dashboard').click()
+  await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15_000 })
+  expect(hashParts(page).period).toBe('2026-03')
 })
 
 test('local-first shows General, Household and Data on one row and ignores #settings?view=billing', async ({
@@ -406,7 +445,7 @@ test.describe('#settings?tab=about lands on About at the foot of General', () =>
     await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { name: 'About Token Circles', level: 2 })).toBeVisible()
     await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
-    expect(new URL(page.url()).hash).toBe('#settings?tab=about')
+    expect(hashParts(page)).toMatchObject({ route: 'settings', tab: 'about', view: null })
 
     // Release Email reminders above About: About stays in view instead of being pushed off-screen.
     await notificationsRequested
@@ -427,7 +466,7 @@ test.describe('#settings?tab=about lands on About at the foot of General', () =>
     // In-app navigation from another tab (Data -> #settings?tab=about) and from Dashboard + Back.
     await page.getByTestId('settings-tab-data').click()
     await expect(section(page, 'data')).toBeVisible()
-    expect(new URL(page.url()).hash).toBe('#settings')
+    expect(hashParts(page)).toMatchObject({ route: 'settings', tab: null, view: null })
     await page.evaluate(() => {
       window.location.hash = '#settings?tab=about'
     })

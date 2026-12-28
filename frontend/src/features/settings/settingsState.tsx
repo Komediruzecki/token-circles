@@ -181,12 +181,31 @@ export function createSettingsState() {
     })
   }
 
+  const hashRoute = (): string => window.location.hash.replace(/^#/, '').split('?')[0] ?? ''
+
   /** Query params of `#settings?...`, or null when the address is elsewhere or has none. */
   const hashParams = (): URLSearchParams | null => {
     const raw = window.location.hash.replace(/^#/, '')
     const q = raw.indexOf('?')
     if (q < 0 || raw.slice(0, q) !== 'settings') return null
     return new URLSearchParams(raw.slice(q + 1))
+  }
+
+  /** Build `#settings` updating only `tab`/`view` so sibling params (`period`, `household`, ...) stay. */
+  const settingsHashWith = (changes: { tab?: string | null; view?: string | null }): string => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
+    if ('tab' in changes) {
+      if (changes.tab === null || changes.tab === undefined) params.delete('tab')
+      else params.set('tab', changes.tab)
+    }
+    if ('view' in changes) {
+      if (changes.view === null || changes.view === undefined) params.delete('view')
+      else params.set('view', changes.view)
+    }
+    const query = params.toString()
+    return query ? `#settings?${query}` : '#settings'
   }
 
   /** Read `tab` from `#settings?tab=...` without consuming it. */
@@ -202,28 +221,33 @@ export function createSettingsState() {
   const openRequest = (request: ReturnType<typeof resolveSettingsRequest>): void => {
     if (request === null || !isTabVisible(request.tab, getStorageMode())) return
     cancelAboutFollow()
+    const onSettings = hashRoute() === 'settings' || hashRoute() === 'logs'
     const wasAbout = tabInAddress() === 'about'
     setActiveTab(request.tab)
     if (request.view !== null && isViewVisible(request.view, getStorageMode())) {
       // Kept in the address, so Back closes it and a reload opens it again.
-      history.replaceState(history.state, '', `#settings?view=${request.view}`)
+      if (onSettings) {
+        history.replaceState(history.state, '', settingsHashWith({ tab: null, view: request.view }))
+      }
       setView(request.view)
     } else {
       setView(null)
       if (request.tab === 'billing') {
-        // Billing keeps its `#settings?view=billing` address so links, reloads and Back match.
-        history.replaceState(history.state, '', '#settings?view=billing')
+        // Billing keeps its `view=billing` param so links, reloads and Back match.
+        if (onSettings) {
+          history.replaceState(history.state, '', settingsHashWith({ tab: null, view: 'billing' }))
+        }
       } else if (request.anchor === 'about') {
-        // Keep `#settings?tab=about` in the address so reloads land back on About too.
-        if (window.location.hash.startsWith('#settings')) {
-          history.replaceState(history.state, '', '#settings?tab=about')
+        // Keep `tab=about` in the address so reloads land back on About too.
+        if (onSettings) {
+          history.replaceState(history.state, '', settingsHashWith({ tab: 'about', view: null }))
         }
         followAboutAnchor()
       } else {
         returnStack.length = 0
         if (wasAbout) {
-          if (window.location.hash.startsWith('#settings')) {
-            history.replaceState(history.state, '', '#settings')
+          if (onSettings) {
+            history.replaceState(history.state, '', settingsHashWith({ tab: null, view: null }))
           }
           window.scrollTo?.({ top: 0, behavior: 'instant' })
         }
@@ -298,7 +322,7 @@ export function createSettingsState() {
       fromTestId: opener?.dataset.testId,
       pushed: true,
     })
-    window.location.hash = `#settings?view=${next}`
+    window.location.hash = settingsHashWith({ tab: null, view: next })
   }
 
   /** Open Billing from an in-page link: a history entry so Back returns to the caller. */
@@ -313,7 +337,7 @@ export function createSettingsState() {
       fromTestId: opener?.dataset.testId,
       pushed: true,
     })
-    window.location.hash = '#settings?view=billing'
+    window.location.hash = settingsHashWith({ tab: null, view: 'billing' })
   }
 
   /** The subview's back control: Back when we opened it, else straight to its section. */
@@ -322,7 +346,7 @@ export function createSettingsState() {
       history.back()
       return
     }
-    history.replaceState(history.state, '', '#settings')
+    history.replaceState(history.state, '', settingsHashWith({ view: null }))
     applyTabFromHash()
   }
 
@@ -332,9 +356,9 @@ export function createSettingsState() {
     cancelAboutFollow()
     const wasAbout = tabInAddress() === 'about'
     if (tab === 'billing') {
-      history.replaceState(history.state, '', '#settings?view=billing')
+      history.replaceState(history.state, '', settingsHashWith({ tab: null, view: 'billing' }))
     } else if (view() !== null || viewInAddress() !== null || wasAbout) {
-      history.replaceState(history.state, '', '#settings')
+      history.replaceState(history.state, '', settingsHashWith({ tab: null, view: null }))
     }
     returnStack.length = 0
     setView(null)
@@ -843,7 +867,11 @@ export function createSettingsState() {
           slow: BILLING.paymentReceived,
         })
       else toast(BILLING.checkoutCanceled, 'info')
-      window.history.replaceState({}, '', window.location.pathname + window.location.hash)
+      window.history.replaceState(
+        history.state,
+        '',
+        window.location.pathname + window.location.hash
+      )
     }
 
     // Returning from Stripe (browser-back / bfcache restore) can leave a CTA stuck on "Redirecting…";
