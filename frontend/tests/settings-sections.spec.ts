@@ -626,46 +626,121 @@ test.describe('#settings?tab=about lands on About at the foot of General', () =>
   }
 })
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test.describe(`Settings Back after reload (${reducedMotion} motion)`, () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      contextOptions: { reducedMotion },
+    })
+
+    test('Back returns to Account, Household and Data after reload, and pressing active section adds no history entries', async ({
+      page,
+    }) => {
+      // 1. Account -> Billing link -> reload -> Back ends in Account (focusing Account tab).
+      await openSettings(page, '#settings')
+      await page.getByTestId('settings-tab-account').click()
+      await page.getByTestId('settings-account-plan-link').click()
+      await expect(section(page, 'billing')).toBeVisible()
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+      await page.goBack()
+      await expect(section(page, 'account')).toBeVisible()
+      await expect(page.getByTestId('settings-tab-account')).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByTestId('settings-tab-account')).toBeFocused()
+
+      // 2. Pressing the active Billing tab again adds no history entry and keeps Back returning to Account.
+      await page.getByTestId('settings-account-plan-link').click()
+      await expect(section(page, 'billing')).toBeVisible()
+      const lengthBefore = await page.evaluate(() => history.length)
+      await page.getByTestId('settings-tab-billing').click()
+      await page.getByTestId('settings-tab-billing').click()
+      expect(await page.evaluate(() => history.length)).toBe(lengthBefore)
+      await page.goBack()
+      await expect(section(page, 'account')).toBeVisible()
+      await expect(page.getByTestId('settings-account-plan-link')).toBeFocused()
+
+      // Same after reload on Billing: Back still returns to Account.
+      await page.getByTestId('settings-account-plan-link').click()
+      await expect(section(page, 'billing')).toBeVisible()
+      await page.getByTestId('settings-tab-billing').click()
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+      await page.goBack()
+      await expect(section(page, 'account')).toBeVisible()
+
+      // 3. Household -> #settings?view=billing -> reload -> Back returns to Household.
+      await page.getByTestId('settings-tab-household').click()
+      await expect(section(page, 'household')).toBeVisible()
+      await page.evaluate(() => {
+        window.location.hash = '#settings?view=billing'
+      })
+      await expect(section(page, 'billing')).toBeVisible()
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+      await page.goBack()
+      await expect(section(page, 'household')).toBeVisible()
+
+      // 4. Data -> #settings?tab=about -> reload -> Back returns to Data.
+      await page.getByTestId('settings-tab-data').click()
+      await expect(section(page, 'data')).toBeVisible()
+      await page.evaluate(() => {
+        window.location.hash = '#settings?tab=about'
+      })
+      await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 10_000 })
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(page.getByTestId('settings-about')).toBeInViewport({ timeout: 15_000 })
+      await page.goBack()
+      await expect(section(page, 'data')).toBeVisible()
+
+      // 5. Account -> Billing link -> Back -> Forward -> Back focuses Account's rail item, not body.
+      await page.getByTestId('settings-tab-account').click()
+      await page.getByTestId('settings-account-plan-link').click()
+      await expect(section(page, 'billing')).toBeVisible()
+      await page.goBack()
+      await expect(section(page, 'account')).toBeVisible()
+      await expect(page.getByTestId('settings-account-plan-link')).toBeFocused()
+      await page.goForward()
+      await expect(section(page, 'billing')).toBeVisible()
+      await page.goBack()
+      await expect(section(page, 'account')).toBeVisible()
+      await expect(page.getByTestId('settings-tab-account')).toBeFocused()
+    })
+  })
+}
+
 test.describe('Billing Back, focus fallback, About return stack, and narrow-rail scroll', () => {
   test.use({ viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: 'reduce' } })
 
-  test('Back leaves Billing after reload (from Account and See plans) and after pressing active Billing, focusing the rail item', async ({
+  test('history.state merges with other features fields and ignores broken or old state', async ({
     page,
   }) => {
-    // 1. Account -> Billing link -> reload -> Back leaves Billing to General, focusing General tab.
+    const errors: string[] = []
+    page.on('pageerror', (err) => errors.push(err.message))
     await openSettings(page, '#settings')
+    await page.evaluate(() => {
+      history.replaceState(
+        { tcProgressFrom: 'page', tcHistoryStep: 0, keepMe: 'yes' },
+        '',
+        window.location.hash
+      )
+    })
     await page.getByTestId('settings-tab-account').click()
-    await page.getByTestId('settings-account-plan-link').click()
-    await expect(section(page, 'billing')).toBeVisible()
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
-    await page.goBack()
-    await expect(section(page, 'general')).toBeVisible()
-    await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByTestId('settings-tab-general')).toBeFocused()
-
-    // 2. Account -> Billing link -> press already active Billing tab -> Back leaves Billing.
-    await page.getByTestId('settings-tab-account').click()
-    await page.getByTestId('settings-account-plan-link').click()
-    await expect(section(page, 'billing')).toBeVisible()
-    await page.getByTestId('settings-tab-billing').click()
-    await page.goBack()
-    await expect(section(page, 'billing')).toHaveCount(0)
-    await expect(section(page, 'general')).toBeVisible()
-    await expect(page.getByTestId('settings-tab-general')).toBeFocused()
-
-    // 3. Account -> Billing link -> Back -> Forward -> Back focuses Account's rail item, not body.
-    await page.getByTestId('settings-tab-account').click()
-    await page.getByTestId('settings-account-plan-link').click()
-    await expect(section(page, 'billing')).toBeVisible()
-    await page.goBack()
     await expect(section(page, 'account')).toBeVisible()
-    await expect(page.getByTestId('settings-account-plan-link')).toBeFocused()
-    await page.goForward()
-    await expect(section(page, 'billing')).toBeVisible()
-    await page.goBack()
-    await expect(section(page, 'account')).toBeVisible()
-    await expect(page.getByTestId('settings-tab-account')).toBeFocused()
+    const merged = await page.evaluate(() => history.state as Record<string, unknown>)
+    expect(merged.tcProgressFrom).toBe('page')
+    expect(merged.tcHistoryStep).toBe(0)
+    expect(merged.keepMe).toBe('yes')
+    expect(merged.tcSettingsTab).toBe('account')
+
+    // Broken or non-object state falls back cleanly to the section in the address without errors.
+    for (const bad of ['legacy', [1, 2], { tcSettingsTab: 'nope' }, { tcSettingsTab: 'billing' }]) {
+      await page.evaluate((s) => {
+        history.replaceState(s, '', '#settings')
+      }, bad)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await expect(section(page, 'general')).toBeVisible({ timeout: 30_000 })
+    }
+    expect(errors).toEqual([])
   })
 
   test('Email reminders See plans -> reload -> Back leaves Billing to General', async ({

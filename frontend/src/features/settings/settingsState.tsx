@@ -185,6 +185,30 @@ export function createSettingsState() {
   const hashRoute = (): string => window.location.hash.replace(/^#/, '').split('?')[0] ?? ''
   const syncLogsFromHash = () => setShowLogs(hashRoute() === 'logs')
 
+  const stateRecord = (): Record<string, unknown> =>
+    typeof history.state === 'object' && history.state !== null && !Array.isArray(history.state)
+      ? (history.state as Record<string, unknown>)
+      : {}
+
+  const readStoredTab = (): SettingsTab | null => {
+    const raw = stateRecord().tcSettingsTab
+    const resolved = typeof raw === 'string' ? resolveSettingsRequest(raw) : null
+    if (!resolved || resolved.tab !== raw || resolved.tab === 'billing' || resolved.view !== null) {
+      return null
+    }
+    return isTabVisible(resolved.tab, getStorageMode()) ? resolved.tab : null
+  }
+
+  const writeStoredTab = (tab: SettingsTab, url?: string): void => {
+    const next = { ...stateRecord(), tcSettingsTab: tab }
+    try {
+      if (url !== undefined) history.replaceState(next, '', url)
+      else history.replaceState(next, '')
+    } catch {
+      /* ignore restricted history */
+    }
+  }
+
   /** Query params of `#settings?...`, or null when the address is elsewhere or has none. */
   const hashParams = (): URLSearchParams | null => {
     const raw = window.location.hash.replace(/^#/, '')
@@ -229,7 +253,7 @@ export function createSettingsState() {
     if (request.view !== null && isViewVisible(request.view, getStorageMode())) {
       // Kept in the address, so Back closes it and a reload opens it again.
       if (onSettings) {
-        history.replaceState(history.state, '', settingsHashWith({ tab: null, view: request.view }))
+        writeStoredTab(request.tab, settingsHashWith({ tab: null, view: request.view }))
       }
       setView(request.view)
     } else {
@@ -237,20 +261,23 @@ export function createSettingsState() {
       if (request.tab === 'billing') {
         // Billing keeps its `view=billing` param so links, reloads and Back match.
         if (onSettings) {
-          history.replaceState(history.state, '', settingsHashWith({ tab: null, view: 'billing' }))
+          writeStoredTab('billing', settingsHashWith({ tab: null, view: 'billing' }))
         }
       } else if (request.anchor === 'about') {
         // Keep `tab=about` in the address so reloads land back on About too.
         if (onSettings) {
-          history.replaceState(history.state, '', settingsHashWith({ tab: 'about', view: null }))
+          writeStoredTab('general', settingsHashWith({ tab: 'about', view: null }))
         }
         followAboutAnchor()
       } else {
         returnStack.length = 0
+        if (onSettings) {
+          writeStoredTab(
+            request.tab,
+            wasAbout ? settingsHashWith({ tab: null, view: null }) : undefined
+          )
+        }
         if (wasAbout) {
-          if (onSettings) {
-            history.replaceState(history.state, '', settingsHashWith({ tab: null, view: null }))
-          }
           window.scrollTo?.({ top: 0, behavior: 'instant' })
         }
       }
@@ -299,24 +326,33 @@ export function createSettingsState() {
       return
     }
 
-    // Address is bare `#settings`: what the page shows always follows the address.
+    // Address has no `tab` or `view`: follow remembered return place, else stored tab, else General.
     const leavingAbout = returnStack.at(-1)?.to === 'about'
+    const storedTab = readStoredTab()
     if (closingView !== null || leavingBilling || leavingAbout) {
       cancelAboutFollow()
       const origin = returnStack.pop()
-      const targetTab = origin?.tab ?? (closingView !== null ? activeTab() : 'general')
+      const targetTab =
+        origin?.tab ?? (closingView !== null ? activeTab() : (storedTab ?? 'general'))
       setView(null)
       setActiveTab(targetTab)
       if (leavingAbout) window.scrollTo?.({ top: 0, behavior: 'instant' })
       if (closingView !== null || leavingBilling) {
         focusReturn(origin, targetTab, closingView)
       }
+    } else if (storedTab !== null && storedTab !== activeTab()) {
+      cancelAboutFollow()
+      setView(null)
+      setActiveTab(storedTab)
+    } else if (storedTab === null && hashRoute() === 'settings') {
+      writeStoredTab(activeTab())
     }
   }
 
   /** Open a subview from its row: a history entry of its own, so Back returns to the section. */
   const openView = (next: SettingsView, from?: HTMLElement | null) => {
     cancelAboutFollow()
+    writeStoredTab(activeTab())
     const opener = from ?? (document.activeElement as HTMLElement | null)
     returnStack.push({
       tab: activeTab(),
@@ -332,6 +368,7 @@ export function createSettingsState() {
   const openBilling = (from?: HTMLElement | null) => {
     if (!isTabVisible('billing', getStorageMode())) return
     cancelAboutFollow()
+    writeStoredTab(activeTab())
     const opener = from ?? (document.activeElement as HTMLElement | null)
     returnStack.push({
       tab: activeTab(),
@@ -353,16 +390,20 @@ export function createSettingsState() {
     applyTabFromHash()
   }
 
-  // A section picked in the rail closes any open subview. Billing keeps its address; switching to
-  // any other section clears `?view=` and `?tab=about` so a reload stays where the user picked.
+  // A section picked in the rail closes any open subview. Pressing the active section again is a
+  // no-op (no history entry added). Billing keeps `view=billing`; switching elsewhere clears
+  // `view` and `tab=about` while preserving sibling params.
   const pickTab = (tab: SettingsTab) => {
-    cancelAboutFollow()
     const wasAbout = tabInAddress() === 'about'
-    if (tab === 'billing') {
-      history.replaceState(history.state, '', settingsHashWith({ tab: null, view: 'billing' }))
-    } else if (view() !== null || viewInAddress() !== null || wasAbout) {
-      history.replaceState(history.state, '', settingsHashWith({ tab: null, view: null }))
-    }
+    if (tab === activeTab() && view() === null && !wasAbout) return
+    cancelAboutFollow()
+    const nextUrl =
+      tab === 'billing'
+        ? settingsHashWith({ tab: null, view: 'billing' })
+        : view() !== null || viewInAddress() !== null || wasAbout
+          ? settingsHashWith({ tab: null, view: null })
+          : undefined
+    writeStoredTab(tab, nextUrl)
     returnStack.length = 0
     setView(null)
     setActiveTab(tab)
