@@ -20,6 +20,16 @@ import type { SettingsState } from './settingsState'
 
 export function AboutSection(props: { state: SettingsState }) {
   const { setShowChangelog, showLogs } = props.state
+  const setLogsRoute = (open: boolean) => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
+    params.delete('tab')
+    params.delete('view')
+    const query = params.toString()
+    const route = open ? 'logs' : 'settings'
+    window.location.hash = query ? `#${route}?${query}` : `#${route}`
+  }
   return (
     <>
       <div class={`${styles.card} ${styles.aboutAnchor}`} data-test-id="settings-about">
@@ -110,7 +120,7 @@ export function AboutSection(props: { state: SettingsState }) {
         <button
           class={styles.btnSecondary}
           onclick={() => {
-            window.location.hash = showLogs() ? '#settings' : '#logs'
+            setLogsRoute(!showLogs())
           }}
         >
           {showLogs() ? ABOUT.hideLogs : ABOUT.viewLogs}
@@ -120,7 +130,9 @@ export function AboutSection(props: { state: SettingsState }) {
             <div class={styles.logsTitle}>{ABOUT.logs}</div>
             <button
               class={`${styles.btnSecondary} ${styles.logsClose}`}
-              onclick={() => (window.location.hash = '#settings')}
+              onclick={() => {
+                setLogsRoute(false)
+              }}
             >
               {WORDS.close}
             </button>
