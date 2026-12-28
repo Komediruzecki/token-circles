@@ -119,6 +119,7 @@ export function createSettingsState() {
   // in its section that opens in place, kept in the address as `view`, so Back returns to Data.
   const [activeTab, setActiveTab] = createSignal<SettingsTab>('general')
   const [view, setView] = createSignal<SettingsView | null>(null)
+  const [showLogs, setShowLogs] = createSignal(false)
   const tabs: Array<{ id: SettingsTab; icon: () => JSX.Element }> = [
     { id: 'general', icon: IconGeneral },
     { id: 'account', icon: IconAccount },
@@ -182,6 +183,7 @@ export function createSettingsState() {
   }
 
   const hashRoute = (): string => window.location.hash.replace(/^#/, '').split('?')[0] ?? ''
+  const syncLogsFromHash = () => setShowLogs(hashRoute() === 'logs')
 
   /** Query params of `#settings?...`, or null when the address is elsewhere or has none. */
   const hashParams = (): URLSearchParams | null => {
@@ -253,6 +255,7 @@ export function createSettingsState() {
         }
       }
     }
+    syncLogsFromHash()
   }
 
   // Honour a cross-component request to open a section, then consume it so re-entering Settings
@@ -363,16 +366,31 @@ export function createSettingsState() {
     returnStack.length = 0
     setView(null)
     setActiveTab(tab)
+    syncLogsFromHash()
     if (wasAbout) {
       window.scrollTo?.({ top: 0, behavior: 'instant' })
     }
   }
 
   onMount(() => {
+    syncLogsFromHash()
     applyTabFromHash()
     const onHashChange = () => {
-      const raw = window.location.hash.replace(/^#/, '')
-      if (raw.split('?')[0] !== 'settings') {
+      syncLogsFromHash()
+      const route = hashRoute()
+      if (route === 'logs') {
+        cancelAboutFollow()
+        const leavingBilling = activeTab() === 'billing'
+        const closingView = view()
+        const origin = leavingBilling || closingView !== null ? returnStack.pop() : undefined
+        setView(null)
+        setActiveTab('general')
+        if (leavingBilling || closingView !== null) {
+          focusReturn(origin, 'general', closingView)
+        }
+        return
+      }
+      if (route !== 'settings') {
         cancelAboutFollow()
         return
       }
@@ -1228,18 +1246,6 @@ export function createSettingsState() {
       toast(HOUSEHOLD.profileNotDeleted, 'error')
     }
   }
-
-  // Log viewer toggle state (reactive hash tracking)
-  const [showLogs, setShowLogs] = createSignal(false)
-
-  onMount(() => {
-    const checkHash = () => setShowLogs(window.location.hash.includes('#logs'))
-    checkHash()
-    window.addEventListener('hashchange', checkHash)
-    onCleanup(() => {
-      window.removeEventListener('hashchange', checkHash)
-    })
-  })
 
   // Household View state
   const [allProfiles, setAllProfiles] = createSignal<

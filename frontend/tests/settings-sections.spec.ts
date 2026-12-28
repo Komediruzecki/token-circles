@@ -406,6 +406,50 @@ test('switching Settings sections keeps the selected ?period= parameter across r
   expect(hashParts(page).period).toBe('2026-03')
 })
 
+test('View logs closes after switching tabs and Back from See plans returns to General', async ({
+  page,
+}) => {
+  await page.route('**/api/billing/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ plan: 'free', status: null, renews_at: null, configured: false }),
+    })
+  })
+
+  // View logs -> Account -> General -> Hide logs closes the log viewer.
+  await openSettings(page, '#settings')
+  await page.getByRole('button', { name: 'View logs' }).click()
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  await page.getByTestId('settings-tab-account').click()
+  await expect(section(page, 'account')).toBeVisible()
+  await page.getByTestId('settings-tab-general').click()
+  await expect(section(page, 'general')).toBeVisible()
+  await page.getByRole('button', { name: 'Hide logs' }).click()
+  await expect(page.getByRole('button', { name: 'View logs' })).toBeVisible()
+
+  // View logs -> Billing rail -> General does not leave logs stuck open.
+  await page.getByRole('button', { name: 'View logs' }).click()
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  await page.getByTestId('settings-tab-billing').click()
+  await expect(section(page, 'billing')).toBeVisible()
+  await page.getByTestId('settings-tab-general').click()
+  await expect(section(page, 'general')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View logs' })).toBeVisible()
+
+  // View logs (#logs) -> See plans -> Back returns to General (not stuck on Billing).
+  await page.getByRole('button', { name: 'View logs' }).click()
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  const seePlans = page.getByRole('button', { name: 'See plans' })
+  await expect(seePlans).toBeVisible({ timeout: 20_000 })
+  await seePlans.click()
+  await expect(section(page, 'billing')).toBeVisible()
+  await page.goBack()
+  await expect(section(page, 'general')).toBeVisible()
+  await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+})
+
 test('local-first shows General, Household and Data on one row and ignores #settings?view=billing', async ({
   page,
 }) => {
