@@ -276,10 +276,13 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   })
   createEffect(() => {
     const id = focusHouseholdId()
+    const onSettings = appState.page === 'settings'
     if (id === null || !households().some((h) => h.id === id)) return
     queueMicrotask(() => {
       const box = document.querySelector<HTMLElement>(`[data-test-id="household-box-${id}"]`)
       if (!box) return
+      const container = box.closest<HTMLElement>('[data-page-container="settings"]')
+      if (container && (!onSettings || container.style.display === 'none')) return
       box.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
       box.focus({ preventScroll: true })
       setFocusHouseholdId(null)
