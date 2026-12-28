@@ -258,15 +258,37 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   // A join notice (mail or Activity) links to one household's members, where Remove sits next to
   // the person who joined. Take the id from the address once, then bring that household into view
-  // as soon as it has loaded.
+  // while the person stays on Settings; leaving Settings or another address cancels the wish.
+  let focusReq = 0
+  const cancelFocus = () => {
+    focusReq++
+    setFocusHouseholdId(null)
+  }
   const takeFocusFromHash = () => {
     const raw = takeHashParam('settings', 'household')
     const id = raw === null ? NaN : Number(raw)
-    if (!Number.isInteger(id) || id <= 0) return
+    if (!Number.isInteger(id) || id <= 0) {
+      cancelFocus()
+      return
+    }
+    const req = ++focusReq
     // The page may have stayed mounted since before the join: load the members afresh, so the
     // person who just joined is there to remove, and focus the household once they are in.
-    void loadHouseholds().then(() => setFocusHouseholdId(id))
+    void loadHouseholds().then(() => {
+      if (req !== focusReq) return
+      if (window.location.hash.replace(/^#/, '').split('?')[0] !== 'settings') return
+      setFocusHouseholdId(id)
+    })
   }
+  createEffect(
+    on(
+      () => appState.page,
+      (now, was) => {
+        if (was === 'settings' && now !== 'settings') cancelFocus()
+      },
+      { defer: true }
+    )
+  )
   onMount(() => {
     takeFocusFromHash()
     window.addEventListener('hashchange', takeFocusFromHash)

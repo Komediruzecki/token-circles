@@ -274,7 +274,9 @@ export function createSettingsState() {
         if (onSettings) {
           writeStoredTab(
             request.tab,
-            wasAbout ? settingsHashWith({ tab: null, view: null }) : undefined
+            wasAbout || hashRoute() === 'logs'
+              ? settingsHashWith({ tab: null, view: null })
+              : undefined
           )
         }
         if (wasAbout) {
@@ -395,12 +397,13 @@ export function createSettingsState() {
   // `view` and `tab=about` while preserving sibling params.
   const pickTab = (tab: SettingsTab) => {
     const wasAbout = tabInAddress() === 'about'
-    if (tab === activeTab() && view() === null && !wasAbout) return
+    const wasLogs = hashRoute() === 'logs'
+    if (tab === activeTab() && view() === null && !wasAbout && !wasLogs) return
     cancelAboutFollow()
     const nextUrl =
       tab === 'billing'
         ? settingsHashWith({ tab: null, view: 'billing' })
-        : view() !== null || viewInAddress() !== null || wasAbout
+        : view() !== null || viewInAddress() !== null || wasAbout || wasLogs
           ? settingsHashWith({ tab: null, view: null })
           : undefined
     writeStoredTab(tab, nextUrl)

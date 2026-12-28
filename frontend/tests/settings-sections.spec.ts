@@ -406,7 +406,7 @@ test('switching Settings sections keeps the selected ?period= parameter across r
   expect(hashParts(page).period).toBe('2026-03')
 })
 
-test('View logs closes after switching tabs and Back from See plans returns to General', async ({
+test('View logs closes when picking Account, Household, Data, Billing or Change and Back returns to the caller', async ({
   page,
 }) => {
   await page.route('**/api/billing/status', async (route) => {
@@ -417,15 +417,67 @@ test('View logs closes after switching tabs and Back from See plans returns to G
     })
   })
 
-  // View logs -> Account -> General -> Hide logs closes the log viewer.
-  await openSettings(page, '#settings')
+  // View logs (#logs?period=2026-03) -> Account drops #logs, keeps period, closes logs,
+  // survives reload, and Back from Billing (with and without reload) returns to Account.
+  await openSettings(page, '#settings?period=2026-03')
   await page.getByRole('button', { name: 'View logs' }).click()
   await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'logs', period: '2026-03' })
+
   await page.getByTestId('settings-tab-account').click()
   await expect(section(page, 'account')).toBeVisible()
+  expect(hashParts(page)).toMatchObject({
+    route: 'settings',
+    tab: null,
+    view: null,
+    period: '2026-03',
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(section(page, 'account')).toBeVisible({ timeout: 30_000 })
+  expect(hashParts(page)).toMatchObject({ route: 'settings', period: '2026-03' })
+
+  await page.getByTestId('settings-account-plan-link').click()
+  await expect(section(page, 'billing')).toBeVisible()
+  await page.goBack()
+  await expect(section(page, 'account')).toBeVisible()
+  await page.getByTestId('settings-account-plan-link').click()
+  await expect(section(page, 'billing')).toBeVisible()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(section(page, 'billing')).toBeVisible({ timeout: 30_000 })
+  await page.goBack()
+  await expect(section(page, 'account')).toBeVisible()
+
   await page.getByTestId('settings-tab-general').click()
   await expect(section(page, 'general')).toBeVisible()
-  await page.getByRole('button', { name: 'Hide logs' }).click()
+  await expect(page.getByRole('button', { name: 'View logs' })).toBeVisible()
+
+  // View logs -> Household drops #logs and keeps period.
+  await page.getByRole('button', { name: 'View logs' }).click()
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  await page.getByTestId('settings-tab-household').click()
+  await expect(section(page, 'household')).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'settings', period: '2026-03' })
+
+  // View logs -> Data drops #logs, keeps period, and Back from API access returns to Data.
+  await page.getByTestId('settings-tab-general').click()
+  await page.getByRole('button', { name: 'View logs' }).click()
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  await page.getByTestId('settings-tab-data').click()
+  await expect(section(page, 'data')).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'settings', period: '2026-03' })
+  await page.getByTestId('settings-row-api').click()
+  await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()
+  await page.goBack()
+  await expect(section(page, 'data')).toBeVisible()
+
+  // View logs -> "Change" beside email address in General drops #logs, keeps period, closes logs.
+  await page.getByTestId('settings-tab-general').click()
+  await page.getByRole('button', { name: 'View logs' }).click()
+  await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+  await page.getByTestId('settings-reminders-change-address').click()
+  await expect(section(page, 'account')).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'settings', period: '2026-03' })
+  await page.getByTestId('settings-tab-general').click()
   await expect(page.getByRole('button', { name: 'View logs' })).toBeVisible()
 
   // View logs -> Billing rail -> General does not leave logs stuck open.
@@ -448,6 +500,11 @@ test('View logs closes after switching tabs and Back from See plans returns to G
   await expect(section(page, 'general')).toBeVisible()
   await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('button', { name: 'Hide logs' })).toBeVisible()
+
+  // Picking General in the rail while #logs is open drops #logs, keeps period, and closes logs.
+  await page.getByTestId('settings-tab-general').click()
+  await expect(page.getByRole('button', { name: 'View logs' })).toBeVisible()
+  expect(hashParts(page)).toMatchObject({ route: 'settings', period: '2026-03' })
 })
 
 test('household link #settings?tab=household&household=<id> focuses the household box cold and warm', async ({
@@ -500,6 +557,74 @@ test('household link #settings?tab=household&household=<id> focuses the househol
   })
   await expect(section(page, 'household')).toBeVisible()
   await expect(page.getByTestId('household-box-42')).toBeFocused({ timeout: 15_000 })
+})
+
+test('leaving Settings before households load drops pending household focus for later visits', async ({
+  page,
+}) => {
+  const sampleHouseholds = [
+    {
+      id: 42,
+      name: 'Example Cedar House',
+      role: 'owner',
+      created_at: '2026-01-01T00:00:00.000Z',
+      members: [
+        {
+          user_id: 1,
+          email: 'owner@example.test',
+          username: 'Owner',
+          role: 'owner',
+          joined_at: '2026-01-01T00:00:00.000Z',
+          is_self: true,
+        },
+      ],
+      pending_invites: [],
+      profiles: [],
+    },
+  ]
+  let releaseHouseholds!: () => void
+  let holdOnce = true
+  const householdsRequested = new Promise<void>((resolve) => {
+    void page.route('**/api/households', async (route) => {
+      if (route.request().method() === 'GET') {
+        if (holdOnce) {
+          holdOnce = false
+          resolve()
+          await new Promise<void>((r) => {
+            releaseHouseholds = r
+          })
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(sampleHouseholds),
+        })
+        return
+      }
+      await route.continue()
+    })
+  })
+
+  await openSettings(page, '#settings?tab=household&household=42')
+  await expect(section(page, 'household')).toBeVisible()
+  await householdsRequested
+
+  // Leave Settings before /api/households answers.
+  await page.evaluate(() => {
+    window.location.hash = '#dashboard'
+  })
+  await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15_000 })
+  releaseHouseholds()
+  await page.waitForTimeout(200)
+
+  // A later ordinary visit to #settings must not focus or scroll to household 42.
+  await page.evaluate(() => {
+    window.location.hash = '#settings'
+  })
+  await expect(section(page, 'household')).toBeVisible()
+  await page.waitForTimeout(200)
+  const active = await page.evaluate(() => document.activeElement?.getAttribute('data-test-id'))
+  expect(active).not.toBe('household-box-42')
 })
 
 test('local-first shows General, Household and Data on one row and ignores #settings?view=billing', async ({

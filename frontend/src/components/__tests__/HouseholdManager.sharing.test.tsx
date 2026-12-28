@@ -284,6 +284,58 @@ describe('telling look-alike households apart (H-S4)', () => {
       expect(document.activeElement).toBe(byTestId('household-box-10'))
     })
   })
+
+  it('drops the pending household focus when leaving Settings before households load', async () => {
+    let releaseHouseholds!: () => void
+    const householdsHeld = new Promise<void>((resolve) => {
+      releaseHouseholds = resolve
+    })
+    let holdOnce = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = new URL(raw, 'http://localhost')
+        if (url.pathname === '/api/households') {
+          if (holdOnce) {
+            holdOnce = false
+            await householdsHeld
+          }
+          return respond(TWINS)
+        }
+        if (url.pathname === '/api/transfers/balances') return respond({ balances: [], groups: [] })
+        return respond({ error: 'not stubbed' }, 404)
+      })
+    )
+    setPage('settings')
+    const wrapper = host.appendChild(document.createElement('div'))
+    wrapper.setAttribute('data-page-container', 'settings')
+    wrapper.style.display = 'block'
+    history.replaceState(null, '', '#settings?household=10')
+    dispose = render(() => <HouseholdManager profiles={[OWN]} />, wrapper)
+
+    // Leave Settings before /api/households resolves.
+    history.replaceState(null, '', '#dashboard')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    wrapper.style.display = 'none'
+    setPage('dashboard')
+
+    // Now the in-flight fetch finishes while on Dashboard.
+    releaseHouseholds()
+    await vi.waitFor(() => {
+      expect(byTestId('household-box-10')).not.toBeNull()
+    })
+
+    // A later ordinary visit to Settings must not pull focus to household 10.
+    history.replaceState(null, '', '#settings')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    wrapper.style.display = 'block'
+    setPage('settings')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(document.activeElement).not.toBe(byTestId('household-box-10'))
+  })
 })
 
 describe('what a cross-profile transfer may touch', () => {
