@@ -53,7 +53,7 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/jost": "^5.3.1",
     "@types/d3": "^7.4.3",
-    "chart.js": "^4.6.3",
+    "chart.js": "^4.6.4",
     "clsx": "^2.1.1",
     "d3": "^7.9.2",
     "d3-sankey": "^0.12.3",
