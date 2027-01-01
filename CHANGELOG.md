@@ -14,6 +14,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Coming back from paying for a plan, you're in the month you had chosen.** It jumped to this month.
 - **A link to a household leaves you alone while you type.** When your households were slow to load, it took you out of the field you were in.
 - **Cancelling an entry while it adds someone new no longer costs you an entry.** The next one you saved took its place, so one of the two was missing.
+- **Remove on a statement in Import leaves the keyboard where you were.** It goes to the next statement's bank, or to the file picker once none are left, where it used to drop to the top of the page.
 
 ## [6.2.1] — 2026-12-27
 

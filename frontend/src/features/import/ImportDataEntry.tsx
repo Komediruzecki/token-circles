@@ -132,6 +132,21 @@ export function ImportDataEntry(props: {
   // The file upload's input takes its id from its form field.
   const uid = createUniqueId()
   const bankInputId = `bank-file-input-${uid}`
+  let bankRows: HTMLDivElement | undefined
+  /**
+   * Remove takes one statement away and leaves the keyboard on the bank of the one now in its place
+   * (or the one before it), never on another Remove a second Enter would press. With none left it
+   * goes to the file picker, not the page's body.
+   */
+  const removeBankRow = (index: number) => {
+    flow.removeBankFile(index)
+    const rows = bankRows?.isConnected
+      ? bankRows.querySelectorAll<HTMLElement>('[data-test-id="bank-file-row"]')
+      : []
+    const next = rows[Math.min(index, rows.length - 1)]
+    const target = next?.querySelector('select') ?? document.getElementById(bankInputId)
+    target?.focus()
+  }
   const tabRefs: Partial<Record<ImportTab, HTMLButtonElement>> = {}
 
   const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
@@ -653,6 +668,7 @@ export function ImportDataEntry(props: {
 
           <Show when={flow.bankFiles().length > 0}>
             <div
+              ref={bankRows}
               style={{
                 'margin-top': '12px',
                 display: 'flex',
@@ -747,10 +763,11 @@ export function ImportDataEntry(props: {
                         />
                       </Show>
                       <button
+                        type="button"
                         class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
                         style={{ 'margin-top': '2px' }}
                         onClick={() => {
-                          flow.removeBankFile(i())
+                          removeBankRow(i())
                         }}
                       >
                         {IMPORT_ENTRY.remove}
