@@ -40,6 +40,7 @@ import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
 import {
+  STORAGE_NEW_EVENT,
   STORAGE_OPENED_EVENT,
   STORAGE_UPGRADE_FAILED_EVENT,
   STORAGE_UPGRADING_EVENT,
@@ -176,7 +177,7 @@ import type { Profile } from './types/models'
 const SCREEN_CODE_DEADLINE_MS = 30_000
 
 /** What start-up waits for, as the boot screen says once it has waited a while (BOOT.waiting). */
-type BootStep = 'session' | 'profiles' | 'device' | 'upgrading'
+type BootStep = 'session' | 'profiles' | 'device' | 'new' | 'upgrading'
 
 /**
  * The failures of the profile read that hold start-up on the boot screen, saying why (BootFailure).
@@ -431,9 +432,14 @@ export function App() {
     setBootStep(serverMode ? 'profiles' : 'device')
     setBootFailure({ ...held, error: (event as CustomEvent<unknown>).detail })
   }
+  const onNew = () => {
+    setBootStep('new')
+  }
+  window.addEventListener(STORAGE_NEW_EVENT, onNew)
   window.addEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
   window.addEventListener(STORAGE_UPGRADE_FAILED_EVENT, onUpgradeFailed)
   onCleanup(() => {
+    window.removeEventListener(STORAGE_NEW_EVENT, onNew)
     window.removeEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
     window.removeEventListener(STORAGE_UPGRADE_FAILED_EVENT, onUpgradeFailed)
     stopWaitingForOpen()
@@ -1576,6 +1582,7 @@ export function App() {
                 <OrbitBootScreen
                   waiting={BOOT.waiting(bootStep())}
                   now={bootStep() === 'upgrading'}
+                  settingUp={bootStep() === 'new'}
                 />
               </Show>
             }

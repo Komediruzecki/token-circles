@@ -92,6 +92,7 @@ import {
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
 import {
+  STORAGE_NEW_EVENT,
   STORAGE_OPENED_EVENT,
   STORAGE_RELEASED_EVENT,
   STORAGE_UPGRADE_FAILED_EVENT,
@@ -1391,7 +1392,7 @@ export function getDB() {
         if (oldVersion > 0) {
           upgradeRan = true
           window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
-        }
+        } else window.dispatchEvent(new Event(STORAGE_NEW_EVENT))
         // idb does not wait for what this returns, and a plain error in a step aborts nothing by
         // itself: the transaction would commit what the steps before it wrote, at DB_VERSION, and
         // the next open would run no upgrade. So a failed step aborts the transaction: the data and

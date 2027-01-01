@@ -7,9 +7,10 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import { BOOT } from '../components/boot.messages'
+import { STORAGE_NEW_EVENT } from '../core/apiError'
 import { setCurrentProfile, setLoading, setPage, setProfiles } from '../core/appStore'
 import { createV12Schema } from '../core/storage/__tests__/v12Schema'
 
@@ -83,6 +84,20 @@ async function saidUpdating(): Promise<boolean> {
 }
 
 describe('the boot screen', () => {
+  it('hears that the device is new when it is, and only then', async () => {
+    const heard = vi.fn()
+    window.addEventListener(STORAGE_NEW_EVENT, heard)
+    onTestFinished(() => {
+      window.removeEventListener(STORAGE_NEW_EVENT, heard)
+    })
+    await saidUpdating()
+    expect(heard).toHaveBeenCalledTimes(1)
+    dispose?.()
+    setLoading(true)
+    await saidUpdating()
+    expect(heard).toHaveBeenCalledTimes(1)
+  }, 30_000)
+
   it('says nothing of an update on a device that had no data', async () => {
     expect(await saidUpdating()).toBe(false)
   }, 30_000)

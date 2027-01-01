@@ -189,6 +189,23 @@ describe('the data on this device held by another tab', () => {
   })
 })
 
+describe('a device that had no data', () => {
+  it('reads after two seconds that the app is being set up, not after eight', async () => {
+    dispose = render(
+      () => (
+        <spinner.OrbitBootScreen waiting="Setting up Token Circles on this device." settingUp />
+      ),
+      host
+    )
+    await vi.advanceTimersByTimeAsync(1_900)
+    expect(byTestId('boot-still-loading')).toBeNull()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(byTestId('boot-still-loading')?.textContent).toBe(
+      'Still loading. Setting up Token Circles on this device.'
+    )
+  })
+})
+
 describe('this tab upgrading its local data', () => {
   it('says so at once, with nothing to press: a reload would start the upgrade over', () => {
     dispose = render(

@@ -150,6 +150,9 @@ export const STORAGE_UPGRADE_FAILED_EVENT = 'tc:storage-upgrade-failed'
  */
 export const STORAGE_UPGRADING_EVENT = 'tc:storage-upgrading'
 
+/** Dispatched on window while this tab makes the local database of a device that had none. */
+export const STORAGE_NEW_EVENT = 'tc:storage-new'
+
 /**
  * Dispatched on window when this tab gives its local database connection up to another tab: a
  * newer build upgrading it (`detail: 'upgrade'`) or a reset deleting it (`'reset'`). This build can
