@@ -135,7 +135,7 @@ export default function TextLine<T extends FormValues>(props: TextLineProps<T>):
     if (!readAmount(props.value) || !props.below) control.focus({ preventScroll: true })
   }
   const Below = (below: { word: string }) => (
-    <div class={`${styles.foot} ${styles.nudge}`}>
+    <div class={`${styles.foot} ${styles.nudge}`} data-below="">
       <button
         type="button"
         class={`${styles.act} tc-choice`}

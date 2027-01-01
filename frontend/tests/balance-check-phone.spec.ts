@@ -291,6 +291,21 @@ for (const [name, size, taken] of [
       await expect
         .poll(() => words.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
         .toBeLessThanOrEqual(size.height - taken)
+      // And so is the button for a balance below zero ("Overdrawn" here): an iPhone's keys have no minus.
+      // On its side it slid under the keyboard, below what was said.
+      const below = dialog.getByTestId('balance-check-today-input-below')
+      await expect(below).toHaveText('Overdrawn')
+      await expect
+        .poll(() =>
+          below.evaluate((el, left) => {
+            const { top, bottom, x, y, width, height } = el.getBoundingClientRect()
+            const met = document.elementFromPoint(x + width / 2, y + height / 2)
+            return top >= 0 && bottom <= left + 1 && el.contains(met)
+              ? 'in sight'
+              : `${Math.round(top)} to ${Math.round(bottom)} of ${left}`
+          }, size.height - taken)
+        )
+        .toBe('in sight')
 
       await page.keyboard.type('950')
       await save.tap()

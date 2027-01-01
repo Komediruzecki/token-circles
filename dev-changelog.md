@@ -54,6 +54,11 @@ All notable changes to Token Circles are documented here. The format is based on
   `flex-basis: 100%`, under the same query that sets a field's text to 16 px in `styles/index.css`). The card was as wide
   as the menu, so the opening balance's placeholder needed 193 px in 174 at 320 to 768 px. "Account name" had room at every
   width. `tests/import-statement-new-account.spec.ts` measures each placeholder against its box at 320, 390 and 430 px.
+- **In a low balance check from 480 px wide the below-zero button stands in the balance's row** (`BalanceCheck.module.css`,
+  `:root[data-low-view] .form [data-below]` at `grid-area: 1 / 3`; `TextLine`'s `Below` carries `data-below`). At 844 x 390
+  with 240 px of keys the sheet's body has 99 px, and the line under a refusal or a card's hint needs 118 to its button's
+  foot: `reach()` showed its top and the button ended at 168 of 150. The check in `balance-check-phone.spec.ts` asks for
+  "Overdrawn" in sight after the refusal too, held upright, at 320 px and on its side.
 
 ## [6.2.1] — 2026-12-27
 
