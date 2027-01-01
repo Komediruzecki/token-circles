@@ -591,8 +591,13 @@ from two moving designs, because it shows the app itself and the Dashboard after
   highlight: the bars, the car's strip and its slider, and the choice between Free and Basic.
 - **It rocks twice and then rests.** The dot shows which way it goes, 1.3 s after the screen opens and once more.
   Under reduced motion nothing moves, and every step is simply there.
+- **It opens by itself once:** on the first visit of a browser, before the Dashboard, and for nobody who has data,
+  a profile or an account, or came for a page or a demo. From its first step Back leaves the page, as it would
+  without the month.
 - **The way back in** is one pill in the Dashboard's flow, "Show me a month", while only the example data is
   there. Its cross hides it for good.
+- **The note over the example data has the same door.** Until there is a profile of one's own, "Start with no
+  account" is its main button and "Create account" the one beside it.
 
 ## 8. Motion
 

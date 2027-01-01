@@ -6,6 +6,9 @@ const EN = {
   getStarted: 'Create a free account to get started.',
   newer: 'Newer example data is ready.',
   createAccount: 'Create account',
+  // Opens an own, empty profile in this browser.
+  start: 'Start with no account',
+  notStarted: "Your own profile didn't open. Try again.",
   refresh: 'Refresh example data',
   refreshing: 'Refreshing…',
 
@@ -14,6 +17,8 @@ const EN = {
   buttonNewer: 'Example data, newer data ready',
   about:
     'This is example data, made up so you can try every page. Create an account to start on your own.',
+  // The same, over both buttons.
+  aboutStart: 'This is example data, made up so you can try every page.',
 
   // Asked when the person changed the examples. {edits} is a list: 3 transactions and 1 bill.
   question: 'Refresh the example data?',

@@ -4,11 +4,19 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCurrentProfile } from '../../core/appStore'
+import { setCurrentProfile, setProfiles } from '../../core/appStore'
 import { EXAMPLE_PROFILE_NAMES } from '../../core/demoMode'
 import { ExampleDataBanner } from '../ExampleDataBanner'
 import bannerCss from '../ExampleDataBanner.module.css?raw'
 import type { Profile } from '../../types/models'
+
+const own = vi.hoisted(() => ({ start: vi.fn() }))
+vi.mock('../../features/firstMonth/doors', () => ({ startOwnProfile: own.start }))
+const said = vi.hoisted(() => vi.fn())
+vi.mock('../../core/api', async (real) => ({
+  ...(await real<Record<string, unknown>>()),
+  toast: said,
+}))
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -18,6 +26,8 @@ const profile = (id: number, name: string): Profile => ({
   name,
   created_at: '2026-01-01T00:00:00.000Z',
 })
+
+const selectProfiles = vi.fn()
 
 function mount(
   serverMode: boolean,
@@ -31,6 +41,7 @@ function mount(
       <ExampleDataBanner
         serverMode={serverMode}
         onCreateAccount={onCreateAccount}
+        selectProfiles={selectProfiles}
         variant={opts.variant}
         compact={opts.compact}
       />
@@ -41,6 +52,9 @@ function mount(
 
 beforeEach(() => {
   setCurrentProfile(null)
+  setProfiles([profile(10, 'Our flat')])
+  own.start.mockReset()
+  said.mockReset()
 })
 
 afterEach(() => {
@@ -48,6 +62,55 @@ afterEach(() => {
   dispose = undefined
   host?.remove()
   setCurrentProfile(null)
+  setProfiles([])
+})
+
+describe('with the example profiles alone', () => {
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`[data-test-id="example-data-${name}"]`)
+  const examplesAlone = () => {
+    const examples = EXAMPLE_PROFILE_NAMES.map((name, index) => profile(index + 1, name))
+    setProfiles(examples)
+    setCurrentProfile(examples[0]!)
+  }
+
+  it('opens a profile of their own, with Create account beside it', async () => {
+    const onCreateAccount = vi.fn()
+    examplesAlone()
+    mount(false, onCreateAccount)
+    expect(button('banner')?.textContent).not.toContain('to get started')
+    expect(button('start')?.textContent).toBe('Start with no account')
+
+    own.start.mockReturnValue(new Promise(() => {}))
+    button('start')!.click()
+    button('start')!.click()
+    expect(own.start).toHaveBeenCalledTimes(1)
+    expect(own.start).toHaveBeenCalledWith(selectProfiles)
+    button('cta')!.click()
+    expect(onCreateAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('has both in the panel on a phone', () => {
+    examplesAlone()
+    mount(false, () => undefined, { variant: 'strip' })
+    expect(button('start')).toBeNull()
+    button('toggle')!.click()
+    expect([...button('panel')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Start with no account',
+      'Create account',
+    ])
+  })
+
+  it('says when it did not open, and can be tried again', async () => {
+    examplesAlone()
+    mount(false)
+    own.start.mockRejectedValue(new Error('no'))
+    button('start')!.click()
+    await vi.waitFor(() => {
+      expect(said).toHaveBeenCalledWith("Your own profile didn't open. Try again.", 'error')
+    })
+    expect(button('start')!.disabled).toBe(false)
+  })
 })
 
 describe('ExampleDataBanner visibility and action', () => {

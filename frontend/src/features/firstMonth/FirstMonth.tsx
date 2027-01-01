@@ -23,7 +23,14 @@ import {
 } from 'solid-js'
 import { iconSvgByKey } from '../../components/CategoryIcon'
 import { LogoMark } from '../../components/Logo'
-import { closeFirstMonth } from '../../core/firstMonth'
+import { getProfiles } from '../../core/appStore'
+import { isExampleProfileName } from '../../core/demoMode'
+import {
+  closeFirstMonth,
+  firstMonthCameByItself,
+  keepFirstMonthStep,
+  keptFirstMonthStep,
+} from '../../core/firstMonth'
 import { createHistoryStep } from '../../core/historyStep'
 import { MOVE, reducedMotion } from '../../core/motion'
 import { getBasic, startOwnProfile } from './doors'
@@ -99,8 +106,9 @@ const TAP = 9
 const SWIPE = 44
 
 export default function FirstMonth(props: FirstMonthProps) {
-  const [step, setStep] = createSignal(0)
-  const [day, setDay] = createSignal<number>(STEPS[0].day)
+  const first = Math.min(OFFER, Math.max(0, keptFirstMonthStep() ?? 0))
+  const [step, setStep] = createSignal(first)
+  const [day, setDay] = createSignal<number>(STEPS[first]!.day)
   const [turning, setTurning] = createSignal(false)
   const [rock, setRock] = createSignal(0)
   const [picked, setPicked] = createSignal<number | null>(null)
@@ -199,7 +207,7 @@ export default function FirstMonth(props: FirstMonthProps) {
 
   onMount(() => {
     title.focus({ preventScroll: true })
-    if (reducedMotion()) return
+    if (reducedMotion() || step() > 0) return
     let opened: number | undefined
     const tick = (now: number) => {
       opened ??= now
@@ -236,8 +244,17 @@ export default function FirstMonth(props: FirstMonthProps) {
   const notNow = () => {
     closeFirstMonth()
   }
-  // The back gesture: out of the month from its first step, else one step back.
-  createHistoryStep({ active: () => true, back: notNow })
+  createEffect(() => {
+    keepFirstMonthStep(step())
+  })
+  // Whoever has a profile of their own asked for the month, or doesn't see it.
+  createEffect(() => {
+    if (!firstMonthCameByItself() || busy()) return
+    if (getProfiles().some(({ name }) => !isExampleProfileName(name))) closeFirstMonth()
+  })
+  // The back gesture goes one step back. From the first it leaves the month for the app under it, or
+  // the page where the month came by itself.
+  createHistoryStep({ active: () => !firstMonthCameByItself(), back: notNow })
   STEPS.forEach((_, index) => {
     if (index === 0) return
 

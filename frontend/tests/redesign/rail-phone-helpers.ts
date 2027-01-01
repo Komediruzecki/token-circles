@@ -58,6 +58,9 @@ export async function openGate(
         localStorage.removeItem('railGroupsOpen')
         if (theme) localStorage.setItem('finance-theme', theme)
         for (const [key, value] of Object.entries(store)) localStorage.setItem(key, value)
+        // A browser that was here before: a first visit opens on the example month.
+        if (localStorage.getItem('finance_storage_mode') === null)
+          localStorage.setItem('finance_storage_mode', 'serverless')
       } catch {
         /* a frame without storage */
       }

@@ -3,7 +3,7 @@
  * the offer's choices, and its two doors. Then the chip on the Dashboard that opens it. What the ring
  * does under a finger is turn.test.ts's and the browser test's.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sentTo, serverSays } from '../../../__tests__/fakeServer'
 import {
   byId,
@@ -18,9 +18,14 @@ import {
   type,
   words,
 } from '../../../__tests__/scenes'
-import { setCurrentProfile, setProfiles } from '../../../core/appStore'
+import { setCurrentProfile, setLoading, setProfiles } from '../../../core/appStore'
 import { DEMO_PROFILE_NAME } from '../../../core/demoMode'
-import { closeFirstMonth, firstMonth } from '../../../core/firstMonth'
+import {
+  closeFirstMonth,
+  firstMonth,
+  keptFirstMonthStep,
+  openFirstMonth,
+} from '../../../core/firstMonth'
 import { LOCAL_ONBOARDING_OWNER } from '../../../core/onboardingFlag'
 import { getOnboardingStatus, setOnboardingOwner } from '../../../core/onboardingStore'
 import { storedPlanIntent } from '../../../core/planIntent'
@@ -53,6 +58,9 @@ const PROFILES = 'GET /api/profiles?counts=0'
 const asked = vi.fn(async () => ({ ok: false }))
 beforeEach(() => {
   left.mockClear()
+  sessionStorage.clear()
+  setProfiles([])
+  setLoading(false)
   // Every step is there at once.
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('reduced-motion'),
@@ -313,6 +321,59 @@ describe('the doors', () => {
     expect(takeSignUpFirst()).toBe(false)
     expect(sentTo(CREATE)).toEqual([])
     expect(left).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('opened by itself, on a first visit', () => {
+  const byItself = async (step = 0) => {
+    await openFirstMonth(true)
+    await month(step)
+  }
+  afterEach(() => {
+    closeFirstMonth()
+  })
+  /** What the browser's Back would come to: an entry of the month's, or the page before. */
+  const entries = () => (history.state as { tcHistoryStep?: number } | null)?.tcHistoryStep ?? 0
+
+  it('has no entry for Back on its first step, where the one asked for has', async () => {
+    await byItself()
+    expect(entries()).toBe(0)
+    await press('first-month-next')
+    expect(entries()).toBe(1)
+  })
+
+  it('waits with the door until the app under it has started', async () => {
+    await play(
+      [['start', { [PROFILES]: [EXAMPLE], [CREATE]: MADE }, () => byItself(OFFER)]],
+      'start'
+    )
+    setLoading(true)
+    await press('first-month-go')
+    expect(sentTo(CREATE)).toEqual([])
+    expect((byId('first-month-go') as HTMLButtonElement).disabled).toBe(true)
+    setLoading(false)
+    await settle()
+    expect(sentTo(CREATE)).toHaveLength(1)
+    expect(selected).toEqual([[7]])
+  })
+
+  it('closes when it turns out that somebody has a profile of their own', async () => {
+    await byItself()
+    setProfiles([EXAMPLE])
+    await settle()
+    expect(firstMonth()).not.toBeNull()
+    setProfiles([EXAMPLE, { id: 4, name: 'Example Space', created_at: '2027-01-01 09:00:00' }])
+    await settle()
+    expect(firstMonth()).toBeNull()
+  })
+
+  it('keeps its step for a page that loads again, and forgets it at either door', async () => {
+    serverSays({})
+    await byItself(OFFER)
+    expect(keptFirstMonthStep()).toBe(OFFER)
+    await press('first-month-annual')
+    await press('first-month-go')
+    expect(keptFirstMonthStep()).toBeNull()
   })
 })
 

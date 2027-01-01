@@ -99,7 +99,7 @@ import {
   setEntryQueueOwner,
   waitingEntriesOpen,
 } from './core/entryQueue'
-import { firstMonth } from './core/firstMonth'
+import { firstMonth, firstMonthComing, greetFirstVisit } from './core/firstMonth'
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { loadGround } from './core/ground'
 import { dropRowsFromAddress, resolvePageFromHash } from './core/hashRoute.js'
@@ -1215,7 +1215,10 @@ export function App() {
       finishStart()
     } else if (loggedIn || !serverMode) {
       // Client-only (serverless) mode needs no login either: it loads the local/demo profiles and
-      // keeps the saved currentProfileId across reloads.
+      // keeps the saved currentProfileId across reloads. A first visit opens on the example month,
+      // and the app starts under it.
+      if (!serverMode) await greetFirstVisit()
+      if (disposed) return
       if (await startProfiles()) afterProfiles()
     } else {
       // Server mode + no session: the gate renders <LoginScreen/>, so skip the profile and
@@ -1481,6 +1484,7 @@ export function App() {
                 compact={titleShown()}
                 serverMode={serverMode}
                 onCreateAccount={handleLogin}
+                selectProfiles={applyProfileSelection}
               />
             </OnDemand>
           </Show>
@@ -1552,7 +1556,7 @@ export function App() {
     </ChunkBoundary>,
   ]
 
-  return (
+  const app = () => (
     <Show
       when={!isResetRoute}
       fallback={
@@ -1562,7 +1566,7 @@ export function App() {
       }
     >
       <Show
-        when={!_isLoading()}
+        when={!_isLoading() && !firstMonthComing()}
         fallback={
           <Show
             when={bootFailure()}
@@ -1651,7 +1655,11 @@ export function App() {
                 </OnDemand>
                 <Show when={railMode() !== 'drawer' && onExampleData()}>
                   <OnDemand optional>
-                    <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
+                    <ExampleDataBanner
+                      serverMode={serverMode}
+                      onCreateAccount={handleLogin}
+                      selectProfiles={applyProfileSelection}
+                    />
                   </OnDemand>
                 </Show>
                 <GlobalHeaderActions variant="fallback" />
@@ -1835,9 +1843,6 @@ export function App() {
             <Show when={onboardingOpen()}>
               <OnboardingWizard selectProfiles={applyProfileSelection} />
             </Show>
-            <Show when={firstMonth()} keyed>
-              {(FirstMonth) => <FirstMonth selectProfiles={applyProfileSelection} />}
-            </Show>
 
             <ConfirmDialog />
             <LinePaint />
@@ -1852,5 +1857,16 @@ export function App() {
         </Show>
       </Show>
     </Show>
+  )
+
+  return (
+    <>
+      {/* The example month, outside what the app waits for: on a first visit it is there while the app
+          still starts. An app that can't start says why instead. */}
+      <Show when={!bootFailure() && firstMonth()} keyed>
+        {(FirstMonth) => <FirstMonth selectProfiles={applyProfileSelection} />}
+      </Show>
+      {app()}
+    </>
   )
 }

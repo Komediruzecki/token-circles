@@ -36,12 +36,13 @@ forgetFreshNavigation()
 
 // A shared demo link (?demo=high|mid|low) must switch to client-only mode before
 // <App/> reads the storage mode, so do it here — before render().
-applyDemoModeFromUrl()
+// The same tab may have been in the example month: the link is for the demo.
+if (applyDemoModeFromUrl() !== null) keepFirstMonthStep(null)
 
 // The mirror image: a `?plan=` link from the marketing site wants an ACCOUNT, so it switches
 // to server mode instead. Same reason it lives here, and the only reason it needs no reload of
 // its own — <App/> reads the storage mode on the way in.
-applyPlanIntentFromUrl()
+if (applyPlanIntentFromUrl() !== null) keepFirstMonthStep(null)
 
 // Preload the Orbit rail, Orbit add button, and global utility host beside the entry's own
 // start-up rather than waiting until App first renders them. Each owns a ChunkBoundary in App.

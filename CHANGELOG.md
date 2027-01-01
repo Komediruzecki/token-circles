@@ -10,8 +10,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **See a month before you start your own.** With the example data open, "Show me a month" on the Dashboard opens an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end.
-- **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account.
+- **See a month before you start your own.** Your first visit opens on an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end. "Not now" leaves it from any step, and "Show me a month" on the Dashboard opens it again while only the example data is there.
+- **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account. The note over the example data has the same button.
 
 ### Fixed
 
