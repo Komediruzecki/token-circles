@@ -318,3 +318,40 @@ it('refuses a new account on a statement row with the name of a home before stor
   expect(stored).toHaveLength(3)
   expect(stored.find((a) => a.id === 7)?.balance).toBe(230000)
 }, 20_000)
+
+// Enter on a statement's Remove takes that statement away, and the keyboard stays in the list:
+// on the next statement's bank, where a second Enter takes nothing away, and on the file picker
+// once the last one is gone. It fell to the page's body.
+it('keeps the keyboard in the list after Remove, never on another Remove', async () => {
+  const first = new File([STATEMENT], 'first.csv', { type: 'text/csv' })
+  const second = new File([statementOf(HOLIDAY_BOOKINGS)], 'second.csv', { type: 'text/csv' })
+  handFileToImport(first, 'bank-imports')
+  setPage('import')
+  const { default: Import } = await import('../Import')
+  dispose = render(() => <Import />, host)
+  await vi.waitFor(() => {
+    expect(pickers()).toHaveLength(1)
+  })
+  const input = byTestId('bank-file-input') as HTMLInputElement
+  Object.defineProperty(input, 'files', { value: [second], configurable: true })
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  const rows = () => [...host.querySelectorAll<HTMLElement>('[data-test-id="bank-file-row"]')]
+  await vi.waitFor(() => {
+    expect(rows()).toHaveLength(2)
+  })
+  const removeOf = (row: HTMLElement) =>
+    [...row.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Remove')!
+
+  const firstRemove = removeOf(rows()[0])
+  firstRemove.focus()
+  firstRemove.click()
+  expect(rows().map((row) => row.textContent?.includes('second.csv'))).toEqual([true])
+  expect(document.activeElement).toBe(rows()[0].querySelector('select'))
+  expect(document.activeElement?.textContent).not.toBe('Remove')
+
+  const lastRemove = removeOf(rows()[0])
+  lastRemove.focus()
+  lastRemove.click()
+  expect(rows()).toHaveLength(0)
+  expect(document.activeElement).toBe(byTestId('bank-file-input'))
+}, 20_000)

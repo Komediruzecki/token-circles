@@ -46,6 +46,10 @@ All notable changes to Token Circles are documented here. The format is based on
   `createAttempt` only after `createPerson`, so a Save for a new person, cancelled while the person was made, took the
   next form's object: it put its key there, and when its answer was lost that form's Save was refused as a reused key
   and its values went onto the cancelled entry's row. `transactionFormSavesOnce.test.tsx` fails without it.
+- **A statement row's Remove moves focus** (`removeBankRow`, `import/ImportDataEntry.tsx`): to the bank `<select>` of the
+  row now at that place, or of the one before it, and to the file input once the list is empty. The removed row's DOM
+  went with it and focus fell to `<body>`. It never lands on another Remove, so Enter pressed twice takes one file
+  away; the button is `type="button"` too. `importStatementAccount.test.tsx` fails without it.
 
 ## [6.2.1] — 2026-12-27
 
