@@ -25,6 +25,15 @@ All notable changes to Token Circles are documented here. The format is based on
   the form's own button. If the check can't load again, the panel comes back and is read out.
 - **Contact support's dialog takes its own line breaks:** it is drawn inside the sign-in form's footer, which has `nowrap`.
 
+### Packages with a warning, and leftovers of a test run
+
+- **glob 15.0.14 at the root** (was 14.0.6, four warnings, through workbox-build and stylus) and **ws 8.23.4 in the
+  worker** (was 8.21.0, two warnings, through miniflare). Both are overrides, in `package.json` and
+  `pnpm-workspace.yaml`. Neither ships: glob runs while the app is built, ws in the local Worker. glob 15 is a major step,
+  since its last two repairs never came to 14. Over the same built app workbox lists the same files for offline use with both.
+- **`assets/receipts/` is out of the repository:** 291 files of 1 to 35 bytes that an E2E run of June 2026 had left with the
+  retired server. Nothing reads them, and `.gitignore` names the folder.
+
 ### One Back per place in Settings, and the way home from Stripe
 
 - **Entries of the history know each other** (`features/settings/settingsState.tsx`): each Settings entry has a name in `history.state`
