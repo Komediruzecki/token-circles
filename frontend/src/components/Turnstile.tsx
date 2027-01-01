@@ -100,7 +100,7 @@ function loadScript(): Promise<void> {
     s.defer = true
     s.onload = () => {
       // A filter can answer with a page of its own: that is no script either, and worth a next try.
-      finish(window.turnstile ? undefined : new Error('The answer was not Turnstile'))
+      finish(window.turnstile ? undefined : new Error('Failed to load Turnstile'))
     }
     s.onerror = () => {
       finish(new Error('Failed to load Turnstile'))
