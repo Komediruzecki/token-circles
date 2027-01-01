@@ -10,6 +10,8 @@ const EN = {
     session: 'Checking your sign-in with Token Circles.',
     profiles: 'Loading your profiles from Token Circles.',
     device: 'Opening the data saved on this device.',
+    // A device that had none: its database is made, and the example data put in.
+    new: 'Setting up Token Circles on this device.',
     upgrading:
       'Updating the data on this device for the new version. Keep Token Circles open: it finishes by itself.',
     // A part of the app itself, once it is open.

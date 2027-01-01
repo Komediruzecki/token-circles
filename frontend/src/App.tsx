@@ -40,6 +40,7 @@ import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
 import {
+  STORAGE_NEW_EVENT,
   STORAGE_OPENED_EVENT,
   STORAGE_UPGRADE_FAILED_EVENT,
   STORAGE_UPGRADING_EVENT,
@@ -99,7 +100,7 @@ import {
   setEntryQueueOwner,
   waitingEntriesOpen,
 } from './core/entryQueue'
-import { firstMonth } from './core/firstMonth'
+import { firstMonth, firstMonthComing, greetFirstVisit } from './core/firstMonth'
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { loadGround } from './core/ground'
 import { dropRowsFromAddress, resolvePageFromHash } from './core/hashRoute.js'
@@ -176,7 +177,7 @@ import type { Profile } from './types/models'
 const SCREEN_CODE_DEADLINE_MS = 30_000
 
 /** What start-up waits for, as the boot screen says once it has waited a while (BOOT.waiting). */
-type BootStep = 'session' | 'profiles' | 'device' | 'upgrading'
+type BootStep = 'session' | 'profiles' | 'device' | 'new' | 'upgrading'
 
 /**
  * The failures of the profile read that hold start-up on the boot screen, saying why (BootFailure).
@@ -431,9 +432,14 @@ export function App() {
     setBootStep(serverMode ? 'profiles' : 'device')
     setBootFailure({ ...held, error: (event as CustomEvent<unknown>).detail })
   }
+  const onNew = () => {
+    setBootStep('new')
+  }
+  window.addEventListener(STORAGE_NEW_EVENT, onNew)
   window.addEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
   window.addEventListener(STORAGE_UPGRADE_FAILED_EVENT, onUpgradeFailed)
   onCleanup(() => {
+    window.removeEventListener(STORAGE_NEW_EVENT, onNew)
     window.removeEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
     window.removeEventListener(STORAGE_UPGRADE_FAILED_EVENT, onUpgradeFailed)
     stopWaitingForOpen()
@@ -1215,7 +1221,10 @@ export function App() {
       finishStart()
     } else if (loggedIn || !serverMode) {
       // Client-only (serverless) mode needs no login either: it loads the local/demo profiles and
-      // keeps the saved currentProfileId across reloads.
+      // keeps the saved currentProfileId across reloads. A first visit opens on the example month,
+      // and the app starts under it.
+      if (!serverMode) await greetFirstVisit()
+      if (disposed) return
       if (await startProfiles()) afterProfiles()
     } else {
       // Server mode + no session: the gate renders <LoginScreen/>, so skip the profile and
@@ -1481,6 +1490,7 @@ export function App() {
                 compact={titleShown()}
                 serverMode={serverMode}
                 onCreateAccount={handleLogin}
+                selectProfiles={applyProfileSelection}
               />
             </OnDemand>
           </Show>
@@ -1552,7 +1562,7 @@ export function App() {
     </ChunkBoundary>,
   ]
 
-  return (
+  const app = () => (
     <Show
       when={!isResetRoute}
       fallback={
@@ -1562,16 +1572,19 @@ export function App() {
       }
     >
       <Show
-        when={!_isLoading()}
+        when={!_isLoading() && !firstMonthComing()}
         fallback={
           <Show
             when={bootFailure()}
             keyed
             fallback={
-              <OrbitBootScreen
-                waiting={BOOT.waiting(bootStep())}
-                now={bootStep() === 'upgrading'}
-              />
+              <Show when={!firstMonth()}>
+                <OrbitBootScreen
+                  waiting={BOOT.waiting(bootStep())}
+                  now={bootStep() === 'upgrading'}
+                  settingUp={bootStep() === 'new'}
+                />
+              </Show>
             }
           >
             {(failed) => (
@@ -1601,7 +1614,13 @@ export function App() {
             </OnDemand>
           }
         >
-          <Suspense fallback={<OrbitBootScreen label={BOOT.part} waiting={BOOT.waiting('part')} />}>
+          <Suspense
+            fallback={
+              <Show when={!firstMonth()}>
+                <OrbitBootScreen label={BOOT.part} waiting={BOOT.waiting('part')} />
+              </Show>
+            }
+          >
             {/* The shell. While the setup wizard or the example month covers the screen it is inert
                 and unpainted (see .shell in Layout.module.css); both, and the confirm dialog the
                 wizard asks through, sit outside it. */}
@@ -1651,7 +1670,11 @@ export function App() {
                 </OnDemand>
                 <Show when={railMode() !== 'drawer' && onExampleData()}>
                   <OnDemand optional>
-                    <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
+                    <ExampleDataBanner
+                      serverMode={serverMode}
+                      onCreateAccount={handleLogin}
+                      selectProfiles={applyProfileSelection}
+                    />
                   </OnDemand>
                 </Show>
                 <GlobalHeaderActions variant="fallback" />
@@ -1835,9 +1858,6 @@ export function App() {
             <Show when={onboardingOpen()}>
               <OnboardingWizard selectProfiles={applyProfileSelection} />
             </Show>
-            <Show when={firstMonth()} keyed>
-              {(FirstMonth) => <FirstMonth selectProfiles={applyProfileSelection} />}
-            </Show>
 
             <ConfirmDialog />
             <LinePaint />
@@ -1852,5 +1872,16 @@ export function App() {
         </Show>
       </Show>
     </Show>
+  )
+
+  return (
+    <>
+      {/* The example month, outside what the app waits for: on a first visit it is there while the app
+          still starts. An app that can't start says why instead. */}
+      <Show when={!bootFailure() && firstMonth()} keyed>
+        {(FirstMonth) => <FirstMonth selectProfiles={applyProfileSelection} />}
+      </Show>
+      {app()}
+    </>
   )
 }

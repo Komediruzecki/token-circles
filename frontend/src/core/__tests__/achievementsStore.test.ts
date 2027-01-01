@@ -83,8 +83,9 @@ import {
 } from '../achievementsStore'
 import { api } from '../api'
 import { ApiError } from '../apiError'
-import { bumpProfileVersion, setCurrentProfile } from '../appStore'
+import { bumpProfileVersion, setCurrentProfile, setProfiles } from '../appStore'
 import { invalidateAllEntities, invalidateEntity } from '../dataVersions'
+import { DEMO_PROFILE_NAME } from '../demoMode'
 import { openLanguage } from '../language'
 import {
   completeOnboarding,
@@ -878,6 +879,43 @@ describe('what an evaluation read has changed elsewhere', () => {
     followReads()
     await vi.advanceTimersByTimeAsync(5000)
     expect(runs()).toBe(1)
+  })
+})
+
+describe('badges of the example data', () => {
+  const open = (id: number, name: string) => {
+    setProfiles([{ id, name, created_at: '2026-01-01T00:00:00.000Z' }])
+    localStorage.setItem('currentProfileId', String(id))
+  }
+  beforeEach(() => {
+    calls.transactions = [...month(thisMonth)]
+  })
+  afterEach(() => {
+    setProfiles([])
+  })
+
+  it('are kept with the example profile, and no message calls it "your history"', async () => {
+    open(2, DEMO_PROFILE_NAME.mid)
+    const newly = await refreshAchievements()
+    expect(newly.length).toBeGreaterThan(0)
+    expect(saved(0).unlocks).toHaveLength(newly.length)
+    expect(toasts).toEqual([])
+  })
+
+  it('count for nothing on an own profile, which hears about its own', async () => {
+    open(2, DEMO_PROFILE_NAME.mid)
+    await refreshAchievements()
+    open(4, 'Our flat')
+    const newly = await refreshAchievements()
+    expect(newly.length).toBeGreaterThan(0)
+    expect(toasts).toEqual([`${newly.length} badges earned from your history so far.`])
+  })
+
+  it('are announced on an account, whatever its profile is called', async () => {
+    env.mode = 'self-hosted'
+    open(2, DEMO_PROFILE_NAME.mid)
+    await refreshAchievements()
+    expect(toasts).toHaveLength(1)
   })
 })
 

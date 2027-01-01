@@ -61,9 +61,8 @@ test.describe('local-first auth state and Example data banner', () => {
     const banner = page.getByTestId('example-data-banner')
     await expect(banner).toBeVisible()
     await expect(banner).toContainText('Showing example data.')
-    await expect(banner).toContainText('Create a free account to get started.')
-    await expect(banner.locator('button')).toHaveCount(1)
-    await expect(page.getByTestId('example-data-cta')).toHaveText('Create account')
+    // Until there is a profile of their own, both ways on.
+    await expect(banner.locator('button')).toHaveText(['Create account', 'Start with no account'])
 
     // Never shows Logout outside the menu either.
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
@@ -212,13 +211,20 @@ for (const vp of [
         vp.width + 1
       )
 
-      // Its panel holds Create account, a 44 px button, inside the screen.
+      // Its panel holds both ways on, 44 px buttons, inside the screen.
       await toggleData.click()
       const panel = page.getByTestId('example-data-panel')
       await expect(panel).toBeVisible()
+      const start = panel.getByTestId('example-data-start')
+      await expect(start).toHaveText('Start with no account')
       const cta = panel.getByTestId('example-data-cta')
       await expect(cta).toHaveText('Create account')
-      const [panelBox, ctaBox] = await Promise.all([panel.boundingBox(), cta.boundingBox()])
+      const [panelBox, startBox, ctaBox] = await Promise.all([
+        panel.boundingBox(),
+        start.boundingBox(),
+        cta.boundingBox(),
+      ])
+      expect(startBox!.height).toBeGreaterThanOrEqual(44)
       expect(ctaBox!.height).toBeGreaterThanOrEqual(44)
       expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(vp.width)
       const overflow = await page.evaluate(

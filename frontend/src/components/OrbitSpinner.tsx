@@ -44,10 +44,13 @@ export function OrbitSpinner(props: OrbitSpinnerProps) {
 /** After this long, a loading screen says it is still loading and what it waits for. */
 export const STILL_LOADING_MS = 8_000
 
-/** True once STILL_LOADING_MS have passed since the caller was drawn. */
-export function stillLoading(): () => boolean {
+/** Somebody new has never seen the app open, so they read sooner what it waits for. */
+const SETTING_UP_MS = 2_000
+
+/** True once STILL_LOADING_MS, or the time given, have passed since the caller was drawn. */
+export function stillLoading(ms = STILL_LOADING_MS): () => boolean {
   const [slow, setSlow] = createSignal(false)
-  const timer = setTimeout(() => setSlow(true), STILL_LOADING_MS)
+  const timer = setTimeout(() => setSlow(true), ms)
   onCleanup(() => {
     clearTimeout(timer)
   })
@@ -121,13 +124,19 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
  * boot gate and the shell's Suspense fallback. `waiting` says what it waits for, once it has waited
  * STILL_LOADING_MS.
  */
-export function OrbitBootScreen(props: { label?: string; waiting?: string; now?: boolean }) {
+export function OrbitBootScreen(props: {
+  label?: string
+  waiting?: string
+  now?: boolean
+  settingUp?: boolean
+}) {
   const slow = stillLoading()
+  const slowToSetUp = stillLoading(SETTING_UP_MS)
   return (
     <BootFrame test="boot-loader">
       <LoadingOrbit size={64} label={props.label ?? BOOT.preparing} />
       {/* `now`: what it waits for is known to take a while (an upgrade): said at once. */}
-      <Show when={props.now || slow()}>
+      <Show when={props.now || slow() || (props.settingUp && slowToSetUp())}>
         <p
           class={`${styles.bootNote} ${styles.bootLate}`}
           role="status"

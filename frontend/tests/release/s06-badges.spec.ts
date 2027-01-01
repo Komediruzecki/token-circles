@@ -30,8 +30,6 @@ import type { Page, TestInfo } from '@playwright/test'
 import type { Mode, Profile } from './release-fixtures'
 
 const FIRST_BUDGET = /Badge unlocked: First budget\./
-const SUMMARY =
-  /(\d+) badges (?:earned|and your first print|and \d+ prints) from your history so far\./
 
 function firstOfMonth(): string {
   const now = new Date()
@@ -268,7 +266,7 @@ cloudTest.describe('5.16.0 s6 badges [cloud]', () => {
 
 localTest.describe('5.16.0 s6 badges [local]', () => {
   localTest(
-    "6.4 each seeded profile's first load announces one summary, not one toast per badge @release",
+    '6.4 the example profiles keep the badges they earn, and no message calls that your history @release',
     async ({ browser }, testInfo: TestInfo) => {
       testInfo.setTimeout(testInfo.timeout + 180_000)
       // A browser of the case's own, with the recorder in place before the app boots: the first
@@ -313,17 +311,10 @@ localTest.describe('5.16.0 s6 badges [local]', () => {
             .not.toBeNull()
           const count = (await stored(profile.id)) as number
           expect(count, `${profile.name} earns several badges from its history`).toBeGreaterThan(1)
-          // The toast lands after the record is saved: give it a moment, then exactly one.
-          await expect
-            .poll(async () => (await summaries(from)).length, { timeout: 10_000 })
-            .toBeGreaterThan(0)
-          // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window: what is checked is that nothing more arrives in it
+          // A message would land after the record is saved.
+          // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window: what is checked is that nothing arrives in it
           await page.waitForTimeout(2_000)
-          const seen = await summaries(from)
-          expect(seen, `badge toasts on ${profile.name}'s first load`).toHaveLength(1)
-          const match = SUMMARY.exec(seen[0])
-          expect(match, seen[0]).toBeTruthy()
-          expect(Number((match as RegExpExecArray)[1])).toBe(count)
+          expect(await summaries(from), `badge toasts on ${profile.name}'s first load`).toEqual([])
         }
         expect(problems).toEqual([])
       } finally {

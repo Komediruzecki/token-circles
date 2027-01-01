@@ -507,8 +507,22 @@
 /* In the person's own colours a plain ground is dropped, and what was drawn with one went with it. */
 @media (forced-colors: active) {
   .car input {
-    appearance: auto;
-    accent-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .car input:focus-visible {
+    outline-color: Highlight;
+  }
+  .car input::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, Highlight var(--at), CanvasText var(--at));
+  }
+  .car input::-moz-range-track {
+    background: linear-gradient(90deg, Highlight var(--at), CanvasText var(--at));
+  }
+  .car input::-webkit-slider-thumb {
+    background: Highlight;
+  }
+  .car input::-moz-range-thumb {
+    background: Highlight;
   }
   .bar,
   .rule {

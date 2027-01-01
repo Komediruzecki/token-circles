@@ -128,7 +128,7 @@ async function toastsOnTop(page: Page): Promise<number> {
 test("at 390, a badge toast and the history toast cover none of the app's own controls", async ({
   page,
 }) => {
-  // Phones laid the toasts across the top, so on the first run the history toast ("20 badges and
+  // Phones laid the toasts across the top, so on a first run the history toast ("20 badges and
   // 26 prints from your history so far") lay over the menu button for its 9 s, then over each
   // page's own buttons beside it: Views and Refresh, Add account, the period bar once it pins.
   // With the drawer open they lay over its toggle as well.
@@ -141,32 +141,25 @@ test("at 390, a badge toast and the history toast cover none of the app's own co
   await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByTestId('dashboard-period')).toBeVisible()
   const toasts = page.getByRole('region', { name: 'Notifications' })
-  // The demo's first run earns a run of badges at once and says so; wait for that toast, then put
-  // a badge toast beside it, both as core/achievementsStore.ts raises them. The two share a
-  // channel, so the app shows one at a time; both are up here, for the tallest pair.
-  const history = toasts.locator(':scope > *').filter({ hasText: 'from your history so far.' })
-  await expect(history).toBeVisible({ timeout: 30_000 })
-  const said = (await history.innerText()).split('\n')[0].trim()
-  const label = (await history.locator('button').first().innerText()).trim()
-  await page.evaluate(
-    async ({ said, label }) => {
-      const store = (await import('/src/core/toastStore.ts' as string)) as {
-        addToast: (message: string, type: string, opts: unknown) => void
-      }
-      // Up for the whole check: the app takes them down after 9 s.
-      const up = { durationMs: 120_000 }
-      store.addToast(said, 'success', {
-        ...up,
-        channel: 'achievements',
-        action: { label, onClick: () => {} },
-      })
-      store.addToast('Badge unlocked: First budget.', 'success', {
-        ...up,
-        action: { label: 'See badges', onClick: () => {} },
-      })
-    },
-    { said, label }
-  )
+  // The first run on a long history earns a run of badges at once and says so. The example data says
+  // nothing of the kind, so its words are put up here, with a badge toast beside them. The two share
+  // a channel, so the app shows one at a time; both are up here, for the tallest pair.
+  await page.evaluate(async () => {
+    const store = (await import('/src/core/toastStore.ts' as string)) as {
+      addToast: (message: string, type: string, opts: unknown) => void
+    }
+    // Up for the whole check: the app takes them down after 9 s.
+    const up = { durationMs: 120_000 }
+    store.addToast('23 badges and 27 prints from your history so far.', 'success', {
+      ...up,
+      channel: 'achievements',
+      action: { label: 'See my prints', onClick: () => {} },
+    })
+    store.addToast('Badge unlocked: First budget.', 'success', {
+      ...up,
+      action: { label: 'See badges', onClick: () => {} },
+    })
+  })
   await expect(toasts.locator(':scope > *')).toHaveCount(2)
   await settledBox(toasts.locator(':scope > *').last())
 
@@ -221,9 +214,6 @@ for (const width of [800, 1024, 1280]) {
     })
     await expect(page.getByTestId('transactions-header')).toBeVisible({ timeout: 60_000 })
     const toasts = page.getByRole('region', { name: 'Notifications' })
-    await expect(
-      toasts.locator(':scope > *').filter({ hasText: 'from your history so far.' })
-    ).toBeVisible({ timeout: 30_000 })
     await page.evaluate(async () => {
       const store = (await import('/src/core/toastStore.ts' as string)) as ToastStore
       for (const shown of store.toasts()) store.removeToast(shown.id)
@@ -300,12 +290,8 @@ test.describe('at 390, the toasts while the quick add sheet or a form is open', 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
     await expect(page.getByTestId('transactions-header')).toBeVisible({ timeout: 60_000 })
-    // The demo's first run says what it earned from its history. Let it, then take it down, so
-    // only the toasts each check raises are up.
+    // Only the toasts each check raises are up.
     const toasts = page.getByRole('region', { name: 'Notifications' })
-    await expect(
-      toasts.locator(':scope > *').filter({ hasText: 'from your history so far.' })
-    ).toBeVisible({ timeout: 30_000 })
     await page.evaluate(async () => {
       const store = (await import('/src/core/toastStore.ts' as string)) as ToastStore
       for (const shown of store.toasts()) store.removeToast(shown.id)

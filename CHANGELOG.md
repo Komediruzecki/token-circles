@@ -10,11 +10,14 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **See a month before you start your own.** With the example data open, "Show me a month" on the Dashboard opens an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end.
-- **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account.
+- **See a month before you start your own.** Your first visit opens on an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end. "Not now" leaves it from any step, and "Show me a month" on the Dashboard opens it again while only the example data is there.
+- **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account. The note over the example data has the same button.
 
 ### Fixed
 
+- **A slow new device says what it's doing.** If the first start takes longer than two seconds, you read that Token Circles is being set up on this device.
+- **No badge messages over the example data.** "23 badges and 27 prints from your history so far" spoke of an example as your history. The example profiles keep the badges they earn, and your own profile tells you about yours as before.
+- **A new browser no longer says it's updating your data.** That message came up the first time anyone opened the app, when there was nothing to update. It shows only while data of an older version is brought up.
 - **The human check comes back after your network changes.** Move from Wi-Fi to mobile data while you sign in, and the check loads again by itself. When it can't, the form says so once, with a Retry button, and keeps what you typed.
 - **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
 - **The list of what Basic adds no longer has "Cloud sync" on it.** Only the list changes, and your account syncs as before.

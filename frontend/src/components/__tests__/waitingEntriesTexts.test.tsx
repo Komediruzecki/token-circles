@@ -116,10 +116,12 @@ const example = (
   {
     stale = false,
     edits = [],
+    own = false,
     act = async () => {},
   }: {
     stale?: boolean
     edits?: string[]
+    own?: boolean
     act?: () => Promise<unknown>
   } = {}
 ): Scene => [
@@ -128,10 +130,17 @@ const example = (
   async () => {
     storage.stale = stale
     storage.edits = edits
-    setCurrentProfile({ id: 5, name: 'Example Mid Income', is_owner: true } as never)
+    const shown = { id: 5, name: 'Example Mid Income', is_owner: true }
+    setCurrentProfile(shown as never)
+    setProfiles((own ? [shown, { id: 6, name: 'Example Space' }] : [shown]) as never)
     const { ExampleDataBanner } = await import('../ExampleDataBanner')
     await draw(() => (
-      <ExampleDataBanner serverMode={false} onCreateAccount={() => {}} variant={variant} />
+      <ExampleDataBanner
+        selectProfiles={() => {}}
+        serverMode={false}
+        onCreateAccount={() => {}}
+        variant={variant}
+      />
     ))
     await act()
   },
@@ -149,6 +158,11 @@ const EXAMPLES: readonly Scene[] = [
     stale: true,
     edits: ['A-CHANGE', 'B-CHANGE', 'C-CHANGE'],
     act: refresh,
+  }),
+  example('the example beside an own profile', 'bar', { own: true }),
+  example('the example on a phone, beside an own profile', 'strip', {
+    own: true,
+    act: () => press('example-data-toggle'),
   }),
   example('the example on a phone', 'strip', { act: () => press('example-data-toggle') }),
   example('an older example on a phone', 'strip', {
@@ -264,9 +278,19 @@ describe('entries that wait, word for word', () => {
 describe('the example data, word for word', () => {
   it.each([
     [
-      'the example',
+      'the example beside an own profile',
       ['Showing example data.', 'Create a free account to get started.', 'Create account'],
     ],
+    [
+      'the example on a phone, beside an own profile',
+      [
+        'Example data',
+        'Example data',
+        'This is example data, made up so you can try every page. Create an account to start on your own.',
+        'Create account',
+      ],
+    ],
+    ['the example', ['Showing example data.', 'Create account', 'Start with no account']],
     [
       'an older example',
       [
@@ -274,18 +298,26 @@ describe('the example data, word for word', () => {
         'Newer example data is ready.',
         'Refresh example data',
         'Create account',
+        'Start with no account',
       ],
     ],
     [
       'an older example, being refreshed',
-      ['Showing example data.', 'Newer example data is ready.', 'Refreshing…', 'Create account'],
+      [
+        'Showing example data.',
+        'Newer example data is ready.',
+        'Refreshing…',
+        'Create account',
+        'Start with no account',
+      ],
     ],
     [
       'the example on a phone',
       [
         'Example data',
         'Example data',
-        'This is example data, made up so you can try every page. Create an account to start on your own.',
+        'This is example data, made up so you can try every page.',
+        'Start with no account',
         'Create account',
       ],
     ],
@@ -294,9 +326,10 @@ describe('the example data, word for word', () => {
       [
         'Example data, newer data ready',
         'Example data',
-        'This is example data, made up so you can try every page. Create an account to start on your own.',
+        'This is example data, made up so you can try every page.',
         'Newer example data is ready.',
         'Refresh example data',
+        'Start with no account',
         'Create account',
       ],
     ],

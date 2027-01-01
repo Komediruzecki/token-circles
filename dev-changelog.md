@@ -25,6 +25,23 @@ All notable changes to Token Circles are documented here. The format is based on
 - **The app's keys sleep under the month** (`appShellHidden` in `App.tsx`), as they do behind the boot screen.
 - **The back gesture undoes a step** (`core/historyStep.ts`, an entry a step), and from the first one it closes the month.
 - **`formatDate(…, 'dayMonthLong')`** writes "4 January", and Croatian's "4. siječnja".
+- **It opens by itself on a browser's first visit** (`core/firstVisit.ts`), which is one with no stored mode, profile, example mark or
+  decided setup, no local database, and no page or mail link in the address. What can't be read counts as an earlier visit. Nothing is
+  stored to keep it from coming again: the start that goes on under it puts the example data in, and that ends the first visit.
+- **The app starts under it.** The month stands outside what waits for the start (`App.tsx`), and the boot screen stays until it is there, so
+  the Dashboard never shows first. Start with no account waits for the start to end. An app that can't start shows why instead of the month.
+- **A page that loads again goes on at the step it was on** (sessionStorage), since a phone puts a tab away and loads it anew. A link to a
+  page or a demo, opened in that tab, comes first. Screens that don't load within five seconds are not waited for.
+- **`ExampleDataBanner` has Start with no account** as its main button until there is a profile of one's own.
+
+### What a new visitor reads
+
+- **`STORAGE_UPGRADING_EVENT` is sent only when there is an older database** (`core/storage/idb.ts`). The browser makes a new one through the
+  same upgrade step, from version 0, so every first start said "Updating the data on this device for the new version". A new database that
+  can't be made fails as `stalled`, not as an update that stopped partway.
+- **`STORAGE_NEW_EVENT`** is the other half: the boot screen then waits two seconds instead of eight, and says that the device is set up.
+- **Badges of an example profile are counted and kept, not announced** (`core/achievementsStore.ts`), on a device without an account only.
+  Each profile has a record of its own (`achievements:<id>`), so none of them count for an own profile.
 
 ### The human check loads again after a network change
 

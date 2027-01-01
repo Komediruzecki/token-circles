@@ -124,4 +124,22 @@ describe('an upgrade step that fails with a plain error', () => {
     expect((await db.getAll('transaction_sources')).length).toBe(1)
     db.close()
   }, 60_000)
+
+  it('is no update that stopped where the database is made for the first time', async () => {
+    vi.spyOn(IDBDatabase.prototype, 'createObjectStore').mockImplementationOnce(() => {
+      throw new TypeError('Sample plain error as the database is made')
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const heard = vi.fn()
+    window.addEventListener(STORAGE_UPGRADE_FAILED_EVENT, heard)
+    const tab = await loadTab()
+    const failed = await tab.databaseOpen().then(
+      () => null,
+      (error: unknown) => error
+    )
+    window.removeEventListener(STORAGE_UPGRADE_FAILED_EVENT, heard)
+    expect((failed as { reason?: unknown } | null)?.reason).toBe('stalled')
+    expect(heard).not.toHaveBeenCalled()
+    ;(await tab.getDB()).close()
+  }, 60_000)
 })

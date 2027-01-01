@@ -12,15 +12,20 @@
  * "Refresh example data", which replaces the example profiles and nothing else. If the person
  * changed them, it asks first and says what goes.
  *
+ * Until there is a profile of one's own, both lead to it: Start with no account opens one, empty, in
+ * this browser (features/firstMonth/doors.ts), and Create account stands beside it.
+ *
  * On a phone the strip has room for one control beside the four 44 px icon buttons at 360 px, so
- * it is an "Example data" button that opens a small panel: what this is, Create account, and
+ * it is an "Example data" button that opens a small panel: what this is, the ways on, and
  * Refresh example data when there is newer data.
  */
 import { createResource, createSignal, onCleanup, Show } from 'solid-js'
 import { formatList } from '../../../shared/i18n/format'
+import { toast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { isExampleProfileName } from '../core/demoMode'
+import { startOwnProfile } from '../features/firstMonth/doors'
 import { EXAMPLE_DATA } from './exampleData.messages'
 import styles from './ExampleDataBanner.module.css'
 import type { Component } from 'solid-js'
@@ -33,6 +38,8 @@ export interface ExampleDataBannerProps {
   readonly serverMode: boolean
   /** Moves the device into account mode and reloads onto the sign-in / sign-up screen. */
   readonly onCreateAccount: () => void
+  /** Opens profiles the way the rest of the app does (App.tsx). */
+  readonly selectProfiles: (ids: number[]) => void
   /** `'strip'` embeds into the 44 px phone top bar beside the menu button; `'bar'` sits in `<main>`. */
   readonly variant?: 'bar' | 'strip'
   /** In `'strip'` mode, hides the text label while the scrolled page title occupies the left side. */
@@ -72,6 +79,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
     { initialValue: false }
   )
   const stale = () => staleRead.latest
+  const nothingOwn = () => state.profiles.every(({ name }) => isExampleProfileName(name))
   const [busy, setBusy] = createSignal(false)
   const [open, setOpen] = createSignal(false)
   let root: HTMLDivElement | undefined
@@ -83,6 +91,18 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
     try {
       if (!(await refreshExampleData())) setBusy(false)
     } catch {
+      setBusy(false)
+    }
+  }
+
+  const start = async () => {
+    if (busy()) return
+    setBusy(true)
+    try {
+      await startOwnProfile(props.selectProfiles)
+    } catch {
+      toast(EXAMPLE_DATA.notStarted, 'error')
+    } finally {
       setBusy(false)
     }
   }
@@ -111,6 +131,17 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
     document.removeEventListener('keydown', onKey)
   })
 
+  const startButton = (cls: string) => (
+    <button
+      type="button"
+      class={cls}
+      data-test-id="example-data-start"
+      disabled={busy()}
+      onClick={() => void start()}
+    >
+      {EXAMPLE_DATA.start}
+    </button>
+  )
   const refreshButton = (cls: string) => (
     <button
       type="button"
@@ -138,16 +169,18 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
               <span class={styles.dot} aria-hidden="true" />
               <p class={styles.text}>
                 <strong class={styles.lead}>{EXAMPLE_DATA.showing}</strong>{' '}
-                <span class={styles.detail}>
-                  {stale() ? EXAMPLE_DATA.newer : EXAMPLE_DATA.getStarted}
-                </span>
+                <Show when={stale() || !nothingOwn()}>
+                  <span class={styles.detail}>
+                    {stale() ? EXAMPLE_DATA.newer : EXAMPLE_DATA.getStarted}
+                  </span>
+                </Show>
               </p>
             </div>
             <div class={styles.actions}>
               <Show when={stale()}>{refreshButton(styles.secondary)}</Show>
               <button
                 type="button"
-                class={styles.cta}
+                class={nothingOwn() ? styles.secondary : styles.cta}
                 data-test-id="example-data-cta"
                 onClick={() => {
                   props.onCreateAccount()
@@ -155,6 +188,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
               >
                 {EXAMPLE_DATA.createAccount}
               </button>
+              <Show when={nothingOwn()}>{startButton(styles.cta)}</Show>
             </div>
           </div>
         }
@@ -187,14 +221,17 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
           </button>
           <Show when={open()}>
             <div id="example-data-panel" class={styles.panel} data-test-id="example-data-panel">
-              <p class={styles.panelText}>{EXAMPLE_DATA.about}</p>
+              <p class={styles.panelText}>
+                {nothingOwn() ? EXAMPLE_DATA.aboutStart : EXAMPLE_DATA.about}
+              </p>
               <Show when={stale()}>
                 <p class={styles.panelText}>{EXAMPLE_DATA.newer}</p>
                 {refreshButton(styles.panelSecondary)}
               </Show>
+              <Show when={nothingOwn()}>{startButton(styles.panelCta)}</Show>
               <button
                 type="button"
-                class={styles.panelCta}
+                class={nothingOwn() ? styles.panelSecondary : styles.panelCta}
                 data-test-id="example-data-cta"
                 onClick={() => {
                   close()

@@ -30,7 +30,12 @@ function mount(variant: 'bar' | 'strip') {
   document.body.appendChild(host)
   dispose = render(
     () => (
-      <ExampleDataBanner serverMode={false} onCreateAccount={() => undefined} variant={variant} />
+      <ExampleDataBanner
+        selectProfiles={() => {}}
+        serverMode={false}
+        onCreateAccount={() => undefined}
+        variant={variant}
+      />
     ),
     host
   )
@@ -62,7 +67,7 @@ describe('Refresh example data', () => {
     mount('bar')
     await flush()
     expect(refreshButton()).toBeNull()
-    expect(host.textContent).toContain('Create a free account to get started.')
+    expect(host.textContent).not.toContain('Newer example data is ready.')
   })
 
   it('is offered beside Create account in the bar when the data is older', async () => {
