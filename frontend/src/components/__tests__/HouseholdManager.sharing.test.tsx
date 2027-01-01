@@ -10,6 +10,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
+import { invalidateEntity } from '../../core/dataVersions'
 import { removeToast, toasts } from '../../core/toastStore'
 import HouseholdManager from '../HouseholdManager'
 import { choicesOf } from '../lineForm/testing'
@@ -335,6 +336,72 @@ describe('telling look-alike households apart (H-S4)', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(document.activeElement).not.toBe(byTestId('household-box-10'))
+  })
+
+  describe('when the list comes late', () => {
+    /** Settings on screen, and a list of households that answers when told to. */
+    const openLate = (link: string) => {
+      const answers: (() => void)[] = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const raw =
+            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+          const url = new URL(raw, 'http://localhost')
+          if (url.pathname === '/api/households') {
+            await new Promise<void>((resolve) => answers.push(resolve))
+            return respond(TWINS)
+          }
+          if (url.pathname === '/api/transfers/balances')
+            return respond({ balances: [], groups: [] })
+          return respond({ error: 'not stubbed' }, 404)
+        })
+      )
+      setPage('settings')
+      history.replaceState(null, '', link)
+      dispose = render(() => <HouseholdManager profiles={[OWN]} />, host)
+      return {
+        answerAll: () => {
+          answers.splice(0).forEach((answer) => {
+            answer()
+          })
+        },
+      }
+    }
+
+    it('leaves the focus with somebody who is typing by then', async () => {
+      const list = openLate('#settings?household=10')
+      const name = byTestId('household-create-name') as HTMLInputElement
+      name.focus()
+      name.value = 'Example'
+      list.answerAll()
+      await vi.waitFor(() => {
+        expect(byTestId('household-box-10')).not.toBeNull()
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(document.activeElement).toBe(name)
+
+      // And it stays there: the link had its turn.
+      name.blur()
+      invalidateEntity('households')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      list.answerAll()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(document.activeElement).not.toBe(byTestId('household-box-10'))
+    })
+
+    it('follows the newer of two links', async () => {
+      const list = openLate('#settings?household=10')
+      history.replaceState(null, '', '#settings?household=9')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      await vi.waitFor(() => {
+        expect(byTestId('household-create-name')).not.toBeNull()
+      })
+      list.answerAll()
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(byTestId('household-box-9'))
+      })
+    })
   })
 })
 

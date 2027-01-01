@@ -12,6 +12,7 @@ import { bumpProfileVersion, getProfileVersion, useAppState } from '../core/appS
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
+import { isEditableTarget } from '../core/domFocus'
 import { takeHashParam } from '../core/hashRoute'
 import { keyedRows } from '../core/keyedRows'
 import { slots, withSlots } from '../core/richText'
@@ -163,8 +164,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const householdReads = inTurn()
   const inviteReads = inTurn()
-  const loadHouseholds = async () => {
-    if (!isCloud()) return
+  /** Says whether the list of households was read. */
+  const loadHouseholds = async (): Promise<boolean> => {
+    if (!isCloud()) return false
+    let read = false
     const mayShowHouseholds = householdReads()
     const mayShowInvites = inviteReads()
     const [householdsRes, incomingRes] = await Promise.allSettled([
@@ -175,6 +178,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       try {
         const data = (await householdsRes.value.json()) as HouseholdSummary[]
         if (mayShowHouseholds()) setHouseholds(Array.isArray(data) ? data : [])
+        read = true
       } catch {
         /* non-critical */
       }
@@ -187,6 +191,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         /* non-critical */
       }
     }
+    return read
   }
 
   const balanceReads = inTurn()
@@ -274,8 +279,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     const req = ++focusReq
     // The page may have stayed mounted since before the join: load the members afresh, so the
     // person who just joined is there to remove, and focus the household once they are in.
-    void loadHouseholds().then(() => {
+    void loadHouseholds().then((read) => {
       if (req !== focusReq) return
+      // Gone, or never this person's: nothing to wait for.
+      if (read && !households().some((h) => h.id === id)) return
       if (window.location.hash.replace(/^#/, '').split('?')[0] !== 'settings') return
       setFocusHouseholdId(id)
     })
@@ -305,6 +312,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       if (!box) return
       const container = box.closest<HTMLElement>('[data-page-container="settings"]')
       if (container && (!onSettings || container.style.display === 'none')) return
+      // The list came late, and the person is typing by now.
+      if (isEditableTarget(document.activeElement)) {
+        setFocusHouseholdId(null)
+        return
+      }
       box.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
       box.focus({ preventScroll: true })
       setFocusHouseholdId(null)
