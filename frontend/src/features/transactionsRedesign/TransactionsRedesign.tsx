@@ -505,8 +505,11 @@ export default function TransactionsRedesign() {
     fixing: string | null
   }
   let createAttempt: CreateAttempt = { key: null, landedRow: null, fixing: null }
-  /** The open edit was sent before: with no answer, nobody knows whether its row has those values. */
-  let editSent = false
+  /**
+   * The open edit, and whether it was sent before: with no answer, nobody knows whether its row has
+   * those values. Replaced with each form, as `createAttempt` is.
+   */
+  let editAttempt = { sent: false }
 
   /** What the form saves next is another entry, with its own key and landed row. */
   const forgetCreate = () => {
@@ -528,6 +531,7 @@ export default function TransactionsRedesign() {
     // Bound to the form that starts this Save, before its first await: cancelling and opening
     // another entry swaps `createAttempt`, so late answers here never leak into the next form.
     const attempt = createAttempt
+    const edit = editAttempt
     const mode = drawerMode()
     const editingRow = mode === 'edit' ? drawerTx() : null
     const txId = editingRow ? editingRow.id : null
@@ -623,8 +627,8 @@ export default function TransactionsRedesign() {
         let savedId: number
         if (txId !== null) {
           savedId = txId
-          const again = editSent
-          editSent = true
+          const again = edit.sent
+          edit.sent = true
           await updateRow(savedId, again)
         } else {
           const fixing = attempt.fixing
@@ -857,7 +861,7 @@ export default function TransactionsRedesign() {
     accountToPreselect = false
     setDrawerTx(tx)
     openedRow = tx
-    editSent = false
+    editAttempt = { sent: false }
     txForm.reset(transactionValues(tx))
     setFormTags(tx.tags ?? [])
     formTagIdsAtOpen = (tx.tags ?? []).map((t) => t.id)
