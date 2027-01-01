@@ -1,0 +1,285 @@
+/* The two cards at the end of the example month, and the button under them. */
+
+.cards {
+  display: grid;
+  gap: 12px;
+}
+.card {
+  padding: 4px 16px 14px;
+  border: var(--line-circle) solid var(--border-field);
+  border-radius: 20px;
+  cursor: pointer;
+}
+/* The chosen one: a stronger line, a step of the theme's ink on its ground, and its button filled. */
+.card[data-chosen] {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 0.5px var(--text);
+  background: color-mix(in oklab, var(--raise) 8%, transparent);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.head b {
+  flex: 1;
+  font: 500 24px/1.1 var(--font-display);
+}
+.head span {
+  font: 500 20px/1.1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.head input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  appearance: none;
+  border: var(--line-circle) solid var(--text-secondary);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.head input:checked {
+  border-color: var(--text);
+  background: radial-gradient(circle, var(--text) 0 5px, transparent 5.6px);
+}
+.head input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.free,
+.paid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.free {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.dated {
+  margin: -6px 0 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: right;
+}
+.paid li {
+  scroll-margin-block: 60px 130px;
+  border-top: 1px solid var(--border);
+}
+.paid button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+.paid button > span {
+  flex: 1;
+  min-width: 0;
+}
+.paid button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.paid small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.paid i {
+  flex: none;
+  display: grid;
+  color: var(--primary-text);
+}
+.paid .turn {
+  color: var(--text-secondary);
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+.paid button[aria-expanded='true'] .turn {
+  transform: rotate(180deg);
+}
+.shown:not([hidden]) {
+  padding: 4px 0 16px;
+  cursor: default;
+}
+
+.pay {
+  display: flex;
+  margin-top: 6px;
+}
+.pay label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 38px;
+  text-align: center;
+}
+.pay input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pay label:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.note {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+}
+.note span {
+  display: block;
+}
+.failed {
+  margin: 0 0 10px;
+  color: var(--danger-text);
+  font-size: 14px;
+  text-align: center;
+}
+.go {
+  width: 100%;
+  min-height: var(--button);
+  padding: 8px 20px;
+  font-size: 18px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.go:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+@media (max-height: 690px) {
+  .cards {
+    gap: 8px;
+  }
+  .card {
+    padding: 0 14px 8px;
+  }
+  .head {
+    min-height: 44px;
+  }
+  .head b {
+    font-size: 21px;
+  }
+  .head span {
+    font-size: 18px;
+  }
+  .free {
+    gap: 3px 12px;
+    font-size: 14px;
+  }
+  .paid button {
+    min-height: 46px;
+    padding-block: 3px;
+    font-size: 15px;
+  }
+  .paid small {
+    font-size: 13px;
+  }
+  .note {
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 349.98px) {
+  .free {
+    gap: 3px 8px;
+    font-size: 13px;
+  }
+  .paid button {
+    gap: 10px;
+    font-size: 14px;
+  }
+  .pay label {
+    padding-inline: 8px;
+  }
+  .paid .limit {
+    display: none;
+  }
+}
+@media (min-width: 350px) {
+  .paid .short {
+    display: none;
+  }
+}
+
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) {
+  .card {
+    padding-inline: 22px;
+  }
+  .note,
+  .failed {
+    text-align: left;
+  }
+  .go {
+    width: auto;
+    min-width: 320px;
+  }
+}
+
+/* A laptop: both cards and the button in one view. */
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) and (max-height: 800px) {
+  .cards {
+    gap: 8px;
+  }
+  .card {
+    padding-block: 0 10px;
+  }
+  .paid button {
+    min-height: 50px;
+  }
+}
+
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) and (max-height: 539.98px) {
+  .cards {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+  .card {
+    padding: 0 14px 8px;
+  }
+  .free {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 4px;
+  }
+  .go {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paid .turn {
+    transition: none;
+  }
+}

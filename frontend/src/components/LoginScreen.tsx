@@ -9,6 +9,7 @@ import { FORGOT_PASSWORD, hashRouteName } from '../core/hashRoute'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
 import { clearLocalSetupPending } from '../core/onboardingFlag'
 import { slots, withSlots } from '../core/richText'
+import { takeSignUpFirst } from '../core/signUpFirst'
 import { setStorageMode } from '../core/storage/storageFactory'
 import { useVisualViewportHeight } from '../core/visualViewport'
 import {
@@ -73,7 +74,9 @@ export default function LoginScreen() {
   // #forgot-password opens the screen on the form that sends a reset link: the Reset password
   // button of the "already has an account" mail links there.
   const forgotInHash = () => hashRouteName(window.location.hash) === FORGOT_PASSWORD
-  const [mode, setMode] = createSignal<SignInMode>(forgotInHash() ? 'forgot' : 'login')
+  const [mode, setMode] = createSignal<SignInMode>(
+    takeSignUpFirst() ? 'register' : forgotInHash() ? 'forgot' : 'login'
+  )
   const [notice, setNotice] = createSignal<Notice | null>(null)
   const noticeWords = () => {
     const now = notice()

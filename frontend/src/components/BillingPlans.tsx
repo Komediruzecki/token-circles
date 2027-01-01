@@ -4,6 +4,7 @@ import { formatMoney, formatNumber } from '../../../shared/i18n/format'
 import { language } from '../../../shared/i18n/languages'
 import { withinTime } from '../core/loadFailure'
 import { highlightedPlan, setHighlightedPlan } from '../core/planIntent'
+import { takePlanInterval } from '../core/planInterval'
 import { WORDS } from '../core/words.messages'
 import { FigureBar } from './Figure'
 import { PLANS } from './plans.messages'
@@ -132,7 +133,10 @@ export default function BillingPlans(props: {
   const [priceLists, setPriceLists] = createSignal<{ path: string; publishedAt: string }[]>([])
   const [notices, setNotices] = createSignal<{ beta?: string; fairUse?: string }>({})
   const [failed, setFailed] = createSignal(false)
-  const [interval, setInterval] = createSignal<'monthly' | 'annual'>('monthly')
+  const [interval, setInterval] = createSignal<'monthly' | 'annual'>(
+    // Yearly chosen with the plan, before there was an account.
+    takePlanInterval() ?? 'monthly'
+  )
   const myInterval = (): 'monthly' | 'annual' | null => {
     const i = props.currentInterval?.()
     return i === 'monthly' || i === 'annual' ? i : null

@@ -8,6 +8,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **See a month before you start your own.** With the example data open, "Show me a month" on the Dashboard opens an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end.
+- **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account.
+
 ### Fixed
 
 - **The human check comes back after your network changes.** Move from Wi-Fi to mobile data while you sign in, and the check loads again by itself. When it can't, the form says so once, with a Retry button, and keeps what you typed.

@@ -97,6 +97,7 @@ import {
   monthHasEntries,
   takeWeekOneMonth,
 } from '../dashboardMonth'
+import MonthChip from '../firstMonth/MonthChip'
 import { addHomeValue } from '../netWorthHome'
 import { missedBills, primeActivityBills, refreshActivityFeeds } from './activityStore'
 import { DASHBOARD } from './dashboard.messages'
@@ -1619,6 +1620,7 @@ export default function DashboardRedesign() {
         widgetsAtDefaults={widgetsAreDefault()}
         billEditor={billEditor}
       />
+      <MonthChip />
 
       <Show when={activeTag()}>
         {(tag) => (

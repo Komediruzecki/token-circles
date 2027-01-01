@@ -15,6 +15,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { wantPlanInterval } from '../../core/planInterval'
 import BillingPlans from '../BillingPlans'
 
 const PLANS = {
@@ -246,5 +247,23 @@ describe('accounts with no subscription to switch', () => {
     toggle('Annual').click()
 
     expect(byTestId('switch-to-annual')).toBeNull()
+  })
+})
+
+describe('an interval chosen before there was an account', () => {
+  const upgrade = () =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Upgrade')!
+
+  it('is the one the page opens on, once', async () => {
+    wantPlanInterval('annual')
+    await mount()
+    upgrade().click()
+    expect(upgraded).toEqual([{ id: 'advanced', interval: 'annual' }])
+
+    dispose?.()
+    host.remove()
+    await mount()
+    upgrade().click()
+    expect(upgraded.at(-1)).toEqual({ id: 'advanced', interval: 'monthly' })
   })
 })

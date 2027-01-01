@@ -9,6 +9,21 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### "One month": an example month to turn, and two ways into one's own
+
+- **`features/firstMonth`, a chunk of its own.** `month.ts` holds the made-up month in cents and every sum the screens show; `turn.ts` how
+  the ring turns (one turn is one stop); `MonthRing.tsx` draws it in SVG with the theme's tokens. `core/firstMonth.ts` is all the entry
+  chunk knows of it: the screens count as open only once their chunk is here, so the shell is never inert for something that didn't load.
+- **The car's answers stand in a table** of eight prices, which `month.test.ts` works out again with `shared/carCosts`, at every step of the
+  slider, to within a euro. The whole model would be a second download for one question.
+- **Prices and limits come from `GET /api/plans`** (`prices.ts`), the dated price included, so who sees it is decided where it is for the
+  Plans page. Until it answers, and when it can't be reached, constants stand in that `prices.test.ts` holds to `worker/src/plans.ts`.
+- **Start with no account** (`doors.ts`) makes the profile the way the profile menu does and counts it as setup's decision. The examples stay
+  in the profile menu. **Get Basic** keeps the plan (`planIntent.ts`) and now also how it is paid (`planInterval.ts`), which Billing opens
+  on once, and the sign-in screen opens on Create account (`signUpFirst.ts`).
+- **The back gesture undoes a step** (`core/historyStep.ts`, an entry a step), and from the first one it closes the month.
+- **`formatDate(…, 'dayMonthLong')`** writes "4 January", and Croatian's "4. siječnja".
+
 ### The human check loads again after a network change
 
 - **Turnstile's script is asked for up to three times** (`components/Turnstile.tsx`), with `FIRST_RETRY_MS` and twice that between the

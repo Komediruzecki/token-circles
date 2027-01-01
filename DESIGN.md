@@ -560,6 +560,33 @@ beside the Holdings heading.
   after every change. What the page counts is not a view, so the filter by a tag has a button of its own
   beside it, lit while a tag is chosen.
 
+### Today: the example month
+
+"One month" is a screen of its own over the app (`features/firstMonth`): an example month to turn day by day,
+a screen for each thing the app answers on the way, and at its end a month of one's own. The owner picked it
+from two moving designs, because it shows the app itself and the Dashboard after it has the same ring.
+
+- **The ring is the month,** in the shape of the Dashboard's Monthly budget: its days run round the orbit, and
+  the band inside is what is left to spend. The band goes from `--ring-a` to `--ring-b` on `--ring-track`, as the
+  app's other rings do. On the page's ground the track is 55% of itself with a little of `--orbit`, because there is no card under it. A
+  car's share of the pay is `--expense`.
+- **One turn, one stop.** However far a finger turns the ring, it goes to the next stop or the one before, and
+  gives a little past it. A tap goes to the stop nearest to it, a swipe or an arrow key one step, the back
+  gesture one step back. The ring is a slider for a screen reader, which hears the day and what is left.
+- **Warm is the next bill due,** and on the last day what was kept. That second one is an exception the owner
+  picked: in a chart kept is `--kept`, and its strings are, apart from the month that has just ended.
+- **Sizes off the ramp,** because the screen holds one sentence and one figure: the title is 28 to 35 px on a
+  phone and up to 62 px on a wide screen, the figure in the ring 11% of the ring's width.
+- **Paper in every theme:** the example mail, the receipt and Claude's answer are light with dark print, since
+  they stand for things that come from outside the app.
+- **The ring never lies under anything.** It takes the room that the title and the rows leave, and its dot, its
+  arrows and its bills stay a finger's size however large it is. On a phone the screen has the theme's light
+  without the edge the ground draws in that corner, which would stand behind "Not now".
+- **It rocks twice and then rests.** The dot shows which way it goes, 1.3 s after the screen opens and once more.
+  Under reduced motion nothing moves, and every step is simply there.
+- **The way back in** is one pill in the Dashboard's flow, "Show me a month", while only the example data is
+  there. Its cross hides it for good.
+
 ## 8. Motion
 
 Motion explains something or it does not ship. CSS transitions or the Web Animations API only; no
@@ -871,3 +898,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-25 | The app's line and bar charts are drawn with strings (`LineChart`, `BarChart`, Analytics, Tags, the calculators)     | The owner: the red and green lines with dots are "plain/basic and all apps have it ugly like that". They picked Strings out of four drawings                                                     |
 | 2026-12-25 | Cards have a dialog's three shades, one step under it, and small things in a card have no outline                    | The owner found a form's ground richer than the app's. The cards were 19 to 24% darker than the dialogs with up to 40% less colour, and boxes cut both up                                        |
 | 2026-12-25 | With a dialog open, news waits until it is shut; other messages stand clear of its title and its cross               | On a phone a message covered the name and the cross of a tall sheet; at the bottom it covered the buttons                                                                                        |
+| 2027-01-01 | An example month to turn day by day shows the app, with the Dashboard's own ring                                     | The owner, out of two moving designs: "it shows the app itself, and the Dashboard after it has the same ring"                                                                                    |

@@ -99,6 +99,7 @@ import {
   setEntryQueueOwner,
   waitingEntriesOpen,
 } from './core/entryQueue'
+import { firstMonth } from './core/firstMonth'
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { loadGround } from './core/ground'
 import { dropRowsFromAddress, resolvePageFromHash } from './core/hashRoute.js'
@@ -309,11 +310,11 @@ export function App() {
   // works regardless of storage mode or session.
   const isResetRoute = window.location.hash.slice(1).split('?')[0] === 'reset-password'
   const activePage = () => state.page
-  // The setup wizard covers the whole screen, and the document behind it would still scroll under
-  // a wheel or a finger on the wizard. Held for as long as it is open, and let go when the App
-  // closes with it open.
+  // The setup wizard covers the whole screen, as the example month does, and the document behind it
+  // would still scroll under a wheel or a finger on it. Held for as long as one is open, and let go
+  // when the App closes with it open.
   createEffect(() => {
-    if (onboardingOpen()) onCleanup(lockDocumentScroll())
+    if (onboardingOpen() || firstMonth()) onCleanup(lockDocumentScroll())
   })
   // The person's first entry of their own in local-first: the browser is asked to keep the data,
   // and an iPhone's Safari tab hears about the Home Screen (core/ownEntries.ts).
@@ -1600,12 +1601,12 @@ export function App() {
           }
         >
           <Suspense fallback={<OrbitBootScreen label={BOOT.part} waiting={BOOT.waiting('part')} />}>
-            {/* The shell. While the setup wizard covers the screen it is inert and unpainted
-                (see .shell in Layout.module.css); the wizard and the confirm dialog it asks
-                through sit outside it. */}
+            {/* The shell. While the setup wizard or the example month covers the screen it is inert
+                and unpainted (see .shell in Layout.module.css); both, and the confirm dialog the
+                wizard asks through, sit outside it. */}
             <div
               class={layoutStyles.shell}
-              inert={onboardingOpen()}
+              inert={onboardingOpen() || firstMonth() !== null}
               data-test-id="app-shell"
               data-rail={railMode()}
             >
@@ -1832,6 +1833,9 @@ export function App() {
 
             <Show when={onboardingOpen()}>
               <OnboardingWizard selectProfiles={applyProfileSelection} />
+            </Show>
+            <Show when={firstMonth()} keyed>
+              {(FirstMonth) => <FirstMonth selectProfiles={applyProfileSelection} />}
             </Show>
 
             <ConfirmDialog />
