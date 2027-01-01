@@ -122,7 +122,7 @@ export default function Offer(props: OfferProps) {
 
   return (
     <div class={styles.cards} role="group" aria-label={M.plan}>
-      <Card plan="free" name={M.free} price={price(0)}>
+      <Card plan="free" name={M.freePlan} price={price(0)}>
         <ul class={styles.free}>
           <li>{M.freeStatements}</li>
           <li>{M.freeBills}</li>

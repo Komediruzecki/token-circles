@@ -7,6 +7,7 @@ import { monthName } from '../../../../shared/dateFormat'
 import { formatNumber } from '../../../../shared/i18n/format'
 import { iconSvgByKey } from '../../components/CategoryIcon'
 import { LogoMark } from '../../components/Logo'
+import { slots, withSlots } from '../../core/richText'
 import { FIRST_MONTH as M } from './firstMonth.messages'
 import { dayName, exact, percent, whole } from './format'
 import {
@@ -169,8 +170,9 @@ export function CarQuestion(props: { price: number; onPrice: (price: number) => 
   return (
     <div class={styles.car}>
       <label for={id}>
-        {M.carFor}
-        <b>{whole(props.price * 100)}</b>
+        {withSlots(M.carFor(slots('price')), {
+          price: () => <b>{whole(props.price * 100)}</b>,
+        })}
       </label>
       <input
         id={id}

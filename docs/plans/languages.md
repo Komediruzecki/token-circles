@@ -88,7 +88,8 @@ In the way:
    and a new password, with what the API says of those (`shared/signInSchema.ts`, `reauth.ts`,
    `confirmLinkSignIn.ts`). And the questions setup and the circles ask, with About this space in
    Settings, where their answers are, and what is wrong with a profile's name
-   (`shared/profileSchema.ts`). And setup itself. Getting started has moved with its steps (`shared/orientation.ts`), which the day-7
+   (`shared/profileSchema.ts`). And setup itself, and the example month a first visit opens on
+   (`features/firstMonth/`). Getting started has moved with its steps (`shared/orientation.ts`), which the day-7
    mail reads in English (`inMailLanguage`). And the smaller parts
    of the app's frame: the profiles menu, the buttons at
    the top right with the panels they open, the entries that wait on the device, and the note over the

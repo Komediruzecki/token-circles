@@ -9,6 +9,15 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The English of the app moves to messages files, continued
+
+- **"One month" came with its words in a messages file** (`features/firstMonth/firstMonth.messages.ts`).
+  `firstMonthTexts.test.tsx` holds them word for word, and draws each state in the test language: also the
+  ring while it turns, Basic by the year, and the button on the Dashboard. "Free" was one text for a step
+  that costs nothing and for the plan's name; each has its own now, so a translation can tell them apart.
+  What a screen reader hears of the ring and of each step is a text too, and no longer put together in code.
+  So is the label of the car's price, which has its space before the amount in the text now.
+
 ## [6.3.0] — 2027-01-01
 
 ### The English of the app moves to messages files, continued
