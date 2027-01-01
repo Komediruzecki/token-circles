@@ -123,3 +123,11 @@
   background: var(--surface-hover);
   color: var(--text);
 }
+
+/* On a phone a field's words are 16 px (styles/index.css), and "Opening balance (optional)" needs
+   more room than the menu is wide: a new account made on a statement's row takes the row's width. */
+@media (pointer: coarse), (max-width: 768px) {
+  .wrap:has(> .create-card) {
+    flex-basis: 100%;
+  }
+}
