@@ -1,0 +1,574 @@
+/*
+ * The example month over the whole screen, on the page's own ground. On a phone the ring stands
+ * between the title and what the step shows; on a wide screen it takes the right half, and the words
+ * the left. The ring's size follows from the room there is, so nothing is ever laid over it.
+ */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  /* Over everything of the app's, which is inert under it. */
+  z-index: 3000;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* A finger across the page goes to the next step or back; up and down it scrolls. */
+  touch-action: pan-y pinch-zoom;
+  /* The theme's light from the corner, without the edge that the ground draws there: on a phone it
+     would stand behind "Not now". */
+  background:
+    radial-gradient(
+      130% 70% at 100% 0,
+      color-mix(in oklab, var(--ring-track) 55%, var(--ground-base)),
+      transparent 78%
+    ),
+    var(--ground-base);
+  color: var(--text);
+  --title: 35px;
+  --panel: 232px;
+  --button: 56px;
+  --side-room: 20px;
+  /* What a bar or the car's strip has left empty. */
+  --empty: var(--ring-track);
+}
+:global([data-scheme='light']) .screen {
+  --empty: color-mix(in oklab, var(--orbit) 40%, var(--ground-base));
+}
+.said {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template:
+    'top' auto
+    'head' auto
+    'ring' minmax(150px, 1fr)
+    'panel' auto
+    'foot' auto / minmax(0, 1fr);
+  min-height: 100%;
+  padding: env(safe-area-inset-top) max(var(--side-room), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--side-room), env(safe-area-inset-left));
+}
+
+/* ---- The top: whose this is, and the way out ---- */
+
+.top {
+  grid-area: top;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  margin-inline: calc(var(--side-room) * -1);
+  /* The logo, the title and "Not now" keep one line on either side; the button's own room is 12px. */
+  padding-inline: var(--side-room) calc(var(--side-room) - 12px);
+}
+.screen[data-scrolled] .top {
+  background: color-mix(in oklab, var(--ground-base) 92%, transparent);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand b {
+  font: 500 18px/1 var(--font-display);
+}
+.leave {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: 500 16px/1 var(--font-inter);
+  cursor: pointer;
+}
+.leave:first-child {
+  margin-left: -12px;
+}
+
+/* ---- The title ---- */
+
+.head {
+  grid-area: head;
+  padding-top: 4px;
+}
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 16px;
+  line-height: 1.3;
+}
+.kind b {
+  color: var(--text);
+  font-weight: 500;
+}
+.kind b[data-paid] {
+  color: var(--primary-text);
+}
+.head h1 {
+  margin: 2px 0 0;
+  font: 500 var(--title) / 1.04 var(--font-display);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+/* Room for two lines on every step, so that the ring stays where it is. */
+.stage:not(.offer) h1 {
+  min-height: 2.08em;
+}
+.head h1:focus {
+  outline: none;
+}
+.arriving {
+  display: block;
+  animation: arrive var(--move-slide) both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---- The ring ---- */
+
+/* The days go round at 102 of the 120 the drawing has from its middle, so its box is that much wider. */
+.place {
+  grid-area: ring;
+  position: relative;
+  container-type: size;
+  margin: 22px calc(var(--side-room) * -1);
+}
+.ring {
+  --days: min(77cqw, 100cqh, 540px);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--days) * 1.1765);
+  aspect-ratio: 1;
+  margin: calc(var(--days) * -0.588) 0 0 calc(var(--days) * -0.588);
+  container-type: inline-size;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: pinch-zoom;
+  user-select: none;
+}
+.ring:active {
+  cursor: grabbing;
+}
+/* The mark of the keyboard is round the dot (MonthRing.module.css). */
+.ring:focus-visible {
+  outline: none;
+}
+.middle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+.middle b {
+  font: 600 calc(18px + 6.8cqi) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+.middle span {
+  margin-top: 5px;
+  font-size: clamp(14px, 4.5cqi, 16px);
+  line-height: 1.3;
+}
+/* Within the band's inside, however long the words are. */
+.middle small {
+  max-width: 50cqi;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: clamp(12px, 4cqi, 14px);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+/* ---- What the step shows, and the way on ---- */
+
+.panel {
+  grid-area: panel;
+  min-height: var(--panel);
+}
+.foot {
+  grid-area: foot;
+  display: flex;
+  gap: 12px;
+  margin-inline: -4px;
+  padding-block: 10px 16px;
+}
+.next {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--button);
+  padding: 8px 24px;
+  font-size: 18px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.next svg {
+  flex: none;
+}
+.back {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--button);
+  height: var(--button);
+  border: var(--line-circle) solid var(--border-field);
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 120ms var(--ease-standard);
+}
+.back:active {
+  transform: scale(0.96);
+}
+.back:focus-visible,
+.leave:focus-visible,
+.next:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+/* ---- The offer: the ring, small, keeps its own corner beside the title ---- */
+
+.offer {
+  grid-template:
+    'top top' auto
+    'head ring' auto
+    'panel panel' 1fr
+    'foot foot' auto / minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+.offer .head {
+  align-self: center;
+  padding-top: 0;
+}
+.offer .place {
+  --side: 108px;
+  width: var(--side);
+  height: var(--side);
+  margin: 0 -8px 0 0;
+}
+.offer .ring {
+  --days: calc(var(--side) / 1.1765);
+  cursor: default;
+  touch-action: pan-y pinch-zoom;
+}
+.offer .middle b {
+  font-size: 18px;
+}
+.offer .middle span {
+  margin-top: 1px;
+  font-size: 12px;
+}
+.offer .middle small {
+  display: none;
+}
+.offer .panel {
+  min-height: 0;
+  padding-top: 8px;
+}
+.offer .foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: block;
+  margin-inline: calc(var(--side-room) * -1);
+  padding: 14px 16px 16px;
+  background: linear-gradient(transparent, var(--ground-base) 14px);
+}
+
+/* ---- A short phone ---- */
+
+@media (max-height: 690px) {
+  .screen {
+    --title: 30px;
+    --panel: 184px;
+    --button: 52px;
+    --row: 44px;
+    --bar-room: 4px;
+    --months: 176px;
+  }
+  .offer .place {
+    --side: 92px;
+  }
+  .offer .middle b {
+    font-size: 16px;
+  }
+}
+/* A page enlarged four times: nothing stays over what there is to read. */
+@media (max-width: 559.98px) and (max-height: 460px) {
+  .top,
+  .offer .foot {
+    position: static;
+  }
+}
+
+@media (max-width: 349.98px) {
+  .screen {
+    --title: 28px;
+    --words: 15px;
+    --panel: 209px;
+  }
+  .kind {
+    column-gap: 6px;
+    font-size: 13px;
+  }
+  .next {
+    padding-inline: 12px;
+    font-size: 16px;
+  }
+}
+
+/* ---- A wide screen: the words on the left, the ring on the right ---- */
+
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) {
+  .screen {
+    background: none;
+    /* Clear of the edge that the ground's light has in the corner (styles/ground.css). */
+    --side-room: calc(36px + 0.066 * var(--light-scale));
+    --column: min(520px, 42vw);
+    --title: clamp(34px, 4.85vw, 62px);
+    --panel: 0;
+    --row: 60px;
+    --words: 18px;
+    --words-small: 17px;
+    --bar-room: 9px;
+    --months: 230px;
+
+    /* The ring: as large as the height and the room beside the words allow. */
+    --beside: calc(var(--side-room) + var(--column) + 24px);
+    --days: min(71vh, 85vw - var(--beside) * 0.85 - 14px);
+    --middle: max(var(--beside) + var(--days) * 0.53, 69vw);
+  }
+  .stage,
+  .offer {
+    grid-template:
+      'top' 76px
+      'head' auto
+      'panel' auto
+      'foot' 1fr / var(--column);
+    align-content: start;
+  }
+  .top {
+    height: 76px;
+    width: 100vw;
+  }
+  .head,
+  .offer .head {
+    align-self: start;
+    padding-top: clamp(8px, 4.5vh, 36px);
+  }
+  .kind {
+    font-size: 20px;
+  }
+  .head h1,
+  .stage:not(.offer) h1 {
+    min-height: 0;
+    margin-top: 6px;
+  }
+  .place,
+  .offer .place {
+    grid-area: auto;
+    position: absolute;
+    top: 52vh;
+    left: var(--middle);
+    width: 0;
+    height: 0;
+    margin: 0;
+    container-type: normal;
+  }
+  .ring {
+    --days: inherit;
+  }
+  .middle b {
+    font-size: 11cqi;
+  }
+  .middle span {
+    margin-top: 10px;
+    font-size: clamp(16px, 3.3cqi, 22px);
+  }
+  .middle small,
+  .offer .middle small {
+    display: block;
+    margin-top: 6px;
+    font-size: clamp(14px, 2.7cqi, 18px);
+  }
+  .panel,
+  .offer .panel {
+    padding-top: clamp(16px, 4.2vh, 34px);
+  }
+  .foot {
+    align-self: end;
+    margin-inline: 0;
+    padding-block: 24px clamp(20px, 8vh, 64px);
+  }
+  .next {
+    flex: none;
+    min-width: 280px;
+  }
+
+  .offer .ring {
+    --days: inherit;
+  }
+  .offer .middle b {
+    font-size: 11cqi;
+  }
+  .offer .middle span {
+    margin-top: 10px;
+    font-size: clamp(16px, 3.3cqi, 22px);
+  }
+  .offer .foot {
+    position: static;
+    align-self: start;
+    margin-inline: 0;
+    padding: 14px 0 24px;
+    background: none;
+  }
+}
+
+/* A laptop: the offer's title on one line, so that both cards and the button fit under it. */
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) and (max-height: 860px) {
+  .screen[data-step='offer'] {
+    --title: clamp(34px, 3.75vw, 48px);
+  }
+}
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) and (max-height: 800px) {
+  .offer .foot {
+    padding: 8px 0 10px;
+  }
+}
+
+/* ---- A phone on its side ---- */
+
+@media (min-width: 560px) and (min-aspect-ratio: 85/100) and (max-height: 539.98px) {
+  .screen {
+    --side-room: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --column: min(400px, 42vw);
+    --title: 28px;
+    --row: 44px;
+    --words: 15px;
+    --words-small: 14px;
+    --bar-room: 3px;
+    --months: 150px;
+    --button: 46px;
+    --days: min(72vh, 85vw - var(--beside) * 0.85 - 14px);
+  }
+  .stage {
+    grid-template-rows: 50px auto auto 1fr;
+  }
+  .top {
+    height: 50px;
+  }
+  .kind {
+    font-size: 14px;
+  }
+  .head {
+    padding-top: 0;
+  }
+  .head h1 {
+    margin-top: 0;
+  }
+  .panel {
+    padding-top: 8px;
+  }
+  .foot {
+    padding-block: 6px 10px;
+  }
+  .next {
+    min-width: 0;
+    font-size: 17px;
+  }
+  .place {
+    top: 54vh;
+  }
+
+  /* The offer lies in three: its title with the button under it, then Free and Basic side by side,
+     so the whole of both is in view. */
+  .offer {
+    grid-template:
+      'top top top' 50px
+      'head ring panel' auto
+      'foot foot panel' 1fr / minmax(0, 1fr) auto minmax(0, 70%);
+    column-gap: 8px;
+  }
+  .screen[data-step='offer'] {
+    --title: 22px;
+    --middle: 0;
+  }
+  .offer .head {
+    align-self: center;
+    padding-top: 0;
+  }
+  .offer .place {
+    --side: 88px;
+    grid-area: ring;
+    position: relative;
+    top: 0;
+    left: 0;
+    width: var(--side);
+    height: var(--side);
+  }
+  .offer .ring {
+    --days: calc(var(--side) / 1.1765);
+  }
+  .offer .middle b {
+    font-size: 16px;
+  }
+  .offer .middle span {
+    margin-top: 1px;
+    font-size: 12px;
+  }
+  .offer .middle small {
+    display: none;
+  }
+  .offer .panel {
+    padding: 0 0 12px 12px;
+  }
+  .offer .foot {
+    position: sticky;
+    align-self: end;
+    padding: 8px 0 12px;
+  }
+}
+
+@media (forced-colors: active) {
+  .offer .foot,
+  .screen[data-scrolled] .top {
+    background: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arriving {
+    animation: none;
+  }
+}

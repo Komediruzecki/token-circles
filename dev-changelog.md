@@ -9,6 +9,23 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### "One month": an example month to turn, and two ways into one's own
+
+- **`features/firstMonth`, a chunk of its own.** `month.ts` holds the made-up month in cents and every sum the screens show; `turn.ts` how
+  the ring turns (one turn is one stop); `MonthRing.tsx` draws it in SVG with the theme's tokens. `core/firstMonth.ts` is all the entry
+  chunk knows of it: the screens count as open only once their chunk is here, so the shell is never inert for something that didn't load.
+- **The car's answers stand in a table** of eight prices, which `month.test.ts` works out again with `shared/carCosts`, at every step of the
+  slider, to within a euro. The whole model would be a second download for one question.
+- **No request on the way.** Without an account nothing is sent to us, as the privacy page says, so the offer's prices, limits and dated price
+  come with the app (`prices.ts`), and `prices.test.ts` holds them to `worker/src/plans.ts`. Whose country the server knows sees the dated
+  price only in Croatia; here nobody's is known, so everyone sees it.
+- **Start with no account** (`doors.ts`) makes the profile the way the profile menu does and counts it as setup's decision. The examples stay
+  in the profile menu. One made in another tab meanwhile is the one that opens. **Get Basic** keeps the plan (`planIntent.ts`) and now also how it is paid (`planInterval.ts`), which Billing opens
+  on once, and the sign-in screen opens on Create account (`signUpFirst.ts`). Continue with no account forgets both.
+- **The app's keys sleep under the month** (`appShellHidden` in `App.tsx`), as they do behind the boot screen.
+- **The back gesture undoes a step** (`core/historyStep.ts`, an entry a step), and from the first one it closes the month.
+- **`formatDate(…, 'dayMonthLong')`** writes "4 January", and Croatian's "4. siječnja".
+
 ### The human check loads again after a network change
 
 - **Turnstile's script is asked for up to three times** (`components/Turnstile.tsx`), with `FIRST_RETRY_MS` and twice that between the

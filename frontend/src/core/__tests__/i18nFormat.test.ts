@@ -141,6 +141,7 @@ describe('in Croatian', () => {
       expect(formatDate('2026-11-04')).toBe('4. stu 2026.')
       expect(formatDate('2026-11-04', 'dayLong')).toBe('4. studenoga 2026.')
       expect(formatDate('2026-11-04', 'dayMonth')).toBe('4. stu')
+      expect(formatDate('2026-11-04', 'dayMonthLong')).toBe('4. studenoga')
       expect(formatDate('2026-11', 'month')).toBe('stu 2026.')
       expect(formatDate('2026-11', 'monthLong')).toBe('studeni 2026.')
       expect(formatMoment(new Date(2026, 10, 4, 15, 30))).toBe('4. stu 2026. 15:30')

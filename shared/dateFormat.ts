@@ -98,17 +98,20 @@ export function calendarDay(value: unknown): CalendarDay | null {
  * - `day`: 4 Nov 2026
  * - `dayLong`: 4 November 2026
  * - `dayMonth`: 4 Nov, where the year goes without saying
+ * - `dayMonthLong`: 4 November, the same with room for it
  * - `monthDay`: November 4, a day of a month's chart
  * - `month`: Nov 2026
  * - `monthLong`: November 2026
  */
-export type DateStyle = 'day' | 'dayLong' | 'dayMonth' | 'monthDay' | 'month' | 'monthLong';
+export type DateStyle =
+  'day' | 'dayLong' | 'dayMonth' | 'dayMonthLong' | 'monthDay' | 'month' | 'monthLong';
 
 /** The same styles for `Intl`, which writes every language but English. */
 const STYLES: Readonly<Record<DateStyle, Intl.DateTimeFormatOptions>> = {
   day: { day: 'numeric', month: 'short', year: 'numeric' },
   dayLong: { day: 'numeric', month: 'long', year: 'numeric' },
   dayMonth: { day: 'numeric', month: 'short' },
+  dayMonthLong: { day: 'numeric', month: 'long' },
   monthDay: { day: 'numeric', month: 'long' },
   month: { month: 'short', year: 'numeric' },
   monthLong: { month: 'long', year: 'numeric' },
@@ -147,6 +150,8 @@ function englishDate(d: CalendarDay, style: DateStyle): string {
       return `${d.day} ${long} ${d.year}`;
     case 'dayMonth':
       return `${d.day} ${short}`;
+    case 'dayMonthLong':
+      return `${d.day} ${long}`;
     case 'monthDay':
       return `${long} ${d.day}`;
     case 'month':

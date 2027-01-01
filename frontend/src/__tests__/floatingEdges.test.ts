@@ -120,6 +120,8 @@ const NOT_FLOATING: Record<string, string> = {
     'a circle on the wheel of bills, drawn into its card',
   'features/billsRedesign/RecurringOrbit.module.css .groupName':
     'a name on the wheel, on its card, which the orbit stops short of',
+  'features/firstMonth/MonthPanels.module.css .mark':
+    "where a car's cost stands on its strip, drawn into the screen",
   'components/GuidedOrbit.module.css .key::before': 'the print of a finger under a digit',
   'components/OrbitAdd/OrbitAdd.module.css .button': 'a button filled with --action',
   'components/OrbitAdd/OrbitAdd.module.css .disc':

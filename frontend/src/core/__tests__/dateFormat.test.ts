@@ -26,6 +26,7 @@ describe('formatDate, the one way the app writes a date', () => {
     ['day', '4 Nov 2026'],
     ['dayLong', '4 November 2026'],
     ['dayMonth', '4 Nov'],
+    ['dayMonthLong', '4 November'],
     ['month', 'Nov 2026'],
     ['monthLong', 'November 2026'],
   ] as const)('in the %s style reads %s', (style, shown) => {

@@ -149,6 +149,7 @@ const MOVED = [
   'features/dashboardRedesign/activityStore.ts',
   'features/dashboardRedesign/DashboardTagFilter.tsx',
   'features/dashboardRedesign/HeaderPanel.tsx',
+  'features/firstMonth',
   'features/goalForm.ts',
   'features/goalsRedesign/AddFundsDialog.tsx',
   'features/goalsRedesign/GoalDialog.tsx',
@@ -306,6 +307,15 @@ const STAYS: Record<string, readonly string[]> = {
   'features/carCosts/whatIfWords.ts': ['Zagreb', 'Split', 'Rijeka'],
   // And where it counts as under the page's foot.
   'features/grossNet/AnswerParts.tsx': ['0px 0px -64px'],
+  // The name beside the logo.
+  'features/firstMonth/FirstMonth.tsx': ['Token Circles'],
+  // A bank's own lines, and the name over a shop's door.
+  'features/firstMonth/statement.ts': [
+    '02.01 GREEN MARKET 0231 -54,20',
+    '03.01 CORNER BAKERY 12 -6,40',
+    '04.01 STATION 88 PUMP 3 -48,00',
+    'NORTH SHOES',
+  ],
   // Part of the id of what a person dismissed, which has to stay the same in every language.
   'core/achievements/advice.ts': ['a savings goal'],
   // A color, and a selector.

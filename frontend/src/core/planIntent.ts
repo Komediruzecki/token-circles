@@ -47,7 +47,8 @@ export function parsePlanParam(
   return PAID.has(raw) ? (raw as PlanIntent) : null
 }
 
-function store(plan: PlanIntent): void {
+/** Keeps the plan asked for until there is an account to bill. */
+export function storePlanIntent(plan: PlanIntent): void {
   try {
     localStorage.setItem(KEY, plan)
   } catch {
@@ -93,7 +94,7 @@ function stripParam(): void {
 export function applyPlanIntentFromUrl(): PlanIntent | null {
   const plan = parsePlanParam()
   if (!plan) return null
-  store(plan)
+  storePlanIntent(plan)
   stripParam()
   if (getStorageMode() !== 'self-hosted') setStorageMode('self-hosted')
   return plan

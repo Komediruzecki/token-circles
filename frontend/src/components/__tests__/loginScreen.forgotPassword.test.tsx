@@ -7,6 +7,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { askForSignUp } from '../../core/signUpFirst'
 
 vi.mock('../../core/emailVerification', () => ({
   linkWaiting: () => null,
@@ -115,5 +116,18 @@ describe('the sign-in screen at #forgot-password', () => {
 
     expect(submitLabel()).toBe('Sign in')
     expect(window.location.hash).toBe('')
+  })
+})
+
+describe('the sign-in screen for someone who has just asked for an account', () => {
+  it('opens on Create account, once', async () => {
+    askForSignUp()
+    await mount()
+    expect(host.textContent).toContain('Create your account.')
+    expect(submitLabel()).toBe('Create account')
+
+    dispose?.()
+    await mount()
+    expect(submitLabel()).toBe('Sign in')
   })
 })

@@ -32,6 +32,9 @@ const NAMES = [
   'Contributions Act',
   'Income Tax Act',
   'IBM Plex Sans',
+  'Claude',
+  // The plan, in a sentence of its own.
+  'Get Basic',
   // The part of Retirement by that name.
   "Retirement's Advanced",
   // The first profile's name, saved under it by both runtimes.

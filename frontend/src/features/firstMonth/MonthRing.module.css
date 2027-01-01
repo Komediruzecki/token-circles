@@ -1,0 +1,230 @@
+.ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.ring circle,
+.ring path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* On paper white print would be ink: the way gone and the days of it are a brown, so the day it is stands
+   out alone, and what is empty is dark enough to be seen. */
+.ring {
+  --gone: var(--text);
+  --line: var(--border);
+  /* On the page's ground, not on a card as the Dashboard's is, so a step closer to it. */
+  --empty: color-mix(
+    in oklab,
+    var(--orbit) 12%,
+    color-mix(in oklab, var(--ring-track) 55%, var(--ground-base))
+  );
+}
+:global([data-scheme='light']) .ring {
+  --gone: var(--text-secondary);
+  --line: color-mix(in oklab, var(--orbit) 55%, var(--ground-base));
+  --empty: color-mix(in oklab, var(--orbit) 36%, var(--ground-base));
+}
+
+/* The lines keep their width however large the ring is. */
+.orbit,
+.gone path,
+.hint path,
+.bill circle {
+  vector-effect: non-scaling-stroke;
+}
+
+.orbit {
+  stroke: var(--line);
+  stroke-width: var(--line-circle);
+}
+.track {
+  stroke: var(--empty);
+}
+.leftFrom {
+  stop-color: var(--ring-a);
+}
+.leftTo {
+  stop-color: var(--ring-b);
+}
+
+/* What is left, and what a car or the end of the month makes of it. It gives way at each payment. */
+.band {
+  transition:
+    stroke-dasharray var(--motion-base) var(--ease-standard),
+    stroke-dashoffset var(--motion-base) var(--ease-standard),
+    opacity var(--motion-fast) ease;
+}
+.car {
+  stroke: var(--expense);
+}
+.kept {
+  stroke: var(--accent-warm);
+  transition:
+    stroke-dasharray var(--move-turn),
+    opacity var(--motion-fast) ease;
+}
+.ring .car:not([data-on]),
+.ring .kept:not([data-on]) {
+  opacity: 0;
+}
+
+.gone path {
+  stroke: var(--gone);
+  stroke-width: 2px;
+}
+.ring .days circle {
+  fill: var(--orbit);
+}
+.ring .days circle[data-past] {
+  fill: var(--gone);
+}
+
+/* A bill is a small ring on its day, and opens into its icon on the screen that is about them. */
+.bill {
+  color: var(--text);
+  transform: translate(var(--x), var(--y)) scale(0.36);
+  transition: transform var(--move-open);
+}
+.ring .bill circle {
+  fill: var(--bg);
+  stroke: var(--text-secondary);
+  stroke-width: var(--line-circle);
+}
+.bill path {
+  stroke: currentColor;
+  stroke-width: 2.2px;
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+.ring .bill[data-past] circle {
+  fill: var(--gone);
+  stroke: var(--gone);
+}
+/* The next one due: the one thing on the ring that has a date to keep. */
+.ring .bill[data-next] circle {
+  fill: var(--accent-warm);
+  stroke: var(--accent-warm);
+}
+.ring[data-bills] .bill {
+  transform: translate(var(--x), var(--y)) scale(var(--open, 1));
+}
+.ring[data-bills] .bill path {
+  opacity: 1;
+}
+.ring[data-bills] .bill circle {
+  fill: var(--bg);
+  stroke: var(--text-secondary);
+}
+.ring[data-bills] .bill[data-next] circle {
+  stroke: var(--accent-warm);
+}
+.ring[data-bills] .bill[data-picked] {
+  color: var(--bg);
+}
+.ring[data-bills] .bill[data-picked] circle {
+  fill: var(--text);
+  stroke: var(--text);
+}
+
+.hint path {
+  stroke: var(--text);
+  stroke-width: 2px;
+}
+.haloFrom {
+  stop-color: var(--text);
+  stop-opacity: 0.42;
+}
+.haloTo {
+  stop-color: var(--text);
+  stop-opacity: 0;
+}
+/* A glow in the dark themes. On paper a glow of ink is a smudge, so there it is a plain disc. */
+.ring .halo {
+  fill: var(--glow);
+}
+:global([data-scheme='light']) .ring .halo {
+  fill: color-mix(in oklab, var(--text) 13%, transparent);
+  transform: scale(0.6);
+}
+.ring .dot {
+  fill: var(--text);
+}
+
+/* The slider is the whole ring, and a keyboard's mark round all of it would run over the words beside
+   it. So the mark goes round the dot, which is what the keys move. */
+.ring .focus {
+  stroke: var(--primary);
+  stroke-width: 2.5px;
+  opacity: 0;
+  vector-effect: non-scaling-stroke;
+}
+:global([role='slider']):focus-visible .ring .focus {
+  opacity: 1;
+}
+
+/* A large ring keeps its dot, its arrows and its bills to the size of a finger. */
+@container (min-width: 420px) {
+  .hand {
+    transform: scale(0.75);
+  }
+  .ring {
+    --open: 0.85;
+  }
+}
+@container (min-width: 560px) {
+  .hand {
+    transform: scale(0.6);
+  }
+  .ring {
+    --open: 0.75;
+  }
+}
+@container (min-width: 700px) {
+  .hand {
+    transform: scale(0.5);
+  }
+  .ring {
+    --open: 0.65;
+  }
+}
+
+/* Forced colours leave a drawing its own, which may be dark on a black page. */
+@media (forced-colors: active) {
+  .orbit,
+  .track,
+  .gone path,
+  .hint path,
+  .ring .bill circle,
+  .bill path {
+    stroke: CanvasText;
+  }
+  .track {
+    opacity: 0.3;
+  }
+  .band,
+  .ring .focus {
+    stroke: Highlight;
+  }
+  .ring .dot,
+  .ring .days circle[data-past] {
+    fill: CanvasText;
+  }
+  .ring .bill circle,
+  .ring[data-bills] .bill circle {
+    fill: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band,
+  .kept,
+  .bill,
+  .bill path {
+    transition: none;
+  }
+}

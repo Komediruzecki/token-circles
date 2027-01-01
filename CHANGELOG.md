@@ -8,11 +8,17 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **See a month before you start your own.** With the example data open, "Show me a month" on the Dashboard opens an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end.
+- **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account.
+
 ### Fixed
 
 - **The human check comes back after your network changes.** Move from Wi-Fi to mobile data while you sign in, and the check loads again by itself. When it can't, the form says so once, with a Retry button, and keeps what you typed.
 - **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
 - **The list of what Basic adds no longer has "Cloud sync" on it.** Only the list changes, and your account syncs as before.
+- **The plans say what they do for receipts.** They're kept on your account, and the number is for each profile. Without an account, receipts stay free and in your browser.
 - **Coming back from paying for a plan, you're in the month you had chosen.** It jumped to this month.
 - **A link to a household leaves you alone while you type.** When your households were slow to load, it took you out of the field you were in.
 - **Cancelling an entry while it adds someone new no longer costs you an entry.** If the connection dropped just then as well, the next one you saved took its place, and one of the two was missing.
