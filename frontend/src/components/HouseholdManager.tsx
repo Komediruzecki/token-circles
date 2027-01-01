@@ -16,6 +16,7 @@ import { isEditableTarget } from '../core/domFocus'
 import { takeHashParam } from '../core/hashRoute'
 import { keyedRows } from '../core/keyedRows'
 import { slots, withSlots } from '../core/richText'
+import { askForSignUp } from '../core/signUpFirst'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
 import ProfileTransferDialog from '../features/ProfileTransferDialog'
@@ -743,6 +744,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               class={styles.btnPrimary}
               data-test-id="household-create-account"
               onClick={() => {
+                askForSignUp()
                 leaveExamplesForAccount()
               }}
             >

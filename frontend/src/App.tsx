@@ -147,6 +147,7 @@ import { SHARED_PROFILE } from './core/sharedProfile.messages'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
 import { getLocalCurrency, openProfileCurrency, showCurrency } from './core/shownCurrency'
 import { SIGN_OUT_REQUEST_EVENT } from './core/signOutRequest'
+import { takeSignUpFirst } from './core/signUpFirst'
 import { singleKey } from './core/singleKeys'
 import { singleKeyShortcuts } from './core/singleKeySwitch'
 import {
@@ -990,6 +991,8 @@ export function App() {
     // land on the tier the visitor picked. Not logged in yet: leave it stored — the gate is
     // rendering, and sign-in reloads back through here.
     if (loggedIn && !noAnswer) {
+      // Signed in without the sign-in screen: nobody is left who asked for the form for a new account.
+      takeSignUpFirst()
       const wanted = storedPlanIntent()
       if (wanted) {
         clearPlanIntent()
@@ -1489,7 +1492,7 @@ export function App() {
                 variant="strip"
                 compact={titleShown()}
                 serverMode={serverMode}
-                onCreateAccount={handleLogin}
+                onSignIn={handleLogin}
                 selectProfiles={applyProfileSelection}
               />
             </OnDemand>
@@ -1672,7 +1675,7 @@ export function App() {
                   <OnDemand optional>
                     <ExampleDataBanner
                       serverMode={serverMode}
-                      onCreateAccount={handleLogin}
+                      onSignIn={handleLogin}
                       selectProfiles={applyProfileSelection}
                     />
                   </OnDemand>

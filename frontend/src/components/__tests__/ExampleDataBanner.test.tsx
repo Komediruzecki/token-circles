@@ -6,6 +6,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setProfiles } from '../../core/appStore'
 import { EXAMPLE_PROFILE_NAMES } from '../../core/demoMode'
+import { askForSignUp, takeSignUpFirst } from '../../core/signUpFirst'
 import { ExampleDataBanner } from '../ExampleDataBanner'
 import bannerCss from '../ExampleDataBanner.module.css?raw'
 import type { Profile } from '../../types/models'
@@ -31,7 +32,7 @@ const selectProfiles = vi.fn()
 
 function mount(
   serverMode: boolean,
-  onCreateAccount: () => void = () => undefined,
+  onSignIn: () => void = () => undefined,
   opts: { variant?: 'bar' | 'strip'; compact?: boolean } = {}
 ) {
   host = document.createElement('div')
@@ -40,7 +41,7 @@ function mount(
     () => (
       <ExampleDataBanner
         serverMode={serverMode}
-        onCreateAccount={onCreateAccount}
+        onSignIn={onSignIn}
         selectProfiles={selectProfiles}
         variant={opts.variant}
         compact={opts.compact}
@@ -51,6 +52,7 @@ function mount(
 }
 
 beforeEach(() => {
+  sessionStorage.clear()
   setCurrentProfile(null)
   setProfiles([profile(10, 'Our flat')])
   own.start.mockReset()
@@ -75,9 +77,9 @@ describe('with the example profiles alone', () => {
   }
 
   it('opens a profile of their own, with Create account beside it', async () => {
-    const onCreateAccount = vi.fn()
+    const onSignIn = vi.fn()
     examplesAlone()
-    mount(false, onCreateAccount)
+    mount(false, onSignIn)
     expect(button('banner')?.textContent).not.toContain('to get started')
     expect(button('start')?.textContent).toBe('Start with no account')
 
@@ -87,7 +89,7 @@ describe('with the example profiles alone', () => {
     expect(own.start).toHaveBeenCalledTimes(1)
     expect(own.start).toHaveBeenCalledWith(selectProfiles)
     button('cta')!.click()
-    expect(onCreateAccount).toHaveBeenCalledTimes(1)
+    expect(onSignIn).toHaveBeenCalledTimes(1)
   })
 
   it('has both in the panel on a phone', () => {
@@ -98,8 +100,29 @@ describe('with the example profiles alone', () => {
     expect([...button('panel')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Start with no account',
       'Create account',
+      'Sign in',
     ])
   })
+
+  it.each(['bar', 'strip'] as const)(
+    'leads to the sign-in screen, on Sign in or on Create account (%s)',
+    (variant) => {
+      const onSignIn = vi.fn()
+      examplesAlone()
+      mount(false, onSignIn, { variant })
+      // Asked for earlier in this tab, and never come to.
+      askForSignUp()
+      button('toggle')?.click()
+      button('sign-in')!.click()
+      expect(onSignIn).toHaveBeenCalledTimes(1)
+      expect(takeSignUpFirst()).toBe(false)
+
+      button('toggle')?.click()
+      button('cta')!.click()
+      expect(onSignIn).toHaveBeenCalledTimes(2)
+      expect(takeSignUpFirst()).toBe(true)
+    }
+  )
 
   it('says when it did not open, and can be tried again', async () => {
     examplesAlone()
@@ -117,9 +140,9 @@ describe('ExampleDataBanner visibility and action', () => {
   it.each(EXAMPLE_PROFILE_NAMES)(
     'shows for %s in local-first mode with a single Create account pill CTA and no demo copy',
     (name) => {
-      const onCreateAccount = vi.fn()
+      const onSignIn = vi.fn()
       setCurrentProfile(profile(1, name))
-      mount(false, onCreateAccount)
+      mount(false, onSignIn)
 
       const banner = host.querySelector('[data-test-id="example-data-banner"]')
       expect(banner).not.toBeNull()
@@ -127,21 +150,21 @@ describe('ExampleDataBanner visibility and action', () => {
       expect(banner?.textContent).toContain('Create a free account to get started.')
       expect(banner?.textContent?.toLowerCase()).not.toContain('demo')
 
-      // Single compact CTA and no dismiss button.
+      // One filled button, Sign in as text beside it, and no dismiss button.
       const buttons = host.querySelectorAll('button')
-      expect(buttons).toHaveLength(1)
+      expect([...buttons].map((b) => b.textContent)).toEqual(['Sign in', 'Create account'])
       const cta = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-cta"]')
       expect(cta?.textContent?.trim()).toBe('Create account')
 
       cta!.click()
-      expect(onCreateAccount).toHaveBeenCalledTimes(1)
+      expect(onSignIn).toHaveBeenCalledTimes(1)
     }
   )
 
   it('supports header-strip variant for the mobile top bar and compact mode when title is shown', () => {
-    const onCreateAccount = vi.fn()
+    const onSignIn = vi.fn()
     setCurrentProfile(profile(1, 'Example High Income'))
-    mount(false, onCreateAccount, { variant: 'strip', compact: false })
+    mount(false, onSignIn, { variant: 'strip', compact: false })
 
     const banner = host.querySelector('[data-test-id="example-data-banner"]')
     expect(banner?.getAttribute('data-placement')).toBe('header-strip')
@@ -159,7 +182,7 @@ describe('ExampleDataBanner visibility and action', () => {
     const cta = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-cta"]')
     expect(cta?.textContent?.trim()).toBe('Create account')
     cta!.click()
-    expect(onCreateAccount).toHaveBeenCalledTimes(1)
+    expect(onSignIn).toHaveBeenCalledTimes(1)
     expect(host.querySelector('[data-test-id="example-data-panel"]')).toBeNull()
   })
 

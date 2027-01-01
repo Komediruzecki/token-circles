@@ -9,10 +9,11 @@
 .banner {
   composes: tc-card from global;
   display: flex;
-  flex-wrap: nowrap;
+  /* The buttons go under the words where both don't fit side by side. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 12px;
+  gap: 6px 12px;
   max-width: 100%;
   box-sizing: border-box;
   margin: 0 0 14px;
@@ -25,8 +26,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .dot {
@@ -179,6 +181,9 @@
   background: var(--surface-floating);
   color: var(--text);
   box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  /* A page enlarged four times is lower than the panel, which hangs on the strip and scrolls alone. */
+  max-height: calc(100dvh - 56px);
+  overflow-y: auto;
 }
 
 .panelText {
@@ -220,12 +225,44 @@
   cursor: progress;
 }
 
+/* Sign in: text beside the buttons, and under them in the panel. */
+.signIn,
+.panelSignIn {
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.signIn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.panelSignIn {
+  min-height: 44px;
+  margin-bottom: -8px;
+  font-size: 14px;
+}
+.signIn:focus-visible,
+.panelSignIn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 /* The bar's two buttons: Refresh example data (when newer data is ready) and Create account. */
 .actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
+  margin-left: auto;
 }
 
 .secondary {
@@ -278,12 +315,14 @@
 /* On a tablet with a finger, each button takes a 44 px press over the bar's padding and edge. */
 @media (min-width: 769px) and (pointer: coarse) {
   .actions .cta,
-  .actions .secondary {
+  .actions .secondary,
+  .actions .signIn {
     position: relative;
   }
 
   .actions .cta::after,
-  .actions .secondary::after {
+  .actions .secondary::after,
+  .actions .signIn::after {
     position: absolute;
     inset: min(0px, calc(50% - 22px)) 0;
     content: '';

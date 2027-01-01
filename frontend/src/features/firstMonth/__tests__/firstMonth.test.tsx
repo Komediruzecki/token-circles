@@ -30,7 +30,7 @@ import { LOCAL_ONBOARDING_OWNER } from '../../../core/onboardingFlag'
 import { getOnboardingStatus, setOnboardingOwner } from '../../../core/onboardingStore'
 import { storedPlanIntent } from '../../../core/planIntent'
 import { takePlanInterval } from '../../../core/planInterval'
-import { takeSignUpFirst } from '../../../core/signUpFirst'
+import { askForSignUp, takeSignUpFirst } from '../../../core/signUpFirst'
 import FirstMonth from '../FirstMonth'
 import { FIRST_MONTH } from '../firstMonth.messages'
 import { CAR_PRICE } from '../month'
@@ -307,6 +307,21 @@ describe('the doors', () => {
       "Your own month didn't open. Try again."
     )
     expect((byId('first-month-go') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('have a way past them on the first step alone, to the sign-in screen', async () => {
+    await month()
+    expect(byId('first-month-sign-in').textContent).toBe('Sign in')
+    await press('first-month-next')
+    expect(byId('first-month-sign-in')).toBeNull()
+    await press('first-month-back')
+    askForSignUp()
+    await press('first-month-sign-in')
+    expect(left).toHaveBeenCalledTimes(1)
+    // On Sign in, not on Create account, and with no plan waiting behind it.
+    expect(takeSignUpFirst()).toBe(false)
+    expect(storedPlanIntent()).toBeNull()
+    expect(keptFirstMonthStep()).toBeNull()
   })
 
   it('go on to making an account with the plan and how it is paid', async () => {

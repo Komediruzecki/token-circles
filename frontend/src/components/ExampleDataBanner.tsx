@@ -13,7 +13,8 @@
  * changed them, it asks first and says what goes.
  *
  * Until there is a profile of one's own, both lead to it: Start with no account opens one, empty, in
- * this browser (features/firstMonth/doors.ts), and Create account stands beside it.
+ * this browser (features/firstMonth/doors.ts), and Create account stands beside it. Sign in is there as
+ * text, for somebody with an account on a new device.
  *
  * On a phone the strip has room for one control beside the four 44 px icon buttons at 360 px, so
  * it is an "Example data" button that opens a small panel: what this is, the ways on, and
@@ -25,6 +26,7 @@ import { toast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { isExampleProfileName } from '../core/demoMode'
+import { askForSignUp, takeSignUpFirst } from '../core/signUpFirst'
 import { startOwnProfile } from '../features/firstMonth/doors'
 import { EXAMPLE_DATA } from './exampleData.messages'
 import styles from './ExampleDataBanner.module.css'
@@ -36,8 +38,8 @@ const localDb = () => import('../core/storage/idb')
 export interface ExampleDataBannerProps {
   /** True when the app is running against a server account; the banner only shows local-first. */
   readonly serverMode: boolean
-  /** Moves the device into account mode and reloads onto the sign-in / sign-up screen. */
-  readonly onCreateAccount: () => void
+  /** Moves the device into account mode and reloads onto the sign-in screen. */
+  readonly onSignIn: () => void
   /** Opens profiles the way the rest of the app does (App.tsx). */
   readonly selectProfiles: (ids: number[]) => void
   /** `'strip'` embeds into the 44 px phone top bar beside the menu button; `'bar'` sits in `<main>`. */
@@ -131,6 +133,26 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
     document.removeEventListener('keydown', onKey)
   })
 
+  /** The same screen, open on its other form (core/signUpFirst.ts). */
+  const createAccount = () => {
+    askForSignUp()
+    props.onSignIn()
+  }
+
+  const signInButton = (cls: string) => (
+    <button
+      type="button"
+      class={cls}
+      data-test-id="example-data-sign-in"
+      onClick={() => {
+        close()
+        takeSignUpFirst()
+        props.onSignIn()
+      }}
+    >
+      {EXAMPLE_DATA.signIn}
+    </button>
+  )
   const startButton = (cls: string) => (
     <button
       type="button"
@@ -177,14 +199,13 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
               </p>
             </div>
             <div class={styles.actions}>
+              {signInButton(styles.signIn)}
               <Show when={stale()}>{refreshButton(styles.secondary)}</Show>
               <button
                 type="button"
                 class={nothingOwn() ? styles.secondary : styles.cta}
                 data-test-id="example-data-cta"
-                onClick={() => {
-                  props.onCreateAccount()
-                }}
+                onClick={createAccount}
               >
                 {EXAMPLE_DATA.createAccount}
               </button>
@@ -235,11 +256,12 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
                 data-test-id="example-data-cta"
                 onClick={() => {
                   close()
-                  props.onCreateAccount()
+                  createAccount()
                 }}
               >
                 {EXAMPLE_DATA.createAccount}
               </button>
+              {signInButton(styles.panelSignIn)}
             </div>
           </Show>
         </div>

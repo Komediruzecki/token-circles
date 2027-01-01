@@ -34,10 +34,11 @@ import {
 } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
 import {
-  BOOTS,
   bootApp,
+  BOOTS,
   markSetupDecided,
   openSignIn,
+  signInFromMenu,
   signInWithPassword,
   storedMode,
 } from './boot'
@@ -684,8 +685,7 @@ for (const boot of BOOTS) {
         await page.goto(`${E2E_BASE}/`)
         if (boot === 'prod') {
           // A fresh browser starts local-first: Sign in moves it to account mode.
-          await page.getByTestId('profile-dropdown-btn').click()
-          await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+          await signInFromMenu(page)
         }
 
         await expect(page.getByTestId('confirm-email-address')).toHaveText(email, {

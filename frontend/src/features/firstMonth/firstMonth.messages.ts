@@ -4,6 +4,9 @@ import { defineCopy, plural, select } from '../../../../shared/i18n/copy'
 const EN = {
   screen: 'An example month',
   notNow: 'Not now',
+  // On the first step, for somebody on a new device.
+  haveAccount: 'Have an account?',
+  signIn: 'Sign in',
   back: 'Back',
   free: 'Free',
   paid: 'Paid, in Basic',

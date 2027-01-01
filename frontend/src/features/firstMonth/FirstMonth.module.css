@@ -306,6 +306,37 @@
   background: linear-gradient(transparent, var(--ground-base) 14px);
 }
 
+/* For who has an account: a line of text over the button, in the room that the first step's two rows
+   leave, so nothing moves for it. */
+.foot {
+  position: relative;
+}
+.account {
+  position: absolute;
+  inset: auto 0 100%;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  text-align: center;
+  white-space: nowrap;
+}
+.account button {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.account button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 /* ---- A short phone ---- */
 
 @media (max-height: 690px) {
@@ -435,6 +466,11 @@
     flex: none;
     min-width: 280px;
   }
+  .account {
+    position: static;
+    align-self: center;
+    margin-left: 10px;
+  }
 
   .offer .ring {
     --days: inherit;
@@ -506,6 +542,9 @@
   .next {
     min-width: 0;
     font-size: 17px;
+  }
+  .account span {
+    display: none;
   }
   .place {
     top: 54vh;

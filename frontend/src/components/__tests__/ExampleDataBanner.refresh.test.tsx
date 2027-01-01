@@ -33,7 +33,7 @@ function mount(variant: 'bar' | 'strip') {
       <ExampleDataBanner
         selectProfiles={() => {}}
         serverMode={false}
-        onCreateAccount={() => undefined}
+        onSignIn={() => undefined}
         variant={variant}
       />
     ),

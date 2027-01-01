@@ -138,7 +138,7 @@ const example = (
       <ExampleDataBanner
         selectProfiles={() => {}}
         serverMode={false}
-        onCreateAccount={() => {}}
+        onSignIn={() => {}}
         variant={variant}
       />
     ))
@@ -279,7 +279,12 @@ describe('the example data, word for word', () => {
   it.each([
     [
       'the example beside an own profile',
-      ['Showing example data.', 'Create a free account to get started.', 'Create account'],
+      [
+        'Showing example data.',
+        'Create a free account to get started.',
+        'Sign in',
+        'Create account',
+      ],
     ],
     [
       'the example on a phone, beside an own profile',
@@ -288,14 +293,19 @@ describe('the example data, word for word', () => {
         'Example data',
         'This is example data, made up so you can try every page. Create an account to start on your own.',
         'Create account',
+        'Sign in',
       ],
     ],
-    ['the example', ['Showing example data.', 'Create account', 'Start with no account']],
+    [
+      'the example',
+      ['Showing example data.', 'Sign in', 'Create account', 'Start with no account'],
+    ],
     [
       'an older example',
       [
         'Showing example data.',
         'Newer example data is ready.',
+        'Sign in',
         'Refresh example data',
         'Create account',
         'Start with no account',
@@ -306,6 +316,7 @@ describe('the example data, word for word', () => {
       [
         'Showing example data.',
         'Newer example data is ready.',
+        'Sign in',
         'Refreshing…',
         'Create account',
         'Start with no account',
@@ -319,6 +330,7 @@ describe('the example data, word for word', () => {
         'This is example data, made up so you can try every page.',
         'Start with no account',
         'Create account',
+        'Sign in',
       ],
     ],
     [
@@ -331,6 +343,7 @@ describe('the example data, word for word', () => {
         'Refresh example data',
         'Start with no account',
         'Create account',
+        'Sign in',
       ],
     ],
   ])('%s', async (scene, all) => {

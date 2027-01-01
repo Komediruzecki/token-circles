@@ -33,6 +33,8 @@ All notable changes to Token Circles are documented here. The format is based on
 - **A page that loads again goes on at the step it was on** (sessionStorage), since a phone puts a tab away and loads it anew. A link to a
   page or a demo, opened in that tab, comes first. Screens that don't load within five seconds are not waited for.
 - **`ExampleDataBanner` has Start with no account** as its main button until there is a profile of one's own.
+- **Sign in for a new device** on the month's first step (`signIn` in `doors.ts`) and in `ExampleDataBanner`, whose Create account opens the same
+  screen on its other form (`signUpFirst.ts`).
 
 ### What a new visitor reads
 
