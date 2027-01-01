@@ -58,6 +58,7 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   localStorage.clear()
   sessionStorage.clear()
   vi.resetModules()
@@ -96,6 +97,43 @@ describe('the boot screen', () => {
     setLoading(true)
     await saidUpdating()
     expect(heard).toHaveBeenCalledTimes(1)
+  }, 30_000)
+
+  it('reads that the device is being set up, where a new one is slow', async () => {
+    // The new database answers 2.5 s late.
+    const proto = IDBOpenDBRequest.prototype
+    const listen = Reflect.get(proto, 'addEventListener') as (
+      this: IDBOpenDBRequest,
+      type: string,
+      heard: EventListenerOrEventListenerObject
+    ) => void
+    vi.spyOn(proto, 'addEventListener').mockImplementation(function (
+      this: IDBOpenDBRequest,
+      type: string,
+      heard: EventListenerOrEventListenerObject
+    ) {
+      const late = (event: Event) => {
+        setTimeout(() => {
+          if (typeof heard === 'function') heard.call(this, event)
+        }, 2_500)
+      }
+      listen.call(this, type, type === 'success' ? late : heard)
+    })
+    vi.resetModules()
+    const { App } = await import('../App')
+    dispose = render(() => <App />, host)
+    await vi.waitFor(
+      () => {
+        expect(host.textContent).toContain(`Still loading. ${BOOT.waiting('new')}`)
+      },
+      { timeout: 8_000 }
+    )
+    await vi.waitFor(
+      () => {
+        expect(host.querySelector('[data-test-id="stub-dashboard"]')).not.toBeNull()
+      },
+      { timeout: 15_000 }
+    )
   }, 30_000)
 
   it('says nothing of an update on a device that had no data', async () => {
