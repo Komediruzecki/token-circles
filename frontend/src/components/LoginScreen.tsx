@@ -8,6 +8,7 @@ import { linkWaiting, takeConfirmLinkProblem } from '../core/emailVerification'
 import { FORGOT_PASSWORD, hashRouteName } from '../core/hashRoute'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
 import { clearLocalSetupPending } from '../core/onboardingFlag'
+import { forgetPaidReturn } from '../core/paidReturn'
 import { clearPlanIntent } from '../core/planIntent'
 import { takePlanInterval } from '../core/planInterval'
 import { slots, withSlots } from '../core/richText'
@@ -261,6 +262,7 @@ export default function LoginScreen() {
     clearLocalSetupPending()
     clearPlanIntent()
     takePlanInterval()
+    forgetPaidReturn()
     reloadPage()
   }
 

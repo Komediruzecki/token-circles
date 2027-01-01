@@ -32,7 +32,7 @@ export type PlanIntent = 'basic' | 'advanced' | 'ultimate'
 
 /**
  * Read `?plan=` from a URL (search or the hash's own query). Pure — inject a location for tests.
- * Back from Stripe (`?billing=success&plan=`) names the plan just paid for, and Settings reads it.
+ * Back from Stripe (`?billing=success&plan=`) names the plan just paid for (paidReturn.ts).
  */
 export function parsePlanParam(
   loc: { search: string; hash: string } = window.location

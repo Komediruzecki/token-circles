@@ -16,6 +16,7 @@ import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
 import { isCardRoute } from './core/hashRoute'
 import { startLanguage } from './core/language'
 import { watchPageLeaving } from './core/pageLeaving'
+import { notePaidReturn } from './core/paidReturn'
 import { applyPlanIntentFromUrl } from './core/planIntent'
 import { setStorageMode } from './core/storage/storageFactory'
 import { Root } from './Root'
@@ -56,6 +57,8 @@ if (
 // to server mode instead. Same reason it lives here, and the only reason it needs no reload of
 // its own — <App/> reads the storage mode on the way in.
 if (applyPlanIntentFromUrl() !== null) keepFirstMonthStep(null)
+// Back from paying wants the account too, also in a browser that has never signed in.
+notePaidReturn()
 
 // Preload the Orbit rail, Orbit add button, and global utility host beside the entry's own
 // start-up rather than waiting until App first renders them. Each owns a ChunkBoundary in App.

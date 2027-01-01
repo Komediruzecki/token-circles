@@ -11,6 +11,7 @@
  * 5. Basic goes on to Create account.
  * 6. Sign in, on its first step and in the note over the example data, leads to one's own data.
  * 7. A demo link and a link to a page show what they name, also in a tab that was in the month.
+ * 8. Back from paying, in a browser that never signed in, leads to the account.
  */
 import { expect, test } from '@playwright/test'
 import { E2E_EMAIL, E2E_PASSWORD } from './e2e-constants'
@@ -262,3 +263,31 @@ for (const path of ['/?demo=mid', '/#transactions']) {
     await expect(month(page)).toHaveCount(0)
   })
 }
+
+const PAID = '/?billing=success&plan=basic&interval=annual#settings'
+
+test('back from a payment in another browser, the way leads to the account', async ({ page }) => {
+  await page.goto(PAID)
+  await expect(page.locator('#login-email')).toBeVisible({ timeout: 60_000 })
+  await expect(month(page)).toHaveCount(0)
+  // Google sign-in comes back to the plain address, in the same tab.
+  await page.goto('/')
+  await page.locator('#login-email').fill(E2E_EMAIL)
+  await page.locator('#login-password').fill(E2E_PASSWORD)
+  await page.locator('button[type="submit"]').click()
+  // Signed in, Settings is on Billing and waits for the plan that was paid for.
+  await expect(page.getByTestId('settings-tab-billing')).toHaveAttribute('aria-current', 'page', {
+    timeout: 60_000,
+  })
+  await expect(page.getByText('Confirming your subscription with Stripe…').first()).toBeVisible()
+})
+
+test('back from a payment, going on with no account stays that way', async ({ page }) => {
+  await page.goto(PAID)
+  await page.getByTestId('try-no-account').click()
+  await expect(page.locator('#login-email')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.getByTestId('settings-section-general')).toBeVisible({ timeout: 60_000 })
+  await page.reload()
+  await expect(page.getByTestId('settings-section-general')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('#login-email')).toHaveCount(0)
+})

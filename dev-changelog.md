@@ -102,6 +102,10 @@ All notable changes to Token Circles are documented here. The format is based on
   Billing it opens the section Billing was opened from, or General.
 - **`?billing=success&plan=` is Stripe's, not the marketing site's** (`core/planIntent.ts`). It was taken for a `?plan=` link, which rewrote the
   address without its period and took `plan` away before Settings could wait for that plan to be active.
+  Being taken for one had also moved the browser to account mode, which `core/paidReturn.ts` does now: a bank's app can open the way back
+  in another browser than the one that paid, and there the app opens on signing in, then on Billing. What was paid for is noted in
+  `sessionStorage` before render and leaves the address, so Google sign-in, which comes back to the plain address, ends on Billing too, and
+  "Continue with no account" stays as chosen.
 - **The period is kept in `sessionStorage` while the tab is at Stripe** (`core/periodStore.ts`, `keepPeriodForReturn`), on
   the way to a payment and to the portal (`goToStripe`), and used once.
 - **A household link gives up its turn** (`HouseholdManager.tsx`) when somebody is typing by the time the list is in, and when the list doesn't have that household.
