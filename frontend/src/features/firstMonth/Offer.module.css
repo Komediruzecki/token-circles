@@ -278,6 +278,18 @@
   }
 }
 
+/* In the person's own colours the browser draws its own button, which shows what is chosen. */
+@media (forced-colors: active) {
+  .head input {
+    appearance: auto;
+    border: 0;
+  }
+  .card[data-chosen] {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .paid .turn {
     transition: none;

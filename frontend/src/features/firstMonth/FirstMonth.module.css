@@ -311,6 +311,14 @@
     --side: 92px;
   }
 }
+/* A page enlarged four times: nothing stays over what there is to read. */
+@media (max-width: 559.98px) and (max-height: 460px) {
+  .top,
+  .offer .foot {
+    position: static;
+  }
+}
+
 @media (max-width: 349.98px) {
   .screen {
     --title: 28px;
