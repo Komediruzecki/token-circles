@@ -22,8 +22,9 @@ import { BADGE_NUMBERS } from './achievementsStore.messages'
 import { api, errorStatus } from './api'
 import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
-import { followOpenProfile, getProfileVersion } from './appStore'
+import { followOpenProfile, getProfiles, getProfileVersion } from './appStore'
 import { entityVersion } from './dataVersions'
+import { isExampleProfileName } from './demoMode'
 import { onboardingOpen } from './onboardingStore'
 import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
 import { getStorageMode } from './storage/storageFactory'
@@ -487,12 +488,18 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
     [key]: serializeRecords(merged, dismissed),
     ...(adopting ? { [SETTINGS_KEY]: '' } : {}),
   })
-  // Saved for the profile that earned them either way; not announced on one that did not.
-  if (newly.length > 0 && activeProfileId() === profileId) {
+  // Saved for the profile that earned them either way; not announced on one that did not, nor over the
+  // example data, whose history is nobody's.
+  if (newly.length > 0 && activeProfileId() === profileId && !isExample(profileId)) {
     announce(profileId, newly, stored.length === 0)
   }
   return newly
 }
+
+/** Whether the profile is one of the example profiles of a device without an account. */
+const isExample = (profileId: number): boolean =>
+  getStorageMode() === 'serverless' &&
+  isExampleProfileName(getProfiles().find(({ id }) => id === profileId)?.name)
 
 /**
  * Badges earned while the setup wizard is open, announced when it closes. Setup's own writes earn

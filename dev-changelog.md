@@ -39,6 +39,8 @@ All notable changes to Token Circles are documented here. The format is based on
 - **`STORAGE_UPGRADING_EVENT` is sent only when there is an older database** (`core/storage/idb.ts`). The browser makes a new one through the
   same upgrade step, from version 0, so every first start said "Updating the data on this device for the new version". A new database that
   can't be made fails as `stalled`, not as an update that stopped partway.
+- **Badges of an example profile are counted and kept, not announced** (`core/achievementsStore.ts`), on a device without an account only.
+  Each profile has a record of its own (`achievements:<id>`), so none of them count for an own profile.
 
 ### The human check loads again after a network change
 

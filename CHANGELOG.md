@@ -15,6 +15,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **No badge messages over the example data.** "23 badges and 27 prints from your history so far" spoke of an example as your history. The example profiles keep the badges they earn, and your own profile tells you about yours as before.
 - **A new browser no longer says it's updating your data.** That message came up the first time anyone opened the app, when there was nothing to update. It shows only while data of an older version is brought up.
 - **The human check comes back after your network changes.** Move from Wi-Fi to mobile data while you sign in, and the check loads again by itself. When it can't, the form says so once, with a Retry button, and keeps what you typed.
 - **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
