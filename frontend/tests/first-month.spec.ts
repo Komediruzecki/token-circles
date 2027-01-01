@@ -90,6 +90,8 @@ for (const [name, width, height] of [
       }).observe(document, { childList: true, subtree: true })
     })
     await visit(page)
+    // The app goes on starting under it, and its boot screen, which lies over everything, has gone.
+    await expect(page.getByTestId('boot-loader')).toHaveCount(0)
     await expect(page.getByTestId('app-shell')).toBeAttached({ timeout: 60_000 })
     await expect(page.getByTestId('app-shell')).toHaveAttribute('inert', '')
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([

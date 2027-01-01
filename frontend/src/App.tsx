@@ -1572,10 +1572,12 @@ export function App() {
             when={bootFailure()}
             keyed
             fallback={
-              <OrbitBootScreen
-                waiting={BOOT.waiting(bootStep())}
-                now={bootStep() === 'upgrading'}
-              />
+              <Show when={!firstMonth()}>
+                <OrbitBootScreen
+                  waiting={BOOT.waiting(bootStep())}
+                  now={bootStep() === 'upgrading'}
+                />
+              </Show>
             }
           >
             {(failed) => (
@@ -1605,7 +1607,13 @@ export function App() {
             </OnDemand>
           }
         >
-          <Suspense fallback={<OrbitBootScreen label={BOOT.part} waiting={BOOT.waiting('part')} />}>
+          <Suspense
+            fallback={
+              <Show when={!firstMonth()}>
+                <OrbitBootScreen label={BOOT.part} waiting={BOOT.waiting('part')} />
+              </Show>
+            }
+          >
             {/* The shell. While the setup wizard or the example month covers the screen it is inert
                 and unpainted (see .shell in Layout.module.css); both, and the confirm dialog the
                 wizard asks through, sit outside it. */}

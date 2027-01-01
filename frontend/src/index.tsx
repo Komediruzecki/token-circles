@@ -11,11 +11,13 @@ import { installBootRecovery, markBooted } from './core/bootRecovery'
 import { installConnectivity } from './core/connectivity'
 import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
+import { keepFirstMonthStep } from './core/firstMonth'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
 import { isCardRoute } from './core/hashRoute'
 import { startLanguage } from './core/language'
 import { watchPageLeaving } from './core/pageLeaving'
 import { applyPlanIntentFromUrl } from './core/planIntent'
+import { setStorageMode } from './core/storage/storageFactory'
 import { Root } from './Root'
 
 // Install the stale-chunk recovery listeners before anything renders, so a failed dynamic
@@ -38,6 +40,17 @@ forgetFreshNavigation()
 // <App/> reads the storage mode, so do it here — before render().
 // The same tab may have been in the example month: the link is for the demo.
 if (applyDemoModeFromUrl() !== null) keepFirstMonthStep(null)
+
+// Dev and the previews open a new browser on sign-in. `/?first-visit` shows there what a new visitor
+// gets on the live site: the example month, over the example data.
+if (
+  import.meta.env.MODE !== 'production' &&
+  new URLSearchParams(window.location.search).has('first-visit')
+) {
+  setStorageMode('serverless')
+  keepFirstMonthStep(0)
+  window.history.replaceState(window.history.state, '', window.location.pathname)
+}
 
 // The mirror image: a `?plan=` link from the marketing site wants an ACCOUNT, so it switches
 // to server mode instead. Same reason it lives here, and the only reason it needs no reload of
