@@ -9,6 +9,22 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The human check loads again after a network change
+
+- **Turnstile's script is asked for up to three times** (`components/Turnstile.tsx`), with `FIRST_RETRY_MS` and twice that between the
+  tries, and again on `online`, on a change of the connection and when the page is shown again. One request serves every form on the page,
+  and a script that arrives for one form clears the warning on the others.
+- **The panel stays once it stands.** A try that starts by itself goes out behind it. `navigator.connection` also sends `change` when it
+  only measures the line anew, so a panel that came and went with each try would take the focus along. A try started by such news counts
+  as one of the three, and an answer that isn't Turnstile (a filter's own page) as a failed one. Retry takes the panel away, and so
+  does coming back online: a press then waits for the check.
+- **One message a try.** A send waits 20 s for the check (`captchaGate.ts`), less than the three tries take with a host that never
+  answers. The gate then tells the widget that its wait is over, so the panel stands with Retry and the send ends without a second
+  message. The focus goes to the panel, unless the person is in another field or in the dialog over the form by then.
+- **Retry is the app's own button** (`Turnstile.module.css`), 44 px high on touch. A press takes the panel away and puts the keyboard on
+  the form's own button. If the check can't load again, the panel comes back and is read out.
+- **Contact support's dialog takes its own line breaks:** it is drawn inside the sign-in form's footer, which has `nowrap`.
+
 ### One Back per place in Settings, and the way home from Stripe
 
 - **Entries of the history know each other** (`features/settings/settingsState.tsx`): each Settings entry has a name in `history.state`

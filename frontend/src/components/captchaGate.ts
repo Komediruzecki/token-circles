@@ -39,8 +39,10 @@
  * - a widget that cannot run (blocked, failed, an unsupported browser) already shows its panel
  *   above the button: a send focuses that panel and steps back without a word (NOT_SENT), and the
  *   button points to it (`describedBy`), so the same message never stands on screen twice;
- * - no token within 20 seconds, or a token the Worker refused (its 403), says in the form's notice
- *   to try again and to complete the check if one appears.
+ * - a script that has not come within those 20 seconds has the widget show that panel now, while it
+ *   goes on asking for the script (`onLoader`);
+ * - no token within 20 seconds from a widget that runs, or a token the Worker refused (its 403), says
+ *   in the form's notice to try again and to complete the check if one appears.
  */
 import { createSignal, createUniqueId } from 'solid-js'
 import { ApiError } from '../core/apiError'
@@ -93,6 +95,8 @@ export interface CaptchaGate {
   onStatus: (status: TurnstileStatus) => void
   /** For the widget's `onWidget`: how to start this form's check over, `undefined` once it is gone. */
   onWidget: (reset: (() => void) | undefined) => void
+  /** For the widget's `onLoader`: how to have it say that its script is overdue. */
+  onLoader: (overdue: () => void) => void
   /** The person is back in the form: if the last token has gone out, the next check starts now. */
   wake: () => void
   /** Ends a send that holds for its token without a word: the form switched to another mode. */
@@ -128,8 +132,9 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
   )
   const [holding, setHolding] = createSignal(false)
   let resetWidget: (() => void) | undefined
-  /** The send holding for its token now, and how to end it before the token comes. */
-  let hold: { end: (reason: unknown) => void } | undefined
+  let sayOverdue: (() => void) | undefined
+  /** The send holding for its token now, how to end it before the token comes, and where the focus was. */
+  let hold: { end: (reason: unknown) => void; from: Element | null } | undefined
   /** When the widget's current check started: drawn, reset, ticked, or fetching after expiry. */
   let checkStartedAt = Date.now()
   /** The token the latest send took: only that send's failure starts the next check. */
@@ -192,7 +197,9 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
       if (next === 'interactive') hold?.end(NOT_SENT)
       else if (captchaIsStuck(next) && hold) {
         hold.end(NOT_SENT)
-        focusPanel()
+        // Whoever went on to another field, or to the dialog over this form, stays there.
+        const now = document.activeElement
+        if (!now || now === document.body || now === hold.from) focusPanel()
       }
     },
     onWidget: (reset) => {
@@ -201,6 +208,9 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
       // The widget is gone, and with it the form the hold was for: the next widget's token must
       // not send what was left behind.
       else hold?.end(NOT_SENT)
+    },
+    onLoader: (overdue) => {
+      sayOverdue = overdue
     },
     wake: () => {
       if (lastTokenSpent() && !covered()) rearm()
@@ -235,7 +245,7 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
         const ended = new Promise<never>((_, reject) => {
           end = reject
         })
-        const mine = { end }
+        const mine = { end, from: document.activeElement }
         hold = mine
         setHolding(true)
         try {
@@ -245,6 +255,9 @@ export function createCaptchaGate(options: CaptchaGateOptions = {}): CaptchaGate
           ])
         } catch (error) {
           if (error === NOT_SENT || error instanceof ApiError) throw error
+          // Cloudflare's script isn't even here. The widget's panel says so, and it alone.
+          if (status() === 'loading') sayOverdue?.()
+          if (stuck()) throw NOT_SENT
           // No token, and no word from Cloudflare why. A check that is only slow is left to
           // finish, so the next press gets its token; one that has run for a minute is stuck.
           if (Date.now() - checkStartedAt > STALE_CHECK_MS) rearm()

@@ -16,7 +16,7 @@
  * - an expired token is never sent, and the one Cloudflare fetches next is.
  */
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { CAPTCHA_ACTIONS } from '../../../../shared/captchaActions'
 import type { JSX } from 'solid-js'
 
@@ -906,6 +906,264 @@ describe('when the check cannot load on each form', () => {
     expect(document.activeElement).toBe(panel)
     expect(field('input[type="email"]').value).toBe('someone@example.com')
     expect(field('textarea').value).toBe('I cannot sign in.')
+  })
+
+  it.each(blockedScreens)(
+    'ends a send on $name with the panel alone after 20 s of a host that never answers, and goes on asking',
+    async (screen) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      scriptLoads = []
+      await screen.open()
+      const idle = button().textContent
+      const panel = () => host.querySelector<HTMLElement>('[data-test-id="captcha-blocked"]')
+      const notice = () =>
+        host.querySelector(`[data-test-id="${screen.noticeId}"]`)?.textContent ?? ''
+
+      button().click()
+      await vi.advanceTimersByTimeAsync(19_900)
+      expect(button().textContent).toBe(CHECKING)
+      expect(panel()).toBeNull()
+
+      await vi.advanceTimersByTimeAsync(400)
+      expect(button().textContent).toBe(idle)
+      expect(panel()).toBeTruthy()
+      expect(document.activeElement).toBe(panel())
+      expect(notice()).toBe('')
+
+      // The third try is still to come (30 s), and the panel stays as it is meanwhile.
+      const shown = panel()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(scriptLoads).toHaveLength(3)
+      expect(panel()).toBe(shown)
+      expect(notice()).toBe('')
+
+      // It brings the script: the panel goes, and the keyboard is on the button.
+      scriptLoads[2]!()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(panel()).toBeNull()
+      expect(document.activeElement).toBe(button())
+      expect(sent).toEqual([])
+      expect(screen.values()).toEqual(screen.expectedValues)
+    }
+  )
+
+  it('asks for the script again on Retry, and leaves the keyboard on the button', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    scriptElements = []
+    await blockedScreens[0]!.open()
+    await failAllScriptTries()
+
+    const retry = host.querySelector<HTMLButtonElement>('[data-test-id="captcha-retry"]')!
+    retry.focus()
+    retry.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scriptElements).toHaveLength(4)
+    expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeNull()
+    expect(document.activeElement).toBe(button())
+  })
+
+  const panels = () => [...host.querySelectorAll<HTMLElement>('[data-test-id="captcha-blocked"]')]
+
+  /** `navigator.connection`, whose `change` browsers also send when they only measure the line anew. */
+  function lineThatChanges() {
+    const line = new EventTarget()
+    Object.defineProperty(window.navigator, 'connection', { value: line, configurable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(window.navigator, 'connection')
+    })
+    return () => line.dispatchEvent(new Event('change'))
+  }
+
+  it('keeps the panel and the keyboard where they are while a change of the line has it ask again', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const change = lineThatChanges()
+    scriptElements = []
+    await blockedScreens[0]!.open()
+    await failAllScriptTries()
+    const [panel] = panels()
+    const retry = host.querySelector<HTMLButtonElement>('[data-test-id="captcha-retry"]')!
+    retry.focus()
+
+    change()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scriptElements).toHaveLength(4)
+    expect(panels()).toEqual([panel])
+    expect(document.activeElement).toBe(retry)
+
+    scriptElements[3]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(panels()).toEqual([panel])
+    expect(document.activeElement).toBe(retry)
+  })
+
+  it('waits with a press for the check once the browser is back online', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const connectivity = await import('../../core/connectivity')
+    let online = false
+    connectivity.__setConnectivityForTest({ online: () => online, probe: async () => online })
+    connectivity.installConnectivity()
+    onTestFinished(() => {
+      connectivity.__resetConnectivityForTest()
+    })
+    window.dispatchEvent(new Event('offline'))
+    scriptElements = []
+    await blockedScreens[0]!.open()
+    scriptElements[0]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(panels()[0]?.textContent).toContain("You're offline")
+
+    online = true
+    scriptLoads = []
+    scriptElements = undefined
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scriptLoads).toHaveLength(1)
+    expect(panels()).toHaveLength(0)
+    button().click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button().textContent).toBe(CHECKING)
+
+    scriptLoads[0]!()
+    await vi.advanceTimersByTimeAsync(0)
+    cf.pass('token-1')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(tokens('/api/auth/login')).toEqual(['token-1'])
+  })
+
+  it('asks anew after Retry, also when an older try was still out behind the panel', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const change = lineThatChanges()
+    scriptElements = []
+    await blockedScreens[0]!.open()
+    await failAllScriptTries()
+    change()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scriptElements).toHaveLength(4)
+
+    host.querySelector<HTMLButtonElement>('[data-test-id="captcha-retry"]')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(panels()).toHaveLength(0)
+    scriptElements[3]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scriptElements).toHaveLength(5)
+    expect(panels()).toHaveLength(0)
+
+    scriptElements[4]!.onerror?.(new Event('error'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(panels()).toHaveLength(1)
+  })
+
+  it('says so on a line that changes all the time, though nobody presses anything', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const change = lineThatChanges()
+    scriptLoads = []
+    await blockedScreens[0]!.open()
+    for (let seconds = 0; seconds < 60; seconds += 10) {
+      await vi.advanceTimersByTimeAsync(10_000)
+      change()
+    }
+    expect(panels()).toHaveLength(1)
+  })
+
+  it('asks again when the line changes after a filter answered with a page of its own', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const change = lineThatChanges()
+    scriptElements = []
+    await blockedScreens[0]!.open()
+    for (const [i, gap] of [2000, 4000, 0].entries()) {
+      scriptElements[i]!.onload?.(new Event('load'))
+      await vi.advanceTimersByTimeAsync(gap)
+    }
+    expect(scriptElements).toHaveLength(3)
+    expect(panels()).toHaveLength(1)
+
+    scriptElements = undefined
+    change()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(widgets).toHaveLength(1)
+    expect(panels()).toHaveLength(0)
+  })
+
+  it('leaves the keyboard where the person went while a send was waiting', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    scriptLoads = []
+    vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
+    const { default: LoginScreen } = await import('../LoginScreen')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <LoginScreen />, host)
+    await vi.advanceTimersByTimeAsync(0)
+    type(field('#login-email'), 'someone@example.com')
+    type(field('#login-password'), 'a-long-enough-password')
+
+    // To another field of the same form.
+    button().focus()
+    button().click()
+    await vi.advanceTimersByTimeAsync(3000)
+    field('#login-password').focus()
+    await vi.advanceTimersByTimeAsync(18_000)
+    expect(panels()).toHaveLength(1)
+    expect(document.activeElement).toBe(field('#login-password'))
+  })
+
+  it('leaves the keyboard in the support dialog when the sign-in under it stops waiting', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    scriptLoads = []
+    vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
+    const { default: LoginScreen } = await import('../LoginScreen')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <LoginScreen />, host)
+    await vi.advanceTimersByTimeAsync(0)
+    type(field('#login-email'), 'someone@example.com')
+    type(field('#login-password'), 'a-long-enough-password')
+    button().focus()
+    button().click()
+    await vi.advanceTimersByTimeAsync(3000)
+
+    ;[...host.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Contact support'))!
+      .click()
+    await vi.advanceTimersByTimeAsync(0)
+    const message = document.querySelector<HTMLTextAreaElement>('textarea')!
+    message.focus()
+    await vi.advanceTimersByTimeAsync(18_000)
+    expect(document.querySelectorAll('[data-test-id="captcha-blocked"]').length).toBeGreaterThan(0)
+    expect(document.activeElement).toBe(message)
+  })
+
+  it('takes the warning off the sign-in form when the support form over it gets the check', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    scriptElements = []
+    vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
+    const { default: LoginScreen } = await import('../LoginScreen')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <LoginScreen />, host)
+    await vi.advanceTimersByTimeAsync(0)
+    await failAllScriptTries()
+    expect(host.querySelectorAll('[data-test-id="captcha-blocked"]')).toHaveLength(1)
+
+    // The connection is back, and the support form's widget is the one that finds out.
+    scriptElements = undefined
+    ;[...host.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Contact support'))!
+      .click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(widgets.map((w) => w.opts.action).sort()).toEqual(
+      [CAPTCHA_ACTIONS.signIn, CAPTCHA_ACTIONS.support].sort()
+    )
+    expect(host.querySelectorAll('[data-test-id="captcha-blocked"]')).toHaveLength(0)
   })
 })
 

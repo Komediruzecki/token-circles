@@ -1,6 +1,8 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { connection, FIRST_RETRY_MS } from '../core/connectivity'
 import { CAPTCHA } from './captcha.messages'
+import layoutStyles from './Layout.module.css'
+import styles from './Turnstile.module.css'
 import type { CaptchaAction } from '../../../shared/captchaActions'
 
 // Cloudflare Turnstile (CAPTCHA) widget for the public auth forms. Renders ONLY when
@@ -62,6 +64,8 @@ function networkConnection(): NetworkConnection | undefined {
 
 let scriptPromise: Promise<void> | null = null
 let scriptInFlight = false
+/** Cloudflare's script is here: news for every widget on the page, whichever asked for it. */
+const [scriptHere, setScriptHere] = createSignal(false)
 
 function loadScript(): Promise<void> {
   if (scriptPromise) return scriptPromise
@@ -84,6 +88,7 @@ function loadScript(): Promise<void> {
         scriptPromise = null
         reject(err)
       } else {
+        setScriptHere(true)
         resolve()
       }
     }
@@ -94,7 +99,8 @@ function loadScript(): Promise<void> {
     s.async = true
     s.defer = true
     s.onload = () => {
-      finish()
+      // A filter can answer with a page of its own: that is no script either, and worth a next try.
+      finish(window.turnstile ? undefined : new Error('The answer was not Turnstile'))
     }
     s.onerror = () => {
       finish(new Error('Failed to load Turnstile'))
@@ -108,6 +114,7 @@ function loadScript(): Promise<void> {
 export function resetTurnstileScriptCache(): void {
   scriptPromise = null
   scriptInFlight = false
+  setScriptHere(false)
 }
 
 /**
@@ -196,6 +203,12 @@ export default function Turnstile(props: {
    */
   onWidget?: (reset: (() => void) | undefined) => void
   /**
+   * Hands over a way to say that the script is overdue: a send has waited for its token as long as a
+   * send waits, and a host that never answers takes 42 seconds to fail three times. The panel shows
+   * now, the tries go on behind it, and it goes again if one of them brings the script.
+   */
+  onLoader?: (overdue: () => void) => void
+  /**
    * `interaction-only` renders nothing while the challenge passes silently — which is almost
    * always — and shows the widget only when Cloudflare actually wants a click. Use it wherever the
    * captcha guards a form the user came to fill in; a permanent checkbox above a sign-in button
@@ -215,6 +228,7 @@ export default function Turnstile(props: {
   panelId?: string
 }) {
   let el: HTMLDivElement | undefined
+  let panel: HTMLDivElement | undefined
   let widgetId: string | undefined
   /** Unmounted: a script that loads after this draws nothing and reports nothing. */
   let disposed = false
@@ -226,8 +240,11 @@ export default function Turnstile(props: {
   const [status, setStatus] = createSignal<TurnstileStatus>(SITE_KEY ? 'loading' : 'disabled')
 
   const report = (next: TurnstileStatus) => {
+    const leaving = !captchaIsStuck(next) && (panel?.contains(document.activeElement) ?? false)
     setStatus(next)
     props.onStatus?.(next)
+    // The panel goes with the focus in it (Retry was pressed there): the form's button has it next.
+    if (leaving) el?.closest('form')?.querySelector<HTMLElement>('[type="submit"]')?.focus()
   }
 
   const clearRetryTimer = () => {
@@ -235,14 +252,21 @@ export default function Turnstile(props: {
     retryTimer = undefined
   }
 
-  const giveUp = (err: unknown) => {
-    autoRetriesLeft = 0
-    wakePending = false
-    console.warn(`Turnstile script did not load: ${String(err)}`)
+  /** Show the panel, unless it shows already: a screen reader says it once. */
+  const sayUnreachable = () => {
+    if (status() === 'unreachable') return
     props.onToken('')
     report('unreachable')
   }
 
+  const giveUp = (err: unknown) => {
+    autoRetriesLeft = 0
+    wakePending = false
+    console.warn(`Turnstile script did not load: ${String(err)}`)
+    sayUnreachable()
+  }
+
+  /** One request for the script. It leaves the status alone until there is an answer. */
   const attemptLoad = () => {
     if (disposed || !SITE_KEY || !el || loading) return
     clearRetryTimer()
@@ -251,7 +275,6 @@ export default function Turnstile(props: {
     queueMicrotask(() => {
       justStarted = false
     })
-    report('loading')
     loadScript()
       .then(() => {
         loading = false
@@ -260,9 +283,11 @@ export default function Turnstile(props: {
         // The form left before the script came: the widget the next form draws is its own.
         if (disposed) return
         if (!window.turnstile || !el) {
-          report('unreachable')
+          sayUnreachable()
           return
         }
+        // It came after all, while the panel stood there.
+        if (status() === 'unreachable') report('loading')
         const id = window.turnstile.render(el, {
           sitekey: SITE_KEY,
           action: props.action,
@@ -330,6 +355,10 @@ export default function Turnstile(props: {
         if (disposed) return
         if (wakePending && connection() !== 'offline') {
           wakePending = false
+          // It counts as one of the tries. Once they are used up, the panel stands while this one goes
+          // out behind it: on a line that changes all the time nobody would be told otherwise.
+          if (autoRetriesLeft > 0) autoRetriesLeft -= 1
+          else sayUnreachable()
           attemptLoad()
           return
         }
@@ -355,7 +384,7 @@ export default function Turnstile(props: {
     if (disposed || !SITE_KEY || !el) return
     clearRetryTimer()
     autoRetriesLeft = retries
-    if (loading) return
+    report('loading')
     attemptLoad()
   }
 
@@ -375,11 +404,28 @@ export default function Turnstile(props: {
       attemptLoad()
       return
     }
-    if (status() === 'unreachable') startLoad(0)
+    // Behind the panel, which goes once the script is here: browsers tell of a change whenever they
+    // measure the line anew, and a panel that came and went took the focus with it each time.
+    if (status() === 'unreachable') attemptLoad()
+  }
+
+  /**
+   * Take the panel away for the try that is out. One from before this news is followed by another if
+   * it fails, still without the panel: what was in its way may be gone by now.
+   */
+  const waitForTry = () => {
+    if (wakePending) autoRetriesLeft = Math.max(autoRetriesLeft, 1)
+    report('loading')
   }
 
   const retry = () => {
-    if (disposed || !SITE_KEY || !el || loading) return
+    if (disposed || !SITE_KEY || !el) return
+    if (loading) {
+      // A try is on its way behind the panel: this press waits for that one.
+      wakePending = true
+      waitForTry()
+      return
+    }
     clearRetryTimer()
     wakePending = false
     if (!scriptInFlight) resetTurnstileScriptCache()
@@ -397,6 +443,9 @@ export default function Turnstile(props: {
 
   onMount(() => {
     if (!SITE_KEY) return
+    props.onLoader?.(() => {
+      if (!disposed && status() === 'loading') sayUnreachable()
+    })
     startLoad(AUTO_RETRY_GAPS_MS.length)
     const onOnline = () => {
       wake(true)
@@ -426,12 +475,21 @@ export default function Turnstile(props: {
         clearRetryTimer()
         autoRetriesLeft = 0
         wakePending = false
-        props.onToken('')
-        report('unreachable')
+        sayUnreachable()
         return
       }
       if (now !== 'online' || before === undefined || before === 'online') return
       wake(true)
+      // Back online is news the person waited for: the panel goes, and a press waits for this try.
+      if (status() === 'unreachable') waitForTry()
+    })
+  )
+
+  // Two forms can stand on the page, the support form over the sign-in form: what one of them
+  // brought is here for the other too, whose panel would go on saying it couldn't load.
+  createEffect(
+    on(scriptHere, (here) => {
+      if (here) wake(true)
     })
   )
 
@@ -473,28 +531,12 @@ export default function Turnstile(props: {
       />
       <Show when={captchaIsStuck(status())}>
         <div
+          ref={panel}
           id={props.panelId}
           tabIndex={-1}
           data-test-id="captcha-blocked"
           role="alert"
-          style={{
-            display: 'flex',
-            'align-items': 'flex-start',
-            gap: '8px',
-            width: '100%',
-            'box-sizing': 'border-box',
-            'text-align': 'left',
-            'white-space': 'normal',
-            padding: '10px 12px',
-            margin: '0 0 12px',
-            'border-radius': '10px',
-            border:
-              '1px solid color-mix(in oklab, var(--warning, #f59e0b) 45%, var(--border, rgba(255,255,255,0.12)))',
-            background: 'color-mix(in oklab, var(--warning, #f59e0b) 12%, transparent)',
-            color: 'var(--text, #e6e8eb)',
-            'font-size': '13px',
-            'line-height': '1.45',
-          }}
+          class={styles.blocked}
         >
           <svg
             width="16"
@@ -505,7 +547,6 @@ export default function Turnstile(props: {
             stroke-width="2.2"
             stroke-linecap="round"
             stroke-linejoin="round"
-            style={{ flex: 'none', 'margin-top': '1px' }}
             aria-hidden="true"
           >
             <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
@@ -520,16 +561,7 @@ export default function Turnstile(props: {
                 type="button"
                 data-test-id="captcha-retry"
                 onClick={retry}
-                style={{
-                  'margin-top': '8px',
-                  background: 'transparent',
-                  border: '1px solid var(--border, rgba(255,255,255,0.18))',
-                  'border-radius': '8px',
-                  padding: '4px 10px',
-                  color: 'var(--text, #e6e8eb)',
-                  'font-size': '12px',
-                  cursor: 'pointer',
-                }}
+                class={`${layoutStyles.btn} ${layoutStyles.btnSecondary} ${styles.retry}`}
               >
                 {CAPTCHA.retry}
               </button>
