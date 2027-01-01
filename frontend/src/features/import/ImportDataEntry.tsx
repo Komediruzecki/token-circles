@@ -134,9 +134,10 @@ export function ImportDataEntry(props: {
   const bankInputId = `bank-file-input-${uid}`
   let bankRows: HTMLDivElement | undefined
   /**
-   * Remove takes one statement away and leaves the keyboard on the bank of the one now in its place
-   * (or the one before it), never on another Remove a second Enter would press. With none left it
-   * goes to the file picker, not the page's body.
+   * Remove takes one statement away and leaves the keyboard on the one now in its place (or the one
+   * before it): on the row itself, never on another Remove a second Enter would press, nor on its bank,
+   * whose list an iPhone opens with the focus. With none left it goes to the file picker, or to the
+   * tab while a file is being read and the picker is off; not to the page's body.
    */
   const removeBankRow = (index: number) => {
     flow.removeBankFile(index)
@@ -144,7 +145,8 @@ export function ImportDataEntry(props: {
       ? bankRows.querySelectorAll<HTMLElement>('[data-test-id="bank-file-row"]')
       : []
     const next = rows[Math.min(index, rows.length - 1)]
-    const target = next?.querySelector('select') ?? document.getElementById(bankInputId)
+    const picker = document.getElementById(bankInputId) as HTMLInputElement | null
+    const target = next ?? (picker?.disabled ? tabRefs[flow.activeImportTab()] : picker)
     target?.focus()
   }
   const tabRefs: Partial<Record<ImportTab, HTMLButtonElement>> = {}
@@ -682,6 +684,9 @@ export function ImportDataEntry(props: {
                   return (
                     <div
                       data-test-id="bank-file-row"
+                      role="group"
+                      aria-label={row.file.name}
+                      tabindex={-1}
                       data-invalid={missingAccount() ? 'true' : undefined}
                       style={{
                         display: 'flex',

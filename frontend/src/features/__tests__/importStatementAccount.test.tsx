@@ -320,8 +320,8 @@ it('refuses a new account on a statement row with the name of a home before stor
 }, 20_000)
 
 // Enter on a statement's Remove takes that statement away, and the keyboard stays in the list:
-// on the next statement's bank, where a second Enter takes nothing away, and on the file picker
-// once the last one is gone. It fell to the page's body.
+// on the next statement, where a second Enter takes nothing away and no bank list opens under a
+// finger, and on the file picker once the last one is gone. It fell to the page's body.
 it('keeps the keyboard in the list after Remove, never on another Remove', async () => {
   const first = new File([STATEMENT], 'first.csv', { type: 'text/csv' })
   const second = new File([statementOf(HOLIDAY_BOOKINGS)], 'second.csv', { type: 'text/csv' })
@@ -346,8 +346,8 @@ it('keeps the keyboard in the list after Remove, never on another Remove', async
   firstRemove.focus()
   firstRemove.click()
   expect(rows().map((row) => row.textContent?.includes('second.csv'))).toEqual([true])
-  expect(document.activeElement).toBe(rows()[0].querySelector('select'))
-  expect(document.activeElement?.textContent).not.toBe('Remove')
+  expect(document.activeElement).toBe(rows()[0])
+  expect(rows()[0].getAttribute('aria-label')).toBe('second.csv')
 
   const lastRemove = removeOf(rows()[0])
   lastRemove.focus()

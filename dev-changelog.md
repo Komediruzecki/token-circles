@@ -29,12 +29,13 @@ All notable changes to Token Circles are documented here. The format is based on
 - **A Save binds its `CreateAttempt` before its first await** (`saveTransaction`, `TransactionsRedesign.tsx`). It read
   `createAttempt` only after `createPerson`, so a Save for a new person, cancelled while the person was made, took the
   next form's object: it put its key there, and when its answer was lost that form's Save was refused as a reused key
-  and its values went onto the cancelled entry's row. `transactionFormSavesOnce.test.tsx` fails without it.
-- **A statement row's Remove moves focus** (`removeBankRow`, `import/ImportDataEntry.tsx`): to the bank `<select>` of the
-  row now at that place, or of the one before it, and to the file input once the list is empty. The removed row's DOM
-  went with it and focus fell to `<body>`. It never lands on another Remove, so Enter pressed twice takes one file
-  away; the button is `type="button"` too. `importStatementAccount.test.tsx` fails without it.
-- **`AccountSelect`'s new account takes the statement row's width on a phone** (`.wrap:has(> .create-card)`,
+  and its values went onto the cancelled entry's row. An edit's mark that it was sent before is its form's own in the same
+  way (`editAttempt`). `transactionFormSavesOnce.test.tsx` fails without either.
+- **A statement row's Remove moves focus** (`removeBankRow`, `import/ImportDataEntry.tsx`): to the row now at that place,
+  or the one before it (a named `role="group"`), and to the file input once the list is empty, or the open tab while a file
+  is being read. The removed row's DOM went with it and focus fell to `<body>`. It never lands on another Remove, so Enter
+  pressed twice takes one file away, nor on a bank `<select>`, whose list iOS opens with the focus; the button is `type="button"` too. `importStatementAccount.test.tsx` fails without it.
+- **`AccountSelect`'s new account takes the statement row's width on a phone or by touch** (`.wrap:has(> .create-card)`,
   `flex-basis: 100%`, under the same query that sets a field's text to 16 px in `styles/index.css`). The card was as wide
   as the menu, so the opening balance's placeholder needed 193 px in 174 at 320 to 768 px. "Account name" had room at every
   width. `tests/import-statement-new-account.spec.ts` measures each placeholder against its box at 320, 390 and 430 px.

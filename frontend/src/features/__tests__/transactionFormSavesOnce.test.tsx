@@ -52,6 +52,8 @@ let putSteps: Step[] = []
 let updates: Array<{ id: number; body: Record<string, unknown> }> = []
 /** Keys whose row was deleted since, on another device: the Worker's tombstones (migration 0064). */
 let deletedKeys = new Set<string>()
+/** The rows the list shows, for the tests that open one. */
+let listed: Array<Record<string, unknown>> = []
 /** What POST /api/people waits for before it answers, when set. */
 let personStep: Promise<unknown> | null = null
 
@@ -122,6 +124,9 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       })
     }
     return json(row, held ? 200 : 201)
+  }
+  if (url.pathname === '/api/transactions' && listed.length > 0) {
+    return json({ rows: listed, total: listed.length })
   }
   const edit = /^\/api\/transactions\/(\d+)$/.exec(url.pathname)
   if (edit && method === 'PUT') {
@@ -213,6 +218,7 @@ beforeEach(async () => {
   updates = []
   deletedKeys = new Set()
   personStep = null
+  listed = []
   __resetDataVersionsForTest()
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'self-hosted')
@@ -576,6 +582,59 @@ describe('an entry with a new person, cancelled while the person is being made',
       ['Second shop', 99],
     ])
     expect(creates[1].client_key).not.toBe(creates[0].client_key)
+  })
+
+  it("doesn't count as a Save of the next entry opened", async () => {
+    const fetchModule = await import('../../core/apiFetch')
+    fetchModule.__setRequestDeadlinesForTest(20_000)
+    listed = ['First shop', 'Second shop'].map((description, i) =>
+      rowFor(
+        {
+          description,
+          type: 'expense',
+          amount: 20,
+          amount_local: 20,
+          currency: 'EUR',
+          date: '2026-12-18',
+          category_id: 12,
+          category_name: 'Lent',
+          account_id: 31,
+        },
+        201 + i
+      )
+    )
+    stored = [...listed]
+    await mountPage()
+    const openRow = async (name: string) => {
+      ;[...host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row-name"]')]
+        .find((button) => button.textContent?.trim() === name)!
+        .click()
+      await settle()
+    }
+    await openRow('First shop')
+    openedOf(byTestId('tx-person')!)
+    byTestId('tx-person-new')!.click()
+    type(byTestId('tx-person-new-name')!, 'Example Person')
+    byTestId('tx-person-new-save')!.click()
+    await settle()
+    let personMade!: () => void
+    personStep = new Promise<void>((r) => (personMade = r))
+    byTestId('tx-save-btn')!.click()
+    await settle()
+    byTestId('tx-cancel-btn')!.click()
+    await settle()
+
+    await openRow('Second shop')
+    typeInto('tx-description', 'Second shop, renamed')
+    await settle()
+    personMade()
+    await vi.waitFor(() => {
+      expect(updates.map((u) => u.id)).toEqual([201])
+    })
+    await save()
+    expect(updates.map((u) => u.id)).toEqual([201, 202])
+    // A row sent before is sent with what it counts as named in full; this one wasn't.
+    expect(updates[1].body).not.toHaveProperty('keepsLocalAmount')
   })
 })
 
