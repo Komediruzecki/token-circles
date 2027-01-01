@@ -525,6 +525,9 @@ export default function TransactionsRedesign() {
   }
 
   const saveTransaction = async (values: TransactionFormValues): Promise<'saved' | 'cancelled'> => {
+    // Bound to the form that starts this Save, before its first await: cancelling and opening
+    // another entry swaps `createAttempt`, so late answers here never leak into the next form.
+    const attempt = createAttempt
     const mode = drawerMode()
     const editingRow = mode === 'edit' ? drawerTx() : null
     const txId = editingRow ? editingRow.id : null
@@ -624,9 +627,6 @@ export default function TransactionsRedesign() {
           editSent = true
           await updateRow(savedId, again)
         } else {
-          // Bound to the form that started this Save: cancelling and opening another entry swaps
-          // `createAttempt`, so late answers here never leak into the next form.
-          const attempt = createAttempt
           const fixing = attempt.fixing
           attempt.key ??= newEntryKey()
           const sent = {

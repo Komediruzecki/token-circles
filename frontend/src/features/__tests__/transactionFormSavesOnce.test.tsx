@@ -20,7 +20,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bodyFingerprint } from '../../../../shared/bodyFingerprint'
-import { give, type } from '../../components/lineForm/testing'
+import { give, openedOf, type } from '../../components/lineForm/testing'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -52,6 +52,8 @@ let putSteps: Step[] = []
 let updates: Array<{ id: number; body: Record<string, unknown> }> = []
 /** Keys whose row was deleted since, on another device: the Worker's tombstones (migration 0064). */
 let deletedKeys = new Set<string>()
+/** What POST /api/people waits for before it answers, when set. */
+let personStep: Promise<unknown> | null = null
 
 /** Delete the stored row of `key`, as another device does, leaving its tombstone. */
 function deleteElsewhere(key: string): void {
@@ -137,6 +139,12 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     }
     return json({ ...row })
   }
+  if (url.pathname === '/api/people' && method === 'POST') {
+    const body = JSON.parse(init?.body as string) as { name: string }
+    if (personStep) await personStep
+    return json({ id: 7, name: body.name, note: '', linked_profile_id: null }, 201)
+  }
+  if (url.pathname === '/api/people') return json({ people: [] })
   if (url.pathname === '/api/receipts/upload') {
     return receiptFails ? json({ error: 'Storage unavailable' }, 503) : json({ id: 9 }, 201)
   }
@@ -154,6 +162,18 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
         icon: '',
         parent_id: null,
         tax_deductible: 0,
+        created_at: '2026-01-01T00:00:00Z',
+        profile_id: 1,
+      },
+      {
+        id: 12,
+        name: 'Lent',
+        type: 'expense',
+        color: '#64748b',
+        icon: '',
+        parent_id: null,
+        tax_deductible: 0,
+        holds_loans: 1,
         created_at: '2026-01-01T00:00:00Z',
         profile_id: 1,
       },
@@ -192,6 +212,7 @@ beforeEach(async () => {
   breakBodies = 0
   updates = []
   deletedKeys = new Set()
+  personStep = null
   __resetDataVersionsForTest()
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'self-hosted')
@@ -506,6 +527,55 @@ describe('another entry added while an earlier Save is still out', () => {
       ['First shop', 12.5],
       ['Second shop', 99],
     ])
+  })
+})
+
+// A Save that makes a new person first is still waiting for that person when its form is
+// cancelled: the create it sends after that belongs to its own form, never to the next one.
+describe('an entry with a new person, cancelled while the person is being made', () => {
+  it("keeps the next form's key: both entries are stored, each with its own values", async () => {
+    const fetchModule = await import('../../core/apiFetch')
+    fetchModule.__setRequestDeadlinesForTest(20_000)
+    await mountPage()
+    byTestId('add-transaction-btn')!.click()
+    await settle()
+    typeInto('tx-description', 'First shop')
+    typeInto('tx-amount', '20')
+    give(byTestId('tx-category')!, '12')
+    await settle()
+    openedOf(byTestId('tx-person')!)
+    byTestId('tx-person-new')!.click()
+    type(byTestId('tx-person-new-name')!, 'Example Person')
+    byTestId('tx-person-new-save')!.click()
+    await settle()
+
+    let personMade!: () => void
+    personStep = new Promise<void>((r) => (personMade = r))
+    byTestId('tx-save-btn')!.click()
+    await settle()
+    byTestId('tx-cancel-btn')!.click()
+    await settle()
+    await openAndFill('Second shop')
+    typeInto('tx-amount', '99')
+    await settle()
+
+    // The person arrives; the cancelled Save's create is stored, and its answer is lost.
+    postSteps = ['drop']
+    personMade()
+    await vi.waitFor(() => {
+      expect(creates).toHaveLength(1)
+    })
+    await new Promise((r) => setTimeout(r, 120))
+
+    await save()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(stored.map((row) => [row.description, row.amount])).toEqual([
+      ['First shop', 20],
+      ['Second shop', 99],
+    ])
+    expect(creates[1].client_key).not.toBe(creates[0].client_key)
   })
 })
 

@@ -14,6 +14,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
 - **Coming back from paying for a plan, you're in the month you had chosen.** It jumped to this month.
 - **A link to a household leaves you alone while you type.** When your households were slow to load, it took you out of the field you were in.
+- **Cancelling an entry while it adds someone new no longer costs you an entry.** The next one you saved took its place, so one of the two was missing.
 
 ## [6.2.1] — 2026-12-27
 
