@@ -29,6 +29,8 @@ beforeAll(async () => {
 }, 120_000)
 
 beforeEach(async () => {
+  // In the rows' own year: a date of any other names its year.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 2, 12) })
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
@@ -68,6 +70,7 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   document.body.innerHTML = ''
+  vi.useRealTimers()
 })
 
 /** The statement read and dry-run, with the summary and the findings on the page. */

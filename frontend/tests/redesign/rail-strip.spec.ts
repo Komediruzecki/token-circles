@@ -35,7 +35,9 @@ async function moreTransactions(page: Page) {
         const payload = (await response.json()) as
           { id: number; description?: string }[] | { rows?: { id: number; description?: string }[] }
         const list = Array.isArray(payload) ? payload : (payload.rows ?? [])
-        const copies = [1, 2, 3].flatMap((n) =>
+        // On the first of a month the list is short: as many copies as a long page takes on any day.
+        const times = Math.max(3, Math.ceil(40 / Math.max(1, list.length)))
+        const copies = Array.from({ length: times }, (_, i) => i + 1).flatMap((n) =>
           list.map((tx) => ({
             ...tx,
             id: tx.id + n * 100000,

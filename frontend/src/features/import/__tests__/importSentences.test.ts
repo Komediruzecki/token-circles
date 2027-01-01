@@ -3,7 +3,7 @@
  * result, and a move it found twice. Each sentence in English, with one and with several, and none
  * kept in the language it was first read in. Invented names and amounts.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unmovedTexts } from '../../../__tests__/unmovedTexts'
 import { openLanguage } from '../../../core/language'
 import { bankSummary, joinsText } from '../bankSummary'
@@ -135,7 +135,14 @@ const cells = () => [
   ...[1, 2].map((count) => unnamedLoansOf([], count)!.message),
 ]
 
-afterEach(() => openLanguage('en'))
+beforeEach(() => {
+  // In the rows' own year: a date of any other names its year.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 2, 12) })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  return openLanguage('en')
+})
 
 /** With each space that holds a line together as "_". */
 const seen = <T>(texts: T): T => JSON.parse(JSON.stringify(texts).replaceAll('\u00a0', '_')) as T
