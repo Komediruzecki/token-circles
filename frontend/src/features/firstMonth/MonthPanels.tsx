@@ -20,6 +20,7 @@ import {
   paidOn,
   PAY,
   PAYMENTS,
+  REMINDED,
 } from './month'
 import styles from './MonthPanels.module.css'
 import { SHOP, STATEMENT } from './statement'
@@ -118,15 +119,14 @@ export function Bills(props: { picked: number | null; onPick: (index: number) =>
 
 /** The reminder as it arrives: the words of the mail's own first line (worker/src/emailTemplates.ts). */
 export function ReminderMail() {
-  const internet = BILLS.find(({ name }) => name === 'internet')!
   return (
     <div class={styles.mail}>
       <span aria-hidden="true">
         <LogoMark size={28} />
       </span>
       <div>
-        <b>{M.dueTomorrow({ name: M.paidFor(internet.name), amount: exact(internet.cents) })}</b>
-        {M.mailFrom({ date: dayName(internet.day - 1) })}
+        <b>{M.dueTomorrow({ name: M.paidFor(REMINDED.name), amount: exact(REMINDED.cents) })}</b>
+        {M.mailFrom({ date: dayName(REMINDED.day - 1) })}
       </div>
     </div>
   )

@@ -105,6 +105,8 @@ const sum = (payments: readonly Payment[]): number =>
 /** What comes back every month, by the day it falls due. */
 export const BILLS: readonly Payment[] = PAYMENTS.filter(({ budget }) => budget === 'bills')
 export const BILLS_A_MONTH = sum(BILLS)
+/** The bill that the example mail is about. */
+export const REMINDED = BILLS.find(({ name }) => name === 'internet')!
 export const BILLS_A_YEAR = BILLS_A_MONTH * 12
 
 /** Spent from the 1st to the end of `day`. A day half turned counts as the one before it. */

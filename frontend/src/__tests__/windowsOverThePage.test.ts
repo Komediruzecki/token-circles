@@ -23,6 +23,7 @@ const SRC = join(__dirname, '..')
 /** Windows whose page is held by something else. */
 const HELD: Record<string, string> = {
   'components/onboarding/OnboardingWizard.tsx': 'App.tsx holds the page while the setup is open',
+  'features/firstMonth/FirstMonth.tsx': 'App.tsx holds the page while the example month is open',
   'components/UpdatingOverlay.tsx': 'covers a page that is about to load again',
   'features/whereItWent/builder/BottomSheet.tsx': "the cards' views hold it (anySheetOpen)",
 }
