@@ -24,6 +24,13 @@ All notable changes to Token Circles are documented here. The format is based on
   the way to a payment and to the portal (`goToStripe`), and used once.
 - **A household link gives up its turn** (`HouseholdManager.tsx`) when somebody is typing by the time the list is in, and when the list doesn't have that household.
 
+### Form repairs
+
+- **A Save binds its `CreateAttempt` before its first await** (`saveTransaction`, `TransactionsRedesign.tsx`). It read
+  `createAttempt` only after `createPerson`, so a Save for a new person, cancelled while the person was made, took the
+  next form's object: it put its key there, and when its answer was lost that form's Save was refused as a reused key
+  and its values went onto the cancelled entry's row. `transactionFormSavesOnce.test.tsx` fails without it.
+
 ## [6.2.1] — 2026-12-27
 
 ### Price list CSV format, naming and crawler access
