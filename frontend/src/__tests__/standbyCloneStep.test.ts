@@ -152,7 +152,10 @@ async function runStep(options: {
   )
 
   if (options.cancelWith) {
-    await waitFor(() => existsSync(join(state, 'hang.pid')))
+    // There, and with the number in it: the shell makes the file before it writes to it, and a slow
+    // machine was seen to cancel in between.
+    const pidFile = join(state, 'hang.pid')
+    await waitFor(() => existsSync(pidFile) && readFileSync(pidFile, 'utf8').trim() !== '')
     child.kill(options.cancelWith)
   }
   const code = await closed
