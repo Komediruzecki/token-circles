@@ -215,9 +215,19 @@ test.describe('Text at 200% on a 390 px phone', () => {
     page,
   }) => {
     await openExample(page)
-    // The example household's first visit says what it has earned, with a button to see it.
+    // The longest one there is: what a first run on a long history has earned (core/achievementsStore.ts).
+    // The example data announces no badges, so its words are put up here.
+    await page.evaluate(async () => {
+      const store = (await import('/src/core/toastStore.ts' as string)) as {
+        addToast: (message: string, type: string, opts: unknown) => void
+      }
+      store.addToast('23 badges and 27 prints from your history so far.', 'success', {
+        durationMs: 120_000,
+        action: { label: 'See my prints', onClick: () => {} },
+      })
+    })
     const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('status').first()
-    await expect(toast).toBeVisible({ timeout: 30_000 })
+    await expect(toast).toBeVisible()
     const action = toast.locator('button:not([aria-label="Dismiss notification"])')
     await expect(action).toBeVisible()
     const [words, button, whole] = await Promise.all([
