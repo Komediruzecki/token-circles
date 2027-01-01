@@ -78,6 +78,8 @@ async function fill(api: APIRequestContext, home: Household): Promise<{ loan: nu
   for (const month of [0, 30, 60, 90]) {
     await Promise.all([paid(month + 3), ...[2, 7, 12, 17, 22].map((day) => spent(month + day))])
   }
+  // And one today: Transactions opens on this month, which has no other on its first two days.
+  await spent(0)
   await post('/api/bills', {
     name: `${name} internet`,
     amount: 31 * times,
