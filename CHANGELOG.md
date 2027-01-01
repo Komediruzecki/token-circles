@@ -12,6 +12,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **The human check comes back after your network changes.** Move from Wi-Fi to mobile data while you sign in, and the check loads again by itself. When it can't, the form says so once, with a Retry button, and keeps what you typed.
 - **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
+- **The list of what Basic adds no longer has "Cloud sync" on it.** Only the list changes, and your account syncs as before.
 - **Coming back from paying for a plan, you're in the month you had chosen.** It jumped to this month.
 - **A link to a household leaves you alone while you type.** When your households were slow to load, it took you out of the field you were in.
 - **Cancelling an entry while it adds someone new no longer costs you an entry.** If the connection dropped just then as well, the next one you saved took its place, and one of the two was missing.

@@ -25,6 +25,11 @@ All notable changes to Token Circles are documented here. The format is based on
   the form's own button. If the check can't load again, the panel comes back and is read out.
 - **Contact support's dialog takes its own line breaks:** it is drawn inside the sign-in form's footer, which has `nowrap`.
 
+### The plans' list names what Basic adds
+
+- **No row for `cloudSync`** (`components/BillingPlans.tsx`, its label in `plans.messages.ts`): it isn't what a step up buys.
+  `worker/src/plans.ts` and `/api/plans` keep the field, and no gate changes.
+
 ### Packages with a warning, and leftovers of a test run
 
 - **glob 15.0.14 at the root** (was 14.0.6, four warnings, through workbox-build and stylus) and **ws 8.23.4 in the

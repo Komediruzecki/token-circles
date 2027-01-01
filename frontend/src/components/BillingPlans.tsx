@@ -264,7 +264,7 @@ export default function BillingPlans(props: {
   /**
    * Every row a card could carry, in reading order. A row is shown when it is on for this tier
    * and either the tier below did not have it, or the number moved — which is exactly "what does
-   * this step buy me". Free shows all of its own.
+   * this step buy me". Free shows all of its own. `cloudSync` has no row: it isn't what a step buys.
    */
   const allRows = (p: PlanDef): Array<{ key: string; on: boolean; label: string }> => [
     {
@@ -273,7 +273,6 @@ export default function BillingPlans(props: {
       label:
         p.limits.profiles === null ? PLANS.unlimitedProfiles : PLANS.profiles(p.limits.profiles),
     },
-    { key: 'cloudSync', on: p.features.cloudSync, label: PLANS.cloudSync },
     {
       key: 'reminders',
       on: p.features.emailReminders,
