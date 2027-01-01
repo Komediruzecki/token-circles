@@ -9,6 +9,8 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.3.0] — 2027-01-01
+
 ### The English of the app moves to messages files, continued
 
 - **What both runtimes answer beside a form has moved**: what isn't there (`shared/notFound.messages.ts`, one
@@ -130,6 +132,29 @@ All notable changes to Token Circles are documented here. The format is based on
   with 240 px of keys the sheet's body has 99 px, and the line under a refusal or a card's hint needs 118 to its button's
   foot: `reach()` showed its top and the button ended at 168 of 150. The check in `balance-check-phone.spec.ts` asks for
   "Overdrawn" in sight after the refusal too, held upright, at 320 px and on its side.
+
+### Billing in Settings' rail, About at the end of General
+
+- **Billing is an item of the rail, after Account** (`core/settingsStore.ts`, `features/settings/settingsState.tsx`), where it was a
+  page behind a row of Account. About Token Circles and Diagnostics are the last part of General, so the rail has five items, three without
+  an account, in one row from 320 px up, each at least 44 px high and as wide as its word. At 200% text the chosen one is scrolled into view.
+- **The old addresses lead there:** `#settings?view=billing`, `?tab=billing` and `?tab=about`. The last one stays in the address, so a reload
+  lands on About again, and the page follows it while cards above it load (`followAboutAnchor.ts`), until the person scrolls.
+- **The section is kept in the history entry** (`tcSettingsTab` in `history.state`), so it survives a reload, and Back from Billing or About
+  returns to the section the link was pressed in: from Billing with the focus on that link, from About at the top of the section. The section
+  that is already open adds no entry when it is pressed again.
+- **Only `tab` and `view` change in the address** when somebody moves through Settings. `period`, `from`, `to` and `household` stay, and Stripe's
+  way back keeps the entry's state. Leaving Billing by Back to `#logs` shows General, and another section takes `#logs` out of the address.
+- **`#settings?tab=household&household=<id>` from another page** brings that household into view: it waits until Settings is on the
+  screen, and leaving Settings before the list is there cancels it.
+
+### Small ones
+
+- **The last second of a wait is "1 second"** (`shared/once.messages.ts`, `tooManyAttempts` in `worker/src/ratelimit.ts`); it said "1 seconds".
+  The limits of a plan count the same way ("1 profile", "1 API token"), as they did.
+- **Packages:** chart.js 4.6.4, postal-mime 4.3.0, `@cloudflare/workers-types` and minimatch.
+- **Tests:** five in `features/import` expected a date of 2026 without its year and run on a day of 2026 now, `rail-strip.spec.ts` repeats its rows
+  until the page scrolls, also on the first of a month, `profile-switch.spec.ts` gives each profile an entry of that day, and `standbyCloneStep.test.ts` waits for the number in the file, not for the file.
 
 ## [6.2.1] — 2026-12-27
 
