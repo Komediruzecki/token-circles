@@ -100,6 +100,7 @@ export default function CaptchaCheck(props: {
           onToken={props.gate.onToken}
           onStatus={props.gate.onStatus}
           onWidget={props.gate.onWidget}
+          onLoader={props.gate.onLoader}
         />
         <Show when={turnstileEnabled}>
           <div
