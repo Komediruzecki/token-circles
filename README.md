@@ -18,7 +18,7 @@ Track transactions, budgets, accounts, loans, and investments — with analytics
 | **Self-hosted**           | Your own Cloudflare Worker + D1 | Your own | Free                   |
 | **Managed cloud**         | Token Circles (our Cloudflare)  | Sign in  | Free tier + paid plans |
 
-All core budgeting, analytics, calculators, and monthly/annual PDF exports work in every mode. Cloud sync, managed email reminders, receipt storage, and advanced (tax / P&L) reports are the managed-cloud paid features — or run them yourself when self-hosting.
+All core budgeting, analytics, calculators, and monthly/annual PDF exports work in every mode. Managed email reminders, receipt storage, and advanced (tax / P&L) reports are the managed-cloud paid features — or run them yourself when self-hosting.
 
 ## Quick start (local-first, no account)
 
