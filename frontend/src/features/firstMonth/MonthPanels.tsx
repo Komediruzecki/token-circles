@@ -188,9 +188,12 @@ export function CarQuestion(props: { price: number; onPrice: (price: number) => 
         }}
         data-test-id="first-month-car"
       />
-      <div class={styles.rule} aria-hidden="true">
+      <div class={styles.rule} style={{ '--share': along() }} aria-hidden="true">
         <i class={styles.zone} />
-        <i class={styles.mark} style={{ left: along() }} />
+        <i class={styles.mark} />
+        <b>{percent(share().percent, 1)}</b>
+        <small style={{ left: '50%' }}>{percent(15)}</small>
+        <small style={{ left: '66.67%' }}>{percent(20)}</small>
       </div>
       <p class={styles.answer} role="status" data-answer={share().answer}>
         <b>{M.carAnswer(share().answer)}</b>{' '}

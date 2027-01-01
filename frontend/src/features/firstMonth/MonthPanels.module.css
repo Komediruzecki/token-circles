@@ -306,7 +306,7 @@
   margin-top: 5px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--ring-track);
+  background: var(--empty);
 }
 .bar i {
   display: block;
@@ -378,12 +378,32 @@
   outline-offset: -2px;
   border-radius: 10px;
 }
+/* The car's share of the pay stands over its mark, and the rule's two ends under the hatched part. */
 .rule {
   position: relative;
   height: 16px;
-  margin: 8px 0 10px;
+  margin: 18px 0 26px;
   border-radius: 8px;
-  background: var(--ring-track);
+  background: var(--empty);
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rule b,
+.rule small {
+  position: absolute;
+  font-size: inherit;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.rule b {
+  bottom: 24px;
+  left: clamp(20px, var(--share), 100% - 20px);
+  font-weight: 600;
+}
+.rule small {
+  top: 21px;
+  color: var(--text-secondary);
 }
 /* From 15 to 20 of the 30 percent the strip runs to. */
 .zone {
@@ -394,6 +414,7 @@
 .mark {
   position: absolute;
   top: -5px;
+  left: var(--share);
   width: 4px;
   height: 26px;
   margin-left: -2px;
@@ -415,6 +436,21 @@
 }
 .answer[data-answer='no'] b {
   color: var(--danger-text);
+}
+
+@media (max-height: 690px) {
+  .car label b {
+    font-size: 22px;
+  }
+  .car input {
+    height: 44px;
+  }
+  .rule {
+    margin: 14px 0 24px;
+  }
+  .rule b {
+    bottom: 22px;
+  }
 }
 
 /* ---- The months ---- */

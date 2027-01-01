@@ -182,7 +182,7 @@ export default function MonthRing(props: MonthRingProps) {
       </Show>
       <g transform={`translate(${fixed(at(props.day).x)} ${fixed(at(props.day).y)})`}>
         <g class={styles.hand}>
-          <circle r="32" style={{ fill: `url(#${id}-halo)` }} />
+          <circle class={styles.halo} r="32" style={{ '--glow': `url(#${id}-halo)` }} />
           <circle class={styles.dot} r="10" />
         </g>
       </g>

@@ -12,6 +12,24 @@
   stroke-linejoin: round;
 }
 
+/* On paper white print would be ink: the way gone and the days of it are a brown, so the day it is stands
+   out alone, and what is empty is dark enough to be seen. */
+.ring {
+  --gone: var(--text);
+  --line: var(--border);
+  /* On the page's ground, not on a card as the Dashboard's is, so a step closer to it. */
+  --empty: color-mix(
+    in oklab,
+    var(--orbit) 12%,
+    color-mix(in oklab, var(--ring-track) 55%, var(--ground-base))
+  );
+}
+:global([data-scheme='light']) .ring {
+  --gone: var(--text-secondary);
+  --line: color-mix(in oklab, var(--orbit) 55%, var(--ground-base));
+  --empty: color-mix(in oklab, var(--orbit) 36%, var(--ground-base));
+}
+
 /* The lines keep their width however large the ring is. */
 .orbit,
 .gone path,
@@ -21,17 +39,11 @@
 }
 
 .orbit {
-  stroke: var(--border);
+  stroke: var(--line);
   stroke-width: var(--line-circle);
 }
-/* On the page's ground, not on a card as the Dashboard's is, so a step closer to it, with enough of the
-   orbit's colour to be seen on paper too. */
 .track {
-  stroke: color-mix(
-    in oklab,
-    var(--orbit) 12%,
-    color-mix(in oklab, var(--ring-track) 55%, var(--ground-base))
-  );
+  stroke: var(--empty);
 }
 .leftFrom {
   stop-color: var(--ring-a);
@@ -62,14 +74,14 @@
 }
 
 .gone path {
-  stroke: var(--text);
+  stroke: var(--gone);
   stroke-width: 2px;
 }
 .ring .days circle {
   fill: var(--orbit);
 }
 .ring .days circle[data-past] {
-  fill: var(--text);
+  fill: var(--gone);
 }
 
 /* A bill is a small ring on its day, and opens into its icon on the screen that is about them. */
@@ -90,8 +102,8 @@
   transition: opacity var(--motion-fast) ease;
 }
 .ring .bill[data-past] circle {
-  fill: var(--text);
-  stroke: var(--text);
+  fill: var(--gone);
+  stroke: var(--gone);
 }
 /* The next one due: the one thing on the ring that has a date to keep. */
 .ring .bill[data-next] circle {
@@ -130,6 +142,14 @@
 .haloTo {
   stop-color: var(--text);
   stop-opacity: 0;
+}
+/* A glow in the dark themes. On paper a glow of ink is a smudge, so there it is a plain disc. */
+.ring .halo {
+  fill: var(--glow);
+}
+:global([data-scheme='light']) .ring .halo {
+  fill: color-mix(in oklab, var(--text) 13%, transparent);
+  transform: scale(0.6);
 }
 .ring .dot {
   fill: var(--text);

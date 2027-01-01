@@ -568,8 +568,11 @@ from two moving designs, because it shows the app itself and the Dashboard after
 
 - **The ring is the month,** in the shape of the Dashboard's Monthly budget: its days run round the orbit, and
   the band inside is what is left to spend. The band goes from `--ring-a` to `--ring-b` on `--ring-track`, as the
-  app's other rings do. On the page's ground the track is 55% of itself with a little of `--orbit`, because there is no card under it. A
-  car's share of the pay is `--expense`.
+  app's other rings do. On the page's ground the track is 55% of itself with a little of `--orbit`, because there
+  is no card under it. A car's share of the pay is `--expense`.
+- **On paper the print is softer.** In Patina light the days gone are `--text-secondary`, so that the day it
+  stands on is the one dark thing on the orbit. What a ring, a bar or the strip has left empty is `--orbit` at 36
+  to 40%, and the dot has a plain disc round it: a glow of ink would be a smudge.
 - **One turn, one stop.** However far a finger turns the ring, it goes to the next stop or the one before, and
   gives a little past it. A tap goes to the stop nearest to it, a swipe or an arrow key one step, the back
   gesture one step back. The ring is a slider for a screen reader, which hears the day and what is left.
@@ -579,9 +582,10 @@ from two moving designs, because it shows the app itself and the Dashboard after
   phone and up to 62 px on a wide screen, the figure in the ring 11% of the ring's width.
 - **Paper in every theme:** the example mail, the receipt and Claude's answer are light with dark print, since
   they stand for things that come from outside the app.
-- **The ring never lies under anything.** It takes the room that the title and the rows leave, and its dot, its
-  arrows and its bills stay a finger's size however large it is. On a phone the screen has the theme's light
-  without the edge the ground draws in that corner, which would stand behind "Not now".
+- **The ring stands still and never lies under anything.** Every step has room for a title of two lines and for
+  the tallest of the panels, so neither its place nor its size changes before the offer. Its dot, its arrows and
+  its bills stay a finger's size however large it is. On a phone the screen has the theme's light without the
+  edge the ground draws in that corner, which would stand behind "Not now".
 - **It rocks twice and then rests.** The dot shows which way it goes, 1.3 s after the screen opens and once more.
   Under reduced motion nothing moves, and every step is simply there.
 - **The way back in** is one pill in the Dashboard's flow, "Show me a month", while only the example data is
