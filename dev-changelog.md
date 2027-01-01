@@ -9,6 +9,19 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### One Back per place in Settings, and the way home from Stripe
+
+- **Entries of the history know each other** (`features/settings/settingsState.tsx`): each Settings entry has a name in `history.state`
+  (`tcSettingsEntry`) and the name of the Settings entry under it (`tcSettingsUnder`). The rail replaces the entry it is pressed on, so two in
+  a row could show one section. When Back lands on the entry right under the one left and both show the same place, it goes on once more.
+- **`popstate` is heard too.** `#settings` and `#settings?tab=account` are one address once `tab` is read, so Back between them fires no
+  `hashchange`, and Settings stayed on Account.
+- **An unknown `tab`** (`#settings?tab=bogus`) is `#settings`: from Billing it opens the section Billing was opened from, or General.
+- **`?billing=success&plan=` is Stripe's, not the marketing site's** (`core/planIntent.ts`). It was taken for a `?plan=` link, which rewrote the
+  address without its period and took `plan` away before Settings could wait for that plan to be active.
+- **The period is kept in `sessionStorage` while the tab is at Stripe** (`core/periodStore.ts`, `keepPeriodForReturn`), and used once.
+- **A household link gives up its turn** (`HouseholdManager.tsx`) when somebody is typing by the time the list is in, and when the list doesn't have that household.
+
 ## [6.2.1] — 2026-12-27
 
 ### Price list CSV format, naming and crawler access
