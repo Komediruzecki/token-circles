@@ -33,6 +33,7 @@ import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
 import { isTotalsOnlyRefusal } from '../../core/loadFailure'
 import { onboardingOpen } from '../../core/onboardingStore'
+import { takePaidReturn } from '../../core/paidReturn'
 import { keepPeriodForReturn } from '../../core/periodStore'
 import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
@@ -996,18 +997,19 @@ export function createSettingsState() {
           /* signed out — leave null */
         })
     }
-    const billingParams = new URLSearchParams(window.location.search)
-    const billingParam = billingParams.get('billing')
-    if (billingParam === 'success' || billingParam === 'cancel') {
+    // Back from Stripe: what was paid for is noted before render (core/paidReturn.ts), and a payment
+    // that was cancelled is still in the address.
+    const paid = takePaidReturn()
+    if (paid || new URLSearchParams(window.location.search).get('billing') === 'cancel') {
       openRequest(resolveSettingsRequest('billing'))
       // The success toast used to fire here, before anything had been read back — it announced an
       // activation we had not seen. confirmBillingActivation says it once it is true. `plan` is
       // the tier checkout was for (billing.ts puts it on success_url); absent on links made
       // before that shipped, which billingActivated handles.
-      if (billingParam === 'success')
+      if (paid)
         void awaitBillingActivation({
-          expected: billingParams.get('plan'),
-          expectedInterval: billingParams.get('interval'),
+          expected: paid.plan,
+          expectedInterval: paid.interval,
           pending: BILLING.confirming,
           done: (name) => BILLING.activated({ plan: name }),
           slow: BILLING.paymentReceived,

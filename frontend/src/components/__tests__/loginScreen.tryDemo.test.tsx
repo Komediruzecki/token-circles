@@ -114,3 +114,14 @@ it('drops a plan that was asked for, so an account made later does not open on p
     expect(reloads).toBe(1)
   })
 })
+
+it('forgets a payment the way back is waiting for, so the demo is what opens', async () => {
+  sessionStorage.setItem('tc:paid-return', '{"plan":"basic","interval":"annual"}')
+  const { default: LoginScreen } = await import('../LoginScreen')
+  dispose = render(() => <LoginScreen />, host)
+  await new Promise((r) => setTimeout(r, 0))
+
+  host.querySelector<HTMLButtonElement>('[data-test-id="try-no-account"]')!.click()
+
+  expect(sessionStorage.getItem('tc:paid-return')).toBeNull()
+})

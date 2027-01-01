@@ -6,6 +6,7 @@
  *
  * The real Settings state and rail over jsdom's history; the sections themselves are left out.
  */
+import { Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingsState } from '../settingsState'
@@ -54,6 +55,9 @@ vi.mock('../DataSection', () => ({
 vi.mock('../BillingView', () => ({
   BillingView: (props: { state: SettingsState }) => (
     <>
+      <Show when={props.state.billingConfirming()}>
+        {(words) => <p data-test-id="waiting">{words()}</p>}
+      </Show>
       <button
         data-test-id="choose-plan"
         onClick={() => void props.state.choosePlan('pro', 'monthly')}
@@ -295,5 +299,23 @@ describe('an address that names no section', () => {
     await pick('data')
     await go('#settings?tab=bogus')
     expect(place()).toBe('data')
+  })
+})
+
+describe('Back from paying', () => {
+  it('opens Billing and waits for the plan that was paid for, once', async () => {
+    dispose?.()
+    app.answers = { '/api/billing/status': { plan: 'free', status: null, interval: null } }
+    sessionStorage.setItem('tc:paid-return', '{"plan":"basic","interval":"annual"}')
+    open()
+    await settle()
+    expect(place()).toBe('billing')
+    expect(byId('waiting')?.textContent).toBe('Confirming your subscription with Stripe…')
+
+    dispose?.()
+    await go('#settings')
+    open()
+    await settle()
+    expect(byId('waiting')).toBeNull()
   })
 })
