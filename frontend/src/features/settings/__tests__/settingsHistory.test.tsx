@@ -10,12 +10,20 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingsState } from '../settingsState'
 
+const app = vi.hoisted(() => ({
+  mode: 'self-hosted',
+  /** What a request answers, by its path; any other fails. */
+  answers: {} as Record<string, object>,
+}))
 vi.mock('../../../core/storage/storageFactory', async (original) => ({
   ...(await original<object>()),
-  getStorageMode: () => 'self-hosted',
+  getStorageMode: () => app.mode,
 }))
 vi.mock('../../../core/apiFetch', () => ({
-  apiFetch: async () => new Response('{}', { status: 503 }),
+  apiFetch: async (path: string) =>
+    path in app.answers
+      ? new Response(JSON.stringify(app.answers[path]))
+      : new Response('{}', { status: 503 }),
 }))
 vi.mock('../GeneralSection', () => ({ GeneralSection: () => null }))
 vi.mock('../AccountSection', () => ({
@@ -43,7 +51,24 @@ vi.mock('../DataSection', () => ({
     </button>
   ),
 }))
-vi.mock('../BillingView', () => ({ BillingView: () => null }))
+vi.mock('../BillingView', () => ({
+  BillingView: (props: { state: SettingsState }) => (
+    <>
+      <button
+        data-test-id="choose-plan"
+        onClick={() => void props.state.choosePlan('pro', 'monthly')}
+      >
+        Choose
+      </button>
+      <button
+        data-test-id="portal"
+        onClick={() => void props.state.redirectToStripe('/api/billing/portal', 'No', 'manage')}
+      >
+        Manage
+      </button>
+    </>
+  ),
+}))
 vi.mock('../ApiView', () => ({
   ApiView: (props: { state: SettingsState }) => (
     <button
@@ -57,6 +82,7 @@ vi.mock('../ApiView', () => ({
   ),
 }))
 
+import { setPeriod } from '../../../core/periodStore'
 import Settings from '../../Settings'
 
 let host: HTMLDivElement
@@ -110,6 +136,8 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host.remove()
+  app.mode = 'self-hosted'
+  app.answers = {}
 })
 
 describe('Back in Settings', () => {
@@ -207,7 +235,53 @@ describe('Back in Settings', () => {
   })
 })
 
+describe('entries the version before made', () => {
+  // A tab left open over an update: its entries have a section and no name.
+  const older = (hash: string) => {
+    history.pushState({ tcSettingsTab: 'general' }, '', hash)
+  }
+
+  it('Forward over two of one section stays where it went', async () => {
+    dispose?.()
+    older('#settings?period=2026-01')
+    older('#settings?period=2026-02')
+    open()
+    await back()
+    expect(window.location.hash).toBe('#settings?period=2026-01')
+    await forward()
+    expect(window.location.hash).toBe('#settings?period=2026-02')
+  })
+})
+
+describe('the way to Stripe', () => {
+  it.each([
+    ['choosing a plan', 'choose-plan', '/api/billing/checkout'],
+    ['the billing portal', 'portal', '/api/billing/portal'],
+  ])('keeps the chosen period over %s', async (_name, button, path) => {
+    sessionStorage.removeItem('tc_period_for_return')
+    app.answers[path] = { url: '#stripe' }
+    setPeriod({ mode: 'month', year: 2026, month: 2 })
+    await go('#settings?view=billing')
+    await press(button)
+    expect(route()).toBe('stripe')
+    expect(JSON.parse(sessionStorage.getItem('tc_period_for_return')!)).toEqual({
+      period: '2026-03',
+    })
+  })
+})
+
 describe('an address that names no section', () => {
+  it('costs no second Back in local-first, which has no Billing', async () => {
+    app.mode = 'serverless'
+    dispose?.()
+    open()
+    await pick('data')
+    await go('#settings?tab=billing')
+    expect(place()).toBe('data')
+    await back()
+    expect(route()).toBe('dashboard')
+  })
+
   it('leaves Billing, as #settings alone does', async () => {
     await go('#settings?view=billing')
     expect(place()).toBe('billing')

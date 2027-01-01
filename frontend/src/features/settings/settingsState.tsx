@@ -363,7 +363,8 @@ export function createSettingsState() {
     }
 
     const request = resolveSettingsRequest(tab, named)
-    if (request !== null) {
+    // A section this mode doesn't have is a place Settings doesn't know, like a name it never had.
+    if (request !== null && isTabVisible(request.tab, getStorageMode())) {
       openRequest(request)
       return
     }
@@ -467,7 +468,12 @@ export function createSettingsState() {
     // Back and Forward between two entries of one address fire no hashchange. A new entry has no
     // name yet: its hashchange opens it.
     const onPopState = () => {
-      if (typeof stateRecord().tcSettingsEntry !== 'string') return
+      const state = stateRecord()
+      if (typeof state.tcSettingsEntry !== 'string') {
+        // An entry the version before made, reached by Back or Forward: what was on screen isn't under it.
+        if ('tcSettingsTab' in state) here = null
+        return
+      }
       const left = here
       markEntry()
       if (here === null) return
@@ -709,6 +715,12 @@ export function createSettingsState() {
     }
   }
 
+  /** To a page of Stripe's, and back to the chosen month: the address it returns to names none. */
+  const goToStripe = (url: string) => {
+    keepPeriodForReturn()
+    window.location.href = url
+  }
+
   /**
    * Buy a tier, or move to a different one.
    *
@@ -753,7 +765,7 @@ export function createSettingsState() {
         // Leave the button reading "Redirecting…" — the page is on its way out, and flipping it
         // back to "Upgrade" mid-navigation looks like the click did nothing.
         leaving = true
-        window.location.href = data.url
+        goToStripe(data.url)
         return
       }
       if (data.changed === false) {
@@ -783,8 +795,7 @@ export function createSettingsState() {
       const res = await apiFetch(path, { method: 'POST', credentials: 'include' })
       const data = await res.json()
       if (res.ok && data.url) {
-        keepPeriodForReturn()
-        window.location.href = data.url
+        goToStripe(data.url)
       } else throw new ApiError(res.status, data.error || failMsg)
     } catch (e) {
       toast(plainMessage(e, failMsg), 'error')
