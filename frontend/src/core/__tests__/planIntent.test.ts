@@ -23,6 +23,10 @@ describe('parsePlanParam', () => {
     expect(parsePlanParam(loc('', '#settings?plan=basic'))).toBe('basic')
   })
 
+  it('leaves the plan of a return from Stripe to Settings', () => {
+    expect(parsePlanParam(loc('?billing=success&plan=advanced&interval=year'))).toBeNull()
+  })
+
   it('ignores anything that is not a paid tier', () => {
     // `free` deliberately included: it needs no billing page, it is what an account already is.
     for (const v of ['', 'free', 'gold', 'advanced-plus', '../advanced']) {

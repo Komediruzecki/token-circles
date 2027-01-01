@@ -30,11 +30,16 @@ const PAID = new Set(['basic', 'advanced', 'ultimate'])
 
 export type PlanIntent = 'basic' | 'advanced' | 'ultimate'
 
-/** Read `?plan=` from a URL (search or the hash's own query). Pure — inject a location for tests. */
+/**
+ * Read `?plan=` from a URL (search or the hash's own query). Pure — inject a location for tests.
+ * Back from Stripe (`?billing=success&plan=`) names the plan just paid for, and Settings reads it.
+ */
 export function parsePlanParam(
   loc: { search: string; hash: string } = window.location
 ): PlanIntent | null {
-  const fromSearch = new URLSearchParams(loc.search).get('plan')
+  const search = new URLSearchParams(loc.search)
+  if (search.has('billing')) return null
+  const fromSearch = search.get('plan')
   const hash = loc.hash.replace(/^#/, '')
   const q = hash.indexOf('?')
   const fromHash = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : hash).get('plan')
