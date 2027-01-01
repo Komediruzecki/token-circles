@@ -34,6 +34,12 @@ All notable changes to Token Circles are documented here. The format is based on
   page or a demo, opened in that tab, comes first. Screens that don't load within five seconds are not waited for.
 - **`ExampleDataBanner` has Start with no account** as its main button until there is a profile of one's own.
 
+### What a new visitor reads
+
+- **`STORAGE_UPGRADING_EVENT` is sent only when there is an older database** (`core/storage/idb.ts`). The browser makes a new one through the
+  same upgrade step, from version 0, so every first start said "Updating the data on this device for the new version". A new database that
+  can't be made fails as `stalled`, not as an update that stopped partway.
+
 ### The human check loads again after a network change
 
 - **Turnstile's script is asked for up to three times** (`components/Turnstile.tsx`), with `FIRST_RETRY_MS` and twice that between the

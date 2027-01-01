@@ -1310,7 +1310,7 @@ let gaveUpWaiting = false
  * it and starts it again from the beginning. While it runs, a request waits with no deadline.
  */
 let upgrading = false
-/** This tab's latest open ran its upgrade: a failure of that open is the upgrade stopping partway. */
+/** This tab's latest open upgraded older data: a failure of that open is the upgrade stopping partway. */
 let upgradeRan = false
 
 /**
@@ -1386,8 +1386,12 @@ export function getDB() {
         // An aborted upgrade rejects idb's tx.done too: handled first, so it never reaches the app.
         tx.done.catch(() => undefined)
         upgrading = true
-        upgradeRan = true
-        window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
+        // The browser makes a new database through here too, from version 0. Nothing older is brought
+        // up then, so nobody is told of an update, nor of one that stopped.
+        if (oldVersion > 0) {
+          upgradeRan = true
+          window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
+        }
         // idb does not wait for what this returns, and a plain error in a step aborts nothing by
         // itself: the transaction would commit what the steps before it wrote, at DB_VERSION, and
         // the next open would run no upgrade. So a failed step aborts the transaction: the data and

@@ -144,8 +144,9 @@ export const STORAGE_OPENED_EVENT = 'tc:storage-opened'
 export const STORAGE_UPGRADE_FAILED_EVENT = 'tc:storage-upgrade-failed'
 
 /**
- * Dispatched on window while this tab upgrades the local database to a new version: the boot
- * screen says the data is being updated and not to close the app, and waits with no deadline.
+ * Dispatched on window while this tab upgrades an older local database to a new version, not when it
+ * makes a new one: the boot screen says the data is being updated and not to close the app, and
+ * waits with no deadline.
  */
 export const STORAGE_UPGRADING_EVENT = 'tc:storage-upgrading'
 
