@@ -933,6 +933,76 @@ test.describe('Billing Back, focus fallback, About return stack, and narrow-rail
     await expect(section(page, 'data')).toBeVisible()
   })
 
+  test('one Back leaves the section on screen: linked sections, API access, Forward and the rail', async ({
+    page,
+  }) => {
+    const go = (hash: string) =>
+      page.evaluate((h) => {
+        window.location.hash = h
+      }, hash)
+    const pick = async (tab: string) => {
+      await page.getByTestId(`settings-tab-${tab}`).click()
+      await expect(section(page, tab)).toBeVisible()
+    }
+    const toDashboard = async () => {
+      await page.goBack()
+      await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15_000 })
+    }
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+
+    // General, a link to Account, Back and Forward: the two share one address.
+    await go('#settings')
+    await expect(section(page, 'general')).toBeVisible({ timeout: 15_000 })
+    await go('#settings?tab=account')
+    await expect(section(page, 'account')).toBeVisible()
+    await page.goBack()
+    await expect(section(page, 'general')).toBeVisible()
+    await page.goForward()
+    await expect(section(page, 'account')).toBeVisible()
+    await pick('general')
+    await toDashboard()
+
+    // Data, a link to API access, its own way back.
+    await go('#settings')
+    await pick('data')
+    await go('#settings?view=api')
+    await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()
+    await page.getByTestId('settings-subview-back').click()
+    await expect(page.getByTestId('settings-row-api')).toBeVisible()
+    await toDashboard()
+
+    // Account, Billing, Back, Data, Forward to Billing, Data.
+    await go('#settings')
+    await pick('account')
+    await page.getByTestId('settings-account-plan-link').click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.goBack()
+    await expect(section(page, 'account')).toBeVisible()
+    await pick('data')
+    await page.goForward()
+    await expect(section(page, 'billing')).toBeVisible()
+    await pick('data')
+    await toDashboard()
+
+    // Account, Billing, then Account in the rail.
+    await go('#settings')
+    await pick('account')
+    await page.getByTestId('settings-account-plan-link').click()
+    await expect(section(page, 'billing')).toBeVisible()
+    await pick('account')
+    await toDashboard()
+  })
+
+  test('an unknown section in the address leaves Billing', async ({ page }) => {
+    await openSettings(page, '#settings?view=billing')
+    await expect(section(page, 'billing')).toBeVisible()
+    await page.evaluate(() => {
+      window.location.hash = '#settings?tab=bogus'
+    })
+    await expect(section(page, 'general')).toBeVisible()
+  })
+
   test('chosen rail item scrolls into view in a 160 px rail (320x640 at 200% zoom) without moving the page', async ({
     page,
   }) => {

@@ -33,6 +33,7 @@ import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
 import { isTotalsOnlyRefusal } from '../../core/loadFailure'
 import { onboardingOpen } from '../../core/onboardingStore'
+import { keepPeriodForReturn } from '../../core/periodStore'
 import { reloadPage } from '../../core/reloadPage'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
@@ -243,6 +244,43 @@ export function createSettingsState() {
     return named === 'billing' || named === 'api' ? named : null
   }
 
+  type EntryPlace = SettingsTab | SettingsView | 'about' | 'logs'
+  /** What this history entry shows, by its address and state alone; null when neither says. */
+  const entryPlace = (): EntryPlace | null =>
+    hashRoute() === 'logs'
+      ? 'logs'
+      : (viewInAddress() ?? (tabInAddress() === 'about' ? 'about' : readStoredTab()))
+
+  /** The history entry on screen, what it shows, and the Settings entry right under it. */
+  let here: { id: string; under: string | null; place: EntryPlace | null } | null = null
+  let entriesMade = 0
+
+  /**
+   * Give this entry a name of its own in `history.state`, and note the entry it was opened on top
+   * of. The rail replaces the entry it is pressed on, so the two can come to show the same place:
+   * Back then goes past the lower one (onPopState).
+   */
+  const markEntry = (): void => {
+    const route = hashRoute()
+    if (route !== 'settings' && route !== 'logs') {
+      here = null
+      return
+    }
+    const state = stateRecord()
+    let id = typeof state.tcSettingsEntry === 'string' ? state.tcSettingsEntry : null
+    let under = typeof state.tcSettingsUnder === 'string' ? state.tcSettingsUnder : null
+    if (id === null) {
+      id = `${Date.now()}.${entriesMade++}`
+      under = here?.id ?? null
+      try {
+        history.replaceState({ ...state, tcSettingsEntry: id, tcSettingsUnder: under }, '')
+      } catch {
+        /* ignore restricted history */
+      }
+    }
+    here = { id, under, place: entryPlace() }
+  }
+
   /** Open a section and the subview asked for, if this mode has them. */
   const openRequest = (request: ReturnType<typeof resolveSettingsRequest>): void => {
     if (request === null || !isTabVisible(request.tab, getStorageMode())) return
@@ -293,6 +331,7 @@ export function createSettingsState() {
     const requested = settingsTab()
     if (requested) {
       openRequest(resolveSettingsRequest(requested))
+      markEntry()
       setSettingsTab(null)
     }
   })
@@ -323,12 +362,14 @@ export function createSettingsState() {
       return
     }
 
-    if (tab !== null || named !== null) {
-      openRequest(resolveSettingsRequest(tab, named))
+    const request = resolveSettingsRequest(tab, named)
+    if (request !== null) {
+      openRequest(request)
       return
     }
 
-    // Address has no `tab` or `view`: follow remembered return place, else stored tab, else General.
+    // Address names no place Settings knows: follow remembered return place, else stored tab, else
+    // General.
     const leavingAbout = returnStack.at(-1)?.to === 'about'
     const storedTab = readStoredTab()
     if (closingView !== null || leavingBilling || leavingAbout) {
@@ -338,6 +379,7 @@ export function createSettingsState() {
         origin?.tab ?? (closingView !== null ? activeTab() : (storedTab ?? 'general'))
       setView(null)
       setActiveTab(targetTab)
+      if (storedTab === null) writeStoredTab(targetTab)
       if (leavingAbout) window.scrollTo?.({ top: 0, behavior: 'instant' })
       if (closingView !== null || leavingBilling) {
         focusReturn(origin, targetTab, closingView)
@@ -390,6 +432,7 @@ export function createSettingsState() {
     }
     history.replaceState(history.state, '', settingsHashWith({ view: null }))
     applyTabFromHash()
+    markEntry()
   }
 
   // A section picked in the rail closes any open subview. Pressing the active section again is a
@@ -411,6 +454,7 @@ export function createSettingsState() {
     setView(null)
     setActiveTab(tab)
     syncLogsFromHash()
+    markEntry()
     if (wasAbout) {
       window.scrollTo?.({ top: 0, behavior: 'instant' })
     }
@@ -419,7 +463,28 @@ export function createSettingsState() {
   onMount(() => {
     syncLogsFromHash()
     applyTabFromHash()
-    const onHashChange = () => {
+    markEntry()
+    // Back and Forward between two entries of one address fire no hashchange. A new entry has no
+    // name yet: its hashchange opens it.
+    const onPopState = () => {
+      if (typeof stateRecord().tcSettingsEntry !== 'string') return
+      const left = here
+      markEntry()
+      if (here === null) return
+      const same = left !== null && left.place !== null && left.place === here.place
+      if (same && left.under === here.id) {
+        // The same place once more: this Back was meant for what is under it.
+        history.back()
+        return
+      }
+      const plain = viewInAddress() === null && tabInAddress() === null
+      const tab = readStoredTab()
+      if (!plain || tab === null || view() !== null || activeTab() === 'billing') return
+      if (hashRoute() !== 'settings' || tab === activeTab()) return
+      cancelAboutFollow()
+      setActiveTab(tab)
+    }
+    const followHash = () => {
       syncLogsFromHash()
       const route = hashRoute()
       if (route === 'logs') {
@@ -459,9 +524,15 @@ export function createSettingsState() {
       }
       applyTabFromHash()
     }
+    const onHashChange = () => {
+      followHash()
+      markEntry()
+    }
+    window.addEventListener('popstate', onPopState)
     window.addEventListener('hashchange', onHashChange)
     onCleanup(() => {
       cancelAboutFollow()
+      window.removeEventListener('popstate', onPopState)
       window.removeEventListener('hashchange', onHashChange)
     })
   })
@@ -711,8 +782,10 @@ export function createSettingsState() {
     try {
       const res = await apiFetch(path, { method: 'POST', credentials: 'include' })
       const data = await res.json()
-      if (res.ok && data.url) window.location.href = data.url
-      else throw new ApiError(res.status, data.error || failMsg)
+      if (res.ok && data.url) {
+        keepPeriodForReturn()
+        window.location.href = data.url
+      } else throw new ApiError(res.status, data.error || failMsg)
     } catch (e) {
       toast(plainMessage(e, failMsg), 'error')
       setBillingBusyKey(null)
