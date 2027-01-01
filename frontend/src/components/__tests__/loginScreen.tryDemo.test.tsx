@@ -9,6 +9,8 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { localSetupPending, markLocalSetupPending } from '../../core/onboardingFlag'
+import { storedPlanIntent, storePlanIntent } from '../../core/planIntent'
+import { takePlanInterval, wantPlanInterval } from '../../core/planInterval'
 import { historySettled } from './historySettled'
 
 const modes = vi.hoisted(() => [] as string[])
@@ -92,6 +94,22 @@ it('drops a pending local-only setup, so the demo opens as the demo', async () =
 
   expect(modes).toEqual(['serverless'])
   expect(localSetupPending()).toBe(false)
+  await vi.waitFor(() => {
+    expect(reloads).toBe(1)
+  })
+})
+
+it('drops a plan that was asked for, so an account made later does not open on paying', async () => {
+  storePlanIntent('basic')
+  wantPlanInterval('annual')
+  const { default: LoginScreen } = await import('../LoginScreen')
+  dispose = render(() => <LoginScreen />, host)
+  await new Promise((r) => setTimeout(r, 0))
+
+  host.querySelector<HTMLButtonElement>('[data-test-id="try-no-account"]')!.click()
+
+  expect(storedPlanIntent()).toBeNull()
+  expect(takePlanInterval()).toBeNull()
   await vi.waitFor(() => {
     expect(reloads).toBe(1)
   })

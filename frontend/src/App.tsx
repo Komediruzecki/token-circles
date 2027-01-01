@@ -1026,9 +1026,10 @@ export function App() {
 
       // (The quick entries' categories and accounts load when one opens; see quickCategories above.)
 
-      // Skip app-wide keyboard shortcuts whenever the app shell is hidden behind boot, reset, or sign-in.
+      // Skip app-wide keyboard shortcuts whenever the app shell is hidden behind boot, reset, sign-in
+      // or the example month.
       const appShellHidden = () =>
-        isResetRoute || _isLoading() || (serverMode && !isAuthenticated())
+        isResetRoute || _isLoading() || firstMonth() !== null || (serverMode && !isAuthenticated())
 
       // Command Bar shortcut: Ctrl/Cmd+K (quick entry) or the legacy Ctrl/Cmd+Shift+T.
       const handleQuickAddKey = (e: KeyboardEvent) => {

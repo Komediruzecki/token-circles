@@ -29,7 +29,7 @@ import { MOVE, reducedMotion } from '../../core/motion'
 import { getBasic, startOwnProfile } from './doors'
 import { FIRST_MONTH as M } from './firstMonth.messages'
 import styles from './FirstMonth.module.css'
-import { dayName, exact, percent, price, whole } from './format'
+import { dayName, exact, percent, whole } from './format'
 import {
   BILLS,
   BILLS_A_MONTH,
@@ -54,7 +54,6 @@ import {
 } from './MonthPanels'
 import MonthRing, { BOX, DAYS_RADIUS, placeOf } from './MonthRing'
 import Offer, { OfferFoot } from './Offer'
-import { createBasicPlan } from './prices'
 import {
   dayAt,
   daysBetween,
@@ -110,7 +109,6 @@ export default function FirstMonth(props: FirstMonthProps) {
   const [busy, setBusy] = createSignal(false)
   const [failed, setFailed] = createSignal(false)
   const [scrolled, setScrolled] = createSignal(false)
-  const basic = createBasicPlan()
   const titleId = createUniqueId()
 
   let screen!: HTMLDivElement
@@ -130,7 +128,11 @@ export default function FirstMonth(props: FirstMonthProps) {
     setRock(0)
   }
 
+  /** Where the ring is turning to, while nobody holds it. */
+  let heading: number | null = null
+
   const arrive = (to: number) => {
+    heading = null
     const before = ringBox.getBoundingClientRect()
     const resized = (to === OFFER) !== atOffer()
     batch(() => {
@@ -168,6 +170,7 @@ export default function FirstMonth(props: FirstMonthProps) {
       arrive(target)
       return
     }
+    heading = target
     setTurning(true)
     let start: number | undefined
     const turn = (now: number) => {
@@ -182,11 +185,16 @@ export default function FirstMonth(props: FirstMonthProps) {
     }
     frame = requestAnimationFrame(turn)
   }
+  /** One step from where it is, or from where it is turning to when that is the other way. */
+  const go = (by: 1 | -1) => {
+    const to = heading ?? step()
+    if (Math.sign(to - step()) !== by) goTo(to + by)
+  }
   const next = () => {
-    goTo(step() + 1)
+    go(1)
   }
   const back = () => {
-    goTo(step() - 1)
+    go(-1)
   }
 
   onMount(() => {
@@ -341,6 +349,7 @@ export default function FirstMonth(props: FirstMonthProps) {
           0.8 * Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle))
       touch.kind = along ? 'turn' : 'page'
       if (along) {
+        heading = null
         cancelAnimationFrame(frame)
         stopRocking()
         setTurning(true)
@@ -538,7 +547,7 @@ export default function FirstMonth(props: FirstMonthProps) {
                 </Show>
                 <span>{kind()()}</span>
                 <b data-paid={id() === 'mail' ? '' : undefined}>
-                  {id() === 'mail' ? M.paid({ price: price(basic().monthly) }) : M.free}
+                  {id() === 'mail' ? M.paid : M.free}
                 </b>
               </p>
             )}
@@ -607,7 +616,7 @@ export default function FirstMonth(props: FirstMonthProps) {
               <KeptMonths />
             </Match>
             <Match when={atOffer()}>
-              <Offer choice={choice()} onChoose={setChoice} basic={basic()} />
+              <Offer choice={choice()} onChoose={setChoice} />
             </Match>
           </Switch>
         </div>
@@ -618,7 +627,6 @@ export default function FirstMonth(props: FirstMonthProps) {
             fallback={
               <OfferFoot
                 choice={choice()}
-                basic={basic()}
                 busy={busy()}
                 failed={failed()}
                 onStart={() => void start()}

@@ -6,7 +6,7 @@ const EN = {
   notNow: 'Not now',
   back: 'Back',
   free: 'Free',
-  paid: 'Basic, {price} a month',
+  paid: 'Paid, in Basic',
 
   // The steps: what each shows, its title, and the button that leads to it.
   startKind: 'An example month',
@@ -102,8 +102,8 @@ const EN = {
   mailLine: 'A mail before a bill',
   mailLimit: 'up to {count} a month',
   receiptLine: 'Receipts, photo or PDF',
-  receiptLimit: '{count} a profile, each with its purchase',
-  receiptLimitShort: '{count} a profile',
+  receiptLimit: 'kept on your account, {count} a profile',
+  receiptLimitShort: 'on your account, {count} a profile',
   claudeLine: 'Ask Claude about your money',
   claudeLimit: plural({
     one: 'if you use Claude, {n} connection',

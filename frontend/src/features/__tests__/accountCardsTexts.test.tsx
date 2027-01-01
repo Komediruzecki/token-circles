@@ -608,7 +608,7 @@ describe('a sentence that was put together from pieces reads as it did', () => {
     expect(lines('[data-plan-card] svg + span')).toEqual([
       '1 profile',
       'Email reminders (100/mo)',
-      'Receipt storage (1,000)',
+      'Receipts kept on your account (1,000 a profile)',
       'Uploads up to 5 MB',
       'Advanced reports (tax & P&L)',
       'API & MCP access (1 token)',
@@ -616,11 +616,11 @@ describe('a sentence that was put together from pieces reads as it did', () => {
       'Priority support (reply in 1-3 working days)',
       '5 profiles',
       'Email reminders (500/mo)',
-      'Receipt storage (5,000)',
+      'Receipts kept on your account (5,000 a profile)',
       'API & MCP access (5 tokens)',
       'Unlimited profiles',
       'Unlimited email reminders',
-      'Unlimited receipt storage',
+      'Unlimited receipts kept on your account',
       'API & MCP access (unlimited tokens)',
     ])
     for (const words of [

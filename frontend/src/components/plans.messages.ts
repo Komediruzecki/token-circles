@@ -20,9 +20,10 @@ const EN = {
   reminders: 'Email reminders',
   unlimitedReminders: 'Unlimited email reminders',
   remindersAMonth: 'Email reminders ({count}/mo)',
-  receipts: 'Receipt storage',
-  unlimitedReceipts: 'Unlimited receipt storage',
-  receiptsUpTo: 'Receipt storage ({count})',
+  // Without an account they are free and stay in the browser, so the line says what a plan adds.
+  receipts: 'Receipts kept on your account',
+  unlimitedReceipts: 'Unlimited receipts kept on your account',
+  receiptsUpTo: 'Receipts kept on your account ({count} a profile)',
   uploadsUpTo: 'Uploads up to {size} MB',
   reports: 'Advanced reports (tax & P&L)',
   unlimitedTokens: 'API & MCP access (unlimited tokens)',

@@ -8,6 +8,8 @@ import { linkWaiting, takeConfirmLinkProblem } from '../core/emailVerification'
 import { FORGOT_PASSWORD, hashRouteName } from '../core/hashRoute'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
 import { clearLocalSetupPending } from '../core/onboardingFlag'
+import { clearPlanIntent } from '../core/planIntent'
+import { takePlanInterval } from '../core/planInterval'
 import { slots, withSlots } from '../core/richText'
 import { takeSignUpFirst } from '../core/signUpFirst'
 import { setStorageMode } from '../core/storage/storageFactory'
@@ -252,10 +254,13 @@ export default function LoginScreen() {
 
   // Demo = client-only mode (seeded example profiles, no account). Switch storage mode to
   // serverless and reload; the gate won't render in that mode. Switch back in Settings. A
-  // local-only switch's setup still waiting (onboardingStore.ts) would open over the demo: it goes.
+  // local-only switch's setup still waiting (onboardingStore.ts) would open over the demo: it goes. So
+  // does a paid plan that was asked for: an account made weeks later would open on paying for it.
   const tryDemo = () => {
     setStorageMode('serverless')
     clearLocalSetupPending()
+    clearPlanIntent()
+    takePlanInterval()
     reloadPage()
   }
 

@@ -587,6 +587,8 @@ from two moving designs, because it shows the app itself and the Dashboard after
   the tallest of the panels, so neither its place nor its size changes before the offer. Its dot, its arrows and
   its bills stay a finger's size however large it is. On a phone the screen has the theme's light without the
   edge the ground draws in that corner, which would stand behind "Not now".
+- **In the person's own colours** (forced colours) what was drawn with a plain ground keeps an edge or takes the
+  highlight: the bars, the car's strip and its slider, and the choice between Free and Basic.
 - **It rocks twice and then rests.** The dot shows which way it goes, 1.3 s after the screen opens and once more.
   Under reduced motion nothing moves, and every step is simply there.
 - **The way back in** is one pill in the Dashboard's flow, "Show me a month", while only the example data is

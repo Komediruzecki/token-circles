@@ -11,8 +11,8 @@ import { FIRST_MONTH as M } from './firstMonth.messages'
 import { price } from './format'
 import { AskClaude, BootsAndReceipt, ReminderMail } from './MonthPanels'
 import styles from './Offer.module.css'
+import { BASIC } from './prices'
 import type { JSX } from 'solid-js'
-import type { BasicPlan } from './prices'
 
 export type Interval = 'monthly' | 'annual'
 export type Choice = { plan: 'free' | 'basic'; interval: Interval }
@@ -39,7 +39,6 @@ const Drawn = (props: { path: string }) => (
 interface OfferProps {
   choice: Choice
   onChoose: (choice: Choice) => void
-  basic: BasicPlan
 }
 
 export default function Offer(props: OfferProps) {
@@ -48,14 +47,11 @@ export default function Offer(props: OfferProps) {
   const choose = (change: Partial<Choice>) => {
     props.onChoose({ ...props.choice, ...change })
   }
-  const dated = () => {
-    const { reference } = props.basic
-    if (!reference) return null
-    return PLANS.priceOn({
-      date: formatDate(reference.date, 'dayLong'),
-      price: price(reference[props.choice.interval]),
+  const dated = () =>
+    PLANS.priceOn({
+      date: formatDate(BASIC.reference.date, 'dayLong'),
+      price: price(BASIC.reference[props.choice.interval]),
     })
-  }
 
   const lines: {
     key: string
@@ -70,24 +66,24 @@ export default function Offer(props: OfferProps) {
       key: 'mail',
       icon: () => <Drawn path={MAIL} />,
       name: () => M.mailLine,
-      limit: () => M.mailLimit({ count: formatNumber(props.basic.reminders) }),
-      short: () => M.mailLimit({ count: formatNumber(props.basic.reminders) }),
+      limit: () => M.mailLimit({ count: formatNumber(BASIC.reminders) }),
+      short: () => M.mailLimit({ count: formatNumber(BASIC.reminders) }),
       shows: () => <ReminderMail />,
     },
     {
       key: 'receipts',
       icon: () => <Drawn path={RECEIPT} />,
       name: () => M.receiptLine,
-      limit: () => M.receiptLimit({ count: formatNumber(props.basic.receipts) }),
-      short: () => M.receiptLimitShort({ count: formatNumber(props.basic.receipts) }),
+      limit: () => M.receiptLimit({ count: formatNumber(BASIC.receipts) }),
+      short: () => M.receiptLimitShort({ count: formatNumber(BASIC.receipts) }),
       shows: () => <BootsAndReceipt />,
     },
     {
       key: 'claude',
       icon: () => <Drawn path={CHAT} />,
       name: () => M.claudeLine,
-      limit: () => M.claudeLimit(props.basic.connections),
-      short: () => M.claudeLimitShort(props.basic.connections),
+      limit: () => M.claudeLimit(BASIC.connections),
+      short: () => M.claudeLimitShort(BASIC.connections),
       shows: () => <AskClaude />,
     },
   ]
@@ -125,7 +121,7 @@ export default function Offer(props: OfferProps) {
   )
 
   return (
-    <div class={styles.cards} role="radiogroup" aria-label={M.plan}>
+    <div class={styles.cards} role="group" aria-label={M.plan}>
       <Card plan="free" name={M.free} price={price(0)}>
         <ul class={styles.free}>
           <li>{M.freeStatements}</li>
@@ -139,15 +135,13 @@ export default function Offer(props: OfferProps) {
         name={M.basic}
         price={
           props.choice.interval === 'annual'
-            ? M.aYearPrice({ price: price(props.basic.annual) })
-            : M.aMonth({ price: price(props.basic.monthly) })
+            ? M.aYearPrice({ price: price(BASIC.annual) })
+            : M.aMonth({ price: price(BASIC.monthly) })
         }
       >
-        <Show when={dated()}>
-          <p class={styles.dated} data-test-id="first-month-dated-price">
-            {dated()}
-          </p>
-        </Show>
+        <p class={styles.dated} data-test-id="first-month-dated-price">
+          {dated()}
+        </p>
         <ul class={styles.paid}>
           <For each={lines}>
             {(line) => (
@@ -209,7 +203,6 @@ export default function Offer(props: OfferProps) {
 /** What the choice means, and its button. */
 export function OfferFoot(props: {
   choice: Choice
-  basic: BasicPlan
   busy: boolean
   failed: boolean
   onStart: () => void
@@ -243,8 +236,8 @@ export function OfferFoot(props: {
           : !paid()
             ? M.start
             : yearly()
-              ? M.getYearly({ price: price(props.basic.annual) })
-              : M.getMonthly({ price: price(props.basic.monthly) })}
+              ? M.getYearly({ price: price(BASIC.annual) })
+              : M.getMonthly({ price: price(BASIC.monthly) })}
       </button>
     </>
   )

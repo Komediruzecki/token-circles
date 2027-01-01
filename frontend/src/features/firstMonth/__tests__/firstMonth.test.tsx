@@ -21,6 +21,8 @@ import {
 import { setCurrentProfile, setProfiles } from '../../../core/appStore'
 import { DEMO_PROFILE_NAME } from '../../../core/demoMode'
 import { closeFirstMonth, firstMonth } from '../../../core/firstMonth'
+import { LOCAL_ONBOARDING_OWNER } from '../../../core/onboardingFlag'
+import { getOnboardingStatus, setOnboardingOwner } from '../../../core/onboardingStore'
 import { storedPlanIntent } from '../../../core/planIntent'
 import { takePlanInterval } from '../../../core/planInterval'
 import { takeSignUpFirst } from '../../../core/signUpFirst'
@@ -45,13 +47,10 @@ vi.mock('../../../core/demoMode', async (real) => ({
 setTheStage({ now: new Date('2027-01-01T09:00:00Z') })
 
 const CREATE = 'POST /api/profiles'
+const EXAMPLE = { id: 1, name: DEMO_PROFILE_NAME.mid, created_at: '2027-01-01 09:00:00' }
 const MADE = { id: 7, name: 'Personal Profile', created_at: '2027-01-01 09:00:00' }
-const plansSay = (answer: () => Promise<unknown>) => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => ({ ok: true, json: answer }))
-  )
-}
+const PROFILES = 'GET /api/profiles?counts=0'
+const asked = vi.fn(async () => ({ ok: false }))
 beforeEach(() => {
   left.mockClear()
   // Every step is there at once.
@@ -60,7 +59,9 @@ beforeEach(() => {
     addEventListener: () => {},
     removeEventListener: () => {},
   }))
-  plansSay(async () => ({}))
+  asked.mockClear()
+  setOnboardingOwner(LOCAL_ONBOARDING_OWNER)
+  vi.stubGlobal('fetch', asked)
 })
 
 const selected: number[][] = []
@@ -97,7 +98,7 @@ const scenes: readonly Scene[] = [
   ],
   [
     'no profile made',
-    { [CREATE]: 500 },
+    { [PROFILES]: [EXAMPLE], [CREATE]: 500 },
     async () => {
       await month(OFFER)
       await press('first-month-go')
@@ -139,6 +140,29 @@ describe('the steps', () => {
     expect(at()).toBe('kept')
     await key('Home', ring)
     expect(at()).toBe('start')
+  })
+
+  it('go one step from where the ring is turning to, when the other way is pressed on the way', async () => {
+    const frames = new Map<number, FrameRequestCallback>()
+    let last = 0
+    await month(2)
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }))
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+      frames.set(++last, run)
+      return last
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+    await press('first-month-back')
+    // A second press the same way on the way there is the same step.
+    await press('first-month-back')
+    await press('first-month-next')
+    for (let now = 0; now < 4000; now += 500) {
+      const due = [...frames.values()]
+      frames.clear()
+      for (const run of due) run(now)
+    }
+    await settle()
+    expect(at()).toBe('bills')
   })
 
   it('leave the arrows to the slider of the car', async () => {
@@ -238,35 +262,34 @@ describe('the offer', () => {
     expect(chosen()).toEqual(['free', 'annual'])
   })
 
-  it("has the server's price, and no dated one where the server leaves it out", async () => {
-    plansSay(async () => ({
-      plans: [
-        {
-          id: 'basic',
-          monthlyPriceUsd: 4,
-          annualPriceUsd: 40,
-          reference: null,
-          limits: { receiptsPerProfile: 20, remindersPerMonth: 30, apiTokens: 1 },
-        },
-      ],
-    }))
+  it('asks no server for anything on the way there', async () => {
+    serverSays({})
     await month(OFFER)
-    expect(byId('first-month-dated-price')).toBeNull()
     await press('first-month-basic')
-    expect(go()).toBe('Get Basic for €4 a month')
-    expect(stage().textContent).toContain('if you use Claude, 1 connection')
+    expect(asked).not.toHaveBeenCalled()
+    expect(sentTo(PROFILES)).toEqual([])
   })
 })
 
 describe('the doors', () => {
   it('open one empty profile of their own, however often they are pressed', async () => {
-    await play([['start', { [CREATE]: MADE }, () => month(OFFER)]], 'start')
+    await play([['start', { [PROFILES]: [EXAMPLE], [CREATE]: MADE }, () => month(OFFER)]], 'start')
     byId('first-month-go').click()
     byId('first-month-go').click()
     await settle()
     expect(sentTo(CREATE)).toEqual([{ name: 'Personal Profile' }])
     expect(selected).toEqual([[7]])
     expect(left).not.toHaveBeenCalled()
+    // It is the decision that setup asks for, so setup stays shut over it.
+    expect(getOnboardingStatus(LOCAL_ONBOARDING_OWNER)).not.toBeNull()
+  })
+
+  it('open the profile that was made in another tab meanwhile, and no second one', async () => {
+    const theirs = { id: 4, name: 'Example Space', created_at: '2027-01-01 09:00:00' }
+    await play([['start', { [PROFILES]: [EXAMPLE, theirs] }, () => month(OFFER)]], 'start')
+    await press('first-month-go')
+    expect(sentTo(CREATE)).toEqual([])
+    expect(selected).toEqual([[4]])
   })
 
   it('say so when the profile was not made, and can be tried again', async () => {
@@ -294,7 +317,6 @@ describe('the doors', () => {
 })
 
 describe('the chip on the Dashboard', () => {
-  const example = { id: 1, name: DEMO_PROFILE_NAME.mid }
   const shown = async (profiles: { id: number; name: string }[], current = profiles[0]!) => {
     setProfiles(profiles as never)
     setCurrentProfile(current as never)
@@ -303,7 +325,7 @@ describe('the chip on the Dashboard', () => {
   }
 
   it('opens the month from the example data', async () => {
-    expect(await shown([example])).toBe(true)
+    expect(await shown([EXAMPLE])).toBe(true)
     await press('first-month-open')
     await vi.waitFor(() => {
       expect(firstMonth()).not.toBeNull()
@@ -314,19 +336,19 @@ describe('the chip on the Dashboard', () => {
   })
 
   it('is not there for someone with a profile of their own', async () => {
-    expect(await shown([example, { id: 2, name: 'Example Space' }])).toBe(false)
+    expect(await shown([EXAMPLE, { id: 2, name: 'Example Space' }])).toBe(false)
   })
 
   it('is not there on an account', async () => {
     localStorage.setItem('finance_storage_mode', 'self-hosted')
-    expect(await shown([example])).toBe(false)
+    expect(await shown([EXAMPLE])).toBe(false)
   })
 
   it('stays away once it is hidden', async () => {
-    await shown([example])
+    await shown([EXAMPLE])
     await press('first-month-hide')
     expect(byId('first-month-chip')).toBeNull()
-    expect(await shown([example])).toBe(false)
+    expect(await shown([EXAMPLE])).toBe(false)
   })
 })
 

@@ -504,6 +504,28 @@
   }
 }
 
+/* In the person's own colours a plain ground is dropped, and what was drawn with one went with it. */
+@media (forced-colors: active) {
+  .car input {
+    appearance: auto;
+    accent-color: Highlight;
+  }
+  .bar,
+  .rule {
+    border: 1px solid CanvasText;
+  }
+  .bar i,
+  .mark,
+  .months i {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .zone {
+    forced-color-adjust: none;
+    background: repeating-linear-gradient(115deg, CanvasText 0 2px, transparent 2px 6px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .raw {
     display: none;
