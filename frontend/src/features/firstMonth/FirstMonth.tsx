@@ -490,6 +490,12 @@ export default function FirstMonth(props: FirstMonthProps) {
   const date = () => dayName(STEPS[step()]!.day)
   const words = () => WORDS[id()]
   const following = () => STEPS[step() + 1]?.id
+  const said = () => {
+    const { kind, title } = words()
+    return kind
+      ? M.stepSaid({ date: date(), kind: kind(), title: title() })
+      : M.offerSaid({ date: date(), title: title() })
+  }
 
   // ---- the doors ----
 
@@ -582,14 +588,12 @@ export default function FirstMonth(props: FirstMonthProps) {
             class={styles.ring}
             role={atOffer() ? 'img' : 'slider'}
             tabindex={atOffer() ? undefined : 0}
-            aria-label={atOffer() ? `${middle().amount} ${middle().what} ${middle().more}` : M.ring}
+            aria-label={atOffer() ? M.ringSaidLast(middle()) : M.ring}
             aria-valuemin={atOffer() ? undefined : 1}
             aria-valuemax={atOffer() ? undefined : DAYS}
             aria-valuenow={atOffer() ? undefined : nowDay()}
             aria-valuetext={
-              atOffer()
-                ? undefined
-                : `${dayName(nowDay())}. ${middle().amount} ${middle().what}, ${middle().more}`
+              atOffer() ? undefined : M.ringSaid({ date: dayName(nowDay()), ...middle() })
             }
             data-test-id="first-month-ring"
           >
@@ -686,9 +690,7 @@ export default function FirstMonth(props: FirstMonthProps) {
 
       {/* A step reached with the same button says where it got to. */}
       <p class={styles.said} aria-live="polite">
-        <Show when={step() > 0}>
-          {`${date()}. ${words().kind ? `${words().kind!()}. ` : ''}${words().title()}`}
-        </Show>
+        <Show when={step() > 0}>{said()}</Show>
       </p>
     </div>
   )

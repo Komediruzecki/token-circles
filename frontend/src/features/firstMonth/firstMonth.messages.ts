@@ -8,6 +8,7 @@ const EN = {
   haveAccount: 'Have an account?',
   signIn: 'Sign in',
   back: 'Back',
+  // Beside a step: whether what it shows costs anything.
   free: 'Free',
   paid: 'Paid, in Basic',
 
@@ -34,6 +35,9 @@ const EN = {
   keptNext: 'What stays',
   offerTitle: 'Now your own month.',
   offerNext: 'Your own month',
+  // Read aloud as a step comes: its day, what it is about, and its title. The offer has only a title.
+  stepSaid: '{date}. {kind}. {title}',
+  offerSaid: '{date}. {title}',
 
   // In the ring: an amount, what it is, and a line under it.
   ring: 'Day of the month',
@@ -51,6 +55,9 @@ const EN = {
   ofPay: '{share} of your pay',
   kept: 'kept',
   inJanuary: 'in January',
+  // The same three read aloud, with the day the ring is on, and on the offer without it.
+  ringSaid: '{date}. {amount} {what}, {more}',
+  ringSaidLast: '{amount} {what} {more}',
 
   // What the month pays for.
   salary: 'Salary',
@@ -88,13 +95,15 @@ const EN = {
   dueTomorrow: '{name}: {amount}, due tomorrow.',
   mailFrom: 'Token Circles, {date}',
 
-  carFor: 'A car for',
+  carFor: 'A car for {price}',
   carAnswer: select({ yes: 'Yes.', just: 'Just about.', no: 'Too much.' }),
   carRule: 'The rule of thumb is at most {from} to {to}.',
   carWith: 'With fuel, insurance, service and the value it loses.',
 
   // The offer.
   plan: 'Plan',
+  // What the two plans are called.
+  freePlan: 'Free',
   basic: 'Basic',
   aMonth: '{price} a month',
   aYearPrice: '{price} a year',

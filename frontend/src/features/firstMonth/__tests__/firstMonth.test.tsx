@@ -1,7 +1,7 @@
 /**
  * The example month as a visitor uses it: from step to step by button and key, what each screen says,
  * the offer's choices, and its two doors. Then the chip on the Dashboard that opens it. What the ring
- * does under a finger is turn.test.ts's and the browser test's.
+ * does under a finger is turn.test.ts's and the browser test's, and every word is firstMonthTexts.test.tsx's.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sentTo, serverSays } from '../../../__tests__/fakeServer'
@@ -9,7 +9,6 @@ import {
   byId,
   click,
   draw,
-  noPlainWordIsLeft,
   play,
   press,
   setTheStage,
@@ -35,9 +34,7 @@ import FirstMonth from '../FirstMonth'
 import { FIRST_MONTH } from '../firstMonth.messages'
 import { CAR_PRICE } from '../month'
 import MonthChip from '../MonthChip'
-import { SHOP, STATEMENT } from '../statement'
 import { OFFER, STEPS } from '../turn'
-import type { Scene } from '../../../__tests__/scenes'
 
 vi.mock(
   '../../../core/apiFetch',
@@ -84,35 +81,6 @@ const key = async (name: string, on: Element = byId('first-month')) => {
   on.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
   await settle()
 }
-
-const scenes: readonly Scene[] = [
-  ...STEPS.map(({ id }, step): Scene => [id, {}, () => month(step)]),
-  [
-    'a bill picked',
-    {},
-    async () => {
-      await month(2)
-      await click('[data-test-id="first-month"] li button', 2)
-    },
-  ],
-  [
-    'Basic, every line opened',
-    {},
-    async () => {
-      await month(OFFER)
-      await press('first-month-basic')
-      for (const line of ['mail', 'receipts', 'claude']) await press(`first-month-line-${line}`)
-    },
-  ],
-  [
-    'no profile made',
-    { [PROFILES]: [EXAMPLE], [CREATE]: 500 },
-    async () => {
-      await month(OFFER)
-      await press('first-month-go')
-    },
-  ],
-]
 
 describe('the steps', () => {
   it('go from the first day to the offer, each on its day', async () => {
@@ -301,7 +269,8 @@ describe('the doors', () => {
   })
 
   it('say so when the profile was not made, and can be tried again', async () => {
-    await play(scenes, 'no profile made')
+    await play([['start', { [PROFILES]: [EXAMPLE], [CREATE]: 500 }, () => month(OFFER)]], 'start')
+    await press('first-month-go')
     expect(selected).toEqual([])
     expect(stage().querySelector('[role="alert"]')!.textContent).toBe(
       "Your own month didn't open. Try again."
@@ -427,5 +396,3 @@ describe('the chip on the Dashboard', () => {
     expect(await shown([EXAMPLE])).toBe(false)
   })
 })
-
-noPlainWordIsLeft(scenes, ['Token Circles', SHOP, ...STATEMENT.map(({ raw }) => raw)])
