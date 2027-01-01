@@ -17,7 +17,6 @@ const EN = {
   everythingIn: 'Everything in {plan}, plus',
   unlimitedProfiles: 'Unlimited profiles',
   profiles: plural({ one: '{n} profile', other: '{n} profiles' }),
-  cloudSync: 'Cloud sync',
   reminders: 'Email reminders',
   unlimitedReminders: 'Unlimited email reminders',
   remindersAMonth: 'Email reminders ({count}/mo)',

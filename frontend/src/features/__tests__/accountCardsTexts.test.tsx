@@ -607,7 +607,6 @@ describe('a sentence that was put together from pieces reads as it did', () => {
     await openPlans({ on: 'basic', interval: 'monthly' })
     expect(lines('[data-plan-card] svg + span')).toEqual([
       '1 profile',
-      'Cloud sync',
       'Email reminders (100/mo)',
       'Receipt storage (1,000)',
       'Uploads up to 5 MB',
