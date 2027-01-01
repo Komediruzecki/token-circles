@@ -594,6 +594,8 @@ from two moving designs, because it shows the app itself and the Dashboard after
 - **It opens by itself once:** on the first visit of a browser, before the Dashboard, and for nobody who has data,
   a profile or an account, or came for a page or a demo. From its first step Back leaves the page, as it would
   without the month.
+- **Somebody with an account** has "Sign in" on the first step: text over the main button, beside it on a wide
+  screen, in room that is free there, so nothing moves for it. The note over the example data has it too.
 - **The way back in** is one pill in the Dashboard's flow, "Show me a month", while only the example data is
   there. Its cross hides it for good.
 - **The note over the example data has the same door.** Until there is a profile of one's own, "Start with no

@@ -10,6 +10,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile } from '../../core/appStore'
 import * as demoMode from '../../core/demoMode'
+import { takeSignUpFirst } from '../../core/signUpFirst'
 import { getDB } from '../../core/storage/idb'
 import HouseholdManager from '../HouseholdManager'
 
@@ -64,6 +65,7 @@ describe('Household sharing card on the example profiles', () => {
     expect(button?.textContent?.trim()).toBe('Create account')
     button!.click()
     expect(leave).toHaveBeenCalledTimes(1)
+    expect(takeSignUpFirst()).toBe(true)
   })
 
   it('is not shown on an own local profile', () => {

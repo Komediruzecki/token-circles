@@ -1,6 +1,7 @@
 /**
  * The two ways out of the example month into one's own: an empty profile on this device, with no
- * account, or Basic, which needs one. Neither takes anything of the example along.
+ * account, or Basic, which needs one. Neither takes anything of the example along. And the way past
+ * both, for who has an account already.
  */
 import { createEffect, createRoot } from 'solid-js'
 import { api } from '../../core/api'
@@ -12,7 +13,7 @@ import { withinTime } from '../../core/loadFailure'
 import { countProfileMadeAsDecided } from '../../core/onboardingStore'
 import { storePlanIntent } from '../../core/planIntent'
 import { wantPlanInterval } from '../../core/planInterval'
-import { askForSignUp } from '../../core/signUpFirst'
+import { askForSignUp, takeSignUpFirst } from '../../core/signUpFirst'
 import { DEFAULT_PROFILE_NAME } from '../../core/storage/unfiledProfileRows'
 import type { Interval } from './Offer'
 
@@ -44,6 +45,13 @@ export async function startOwnProfile(selectProfiles: (ids: number[]) => void): 
   setProfiles([...there.filter(({ id }) => id !== own.id), own])
   selectProfiles([own.id])
   setPage('dashboard')
+}
+
+/** To the sign-in screen, for somebody who has an account and is on a new device. */
+export function signIn(): void {
+  keepFirstMonthStep(null)
+  takeSignUpFirst()
+  afterHistoryStep(leaveExamplesForAccount)
 }
 
 /** Goes on to making an account, with Basic waiting behind it: Settings opens on its checkout. */

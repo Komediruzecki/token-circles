@@ -6,6 +6,7 @@ const EN = {
   getStarted: 'Create a free account to get started.',
   newer: 'Newer example data is ready.',
   createAccount: 'Create account',
+  signIn: 'Sign in',
   // Opens an own, empty profile in this browser.
   start: 'Start with no account',
   notStarted: "Your own profile didn't open. Try again.",

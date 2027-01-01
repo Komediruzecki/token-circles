@@ -62,7 +62,11 @@ test.describe('local-first auth state and Example data banner', () => {
     await expect(banner).toBeVisible()
     await expect(banner).toContainText('Showing example data.')
     // Until there is a profile of their own, both ways on.
-    await expect(banner.locator('button')).toHaveText(['Create account', 'Start with no account'])
+    await expect(banner.locator('button')).toHaveText([
+      'Sign in',
+      'Create account',
+      'Start with no account',
+    ])
 
     // Never shows Logout outside the menu either.
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
@@ -70,7 +74,7 @@ test.describe('local-first auth state and Example data banner', () => {
     // Profile menu shows quiet Example data status + Sign in, never Logout or Manage account.
     await page.getByTestId('profile-dropdown-btn').click()
     await expect(page.getByTestId('household-auth-status')).toHaveText('Example data')
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(page.getByTestId('household-sign-in')).toHaveText('Sign in')
     await expect(page.getByRole('button', { name: 'Manage account' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
 
@@ -99,7 +103,7 @@ test.describe('local-first auth state and Example data banner', () => {
     await page.getByTestId('profile-dropdown-btn').click()
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Manage account' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByTestId('household-sign-in').click()
 
     await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
     expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
@@ -132,7 +136,7 @@ test.describe('local-first auth state and Example data banner', () => {
     // Profile popover shows "This browser only" + Sign in, never Logout or Manage account.
     await page.getByTestId('profile-dropdown-btn').click()
     await expect(page.getByTestId('household-auth-status')).toHaveText('This browser only')
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(page.getByTestId('household-sign-in')).toHaveText('Sign in')
     await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Manage account' })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -224,6 +228,7 @@ for (const vp of [
         start.boundingBox(),
         cta.boundingBox(),
       ])
+      await expect(panel.getByTestId('example-data-sign-in')).toHaveText('Sign in')
       expect(startBox!.height).toBeGreaterThanOrEqual(44)
       expect(ctaBox!.height).toBeGreaterThanOrEqual(44)
       expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(vp.width)

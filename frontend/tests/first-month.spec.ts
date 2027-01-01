@@ -9,9 +9,11 @@
  * 3. Not now leads to the Dashboard with one button back in, and the month never opens again.
  * 4. Start with no account opens one empty profile, with nothing of the example in it.
  * 5. Basic goes on to Create account.
- * 6. A demo link and a link to a page show what they name, also in a tab that was in the month.
+ * 6. Sign in, on its first step and in the note over the example data, leads to one's own data.
+ * 7. A demo link and a link to a page show what they name, also in a tab that was in the month.
  */
 import { expect, test } from '@playwright/test'
+import { E2E_EMAIL, E2E_PASSWORD } from './e2e-constants'
 import type { Page } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -197,6 +199,42 @@ test('Basic goes on to Create account', async ({ page }) => {
   })
   await expect(month(page)).toHaveCount(0)
 })
+
+for (const [name, width, height] of [
+  ['a phone', 390, 844],
+  ['a computer', 1440, 900],
+] as const) {
+  test(`somebody with an account finds the way to their own data on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await visit(page)
+    await page.getByTestId('first-month-sign-in').click()
+    await expect(page.locator('#login-email')).toBeVisible({ timeout: 60_000 })
+    await expect(month(page)).toHaveCount(0)
+    await page.locator('#login-email').fill(E2E_EMAIL)
+    await page.locator('#login-password').fill(E2E_PASSWORD)
+    await expect(page.locator('button[type="submit"]')).toHaveText('Sign in')
+    await page.locator('button[type="submit"]').click()
+    // In account mode only somebody signed in sees the Dashboard.
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60_000 })
+    expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
+      'self-hosted'
+    )
+    await expect(page.locator('#login-email')).toHaveCount(0)
+    await expect(page.getByTestId('example-data-banner')).toHaveCount(0)
+    await expect(month(page)).toHaveCount(0)
+  })
+
+  test(`and after Not now, in the note over the example data, on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await visit(page)
+    await page.getByTestId('first-month-not-now').click()
+    await expect(page.getByTestId('example-data-banner')).toBeVisible({ timeout: 60_000 })
+    if (width < 600) await page.getByTestId('example-data-toggle').click()
+    await page.getByTestId('example-data-sign-in').click()
+    await expect(page.locator('#login-email')).toBeVisible({ timeout: 60_000 })
+    await expect(page.locator('button[type="submit"]')).toHaveText('Sign in')
+  })
+}
 
 test('gives way to a link opened in the same tab, and the app behind it takes no keys', async ({
   page,

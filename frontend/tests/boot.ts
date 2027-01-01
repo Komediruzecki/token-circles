@@ -79,14 +79,19 @@ export async function markSetupDecided(context: BrowserContext, email: string): 
 export const storedMode = (page: Page) =>
   page.evaluate(() => localStorage.getItem('finance_storage_mode'))
 
+/** Sign in, in the profile menu. The note over the example data has one of its own. */
+export async function signInFromMenu(page: Page): Promise<void> {
+  await page.getByTestId('profile-dropdown-btn').click()
+  await page.getByTestId('household-sign-in').click()
+}
+
 /** Open the sign-in screen the way this boot reaches it. */
 export async function openSignIn(page: Page, boot: Boot, base: string): Promise<void> {
   await page.goto(`${base}/`)
   if (boot === 'prod') {
     // A fresh browser: local-first, until Sign in moves the device to account mode and reloads.
     expect(await storedMode(page)).toBeNull()
-    await page.getByTestId('profile-dropdown-btn').click()
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await signInFromMenu(page)
   }
   await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
 }

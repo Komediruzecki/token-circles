@@ -33,7 +33,7 @@ import {
 } from '../../core/firstMonth'
 import { createHistoryStep } from '../../core/historyStep'
 import { MOVE, reducedMotion } from '../../core/motion'
-import { getBasic, startOwnProfile } from './doors'
+import { getBasic, signIn, startOwnProfile } from './doors'
 import { FIRST_MONTH as M } from './firstMonth.messages'
 import styles from './FirstMonth.module.css'
 import { dayName, exact, percent, whole } from './format'
@@ -672,6 +672,14 @@ export default function FirstMonth(props: FirstMonthProps) {
               {following() && WORDS[following()!].next?.()}
               {iconSvgByKey('arrow-right', 20)}
             </button>
+            <Show when={step() === 0}>
+              <p class={styles.account}>
+                <span>{M.haveAccount}</span>{' '}
+                <button type="button" onClick={signIn} data-test-id="first-month-sign-in">
+                  {M.signIn}
+                </button>
+              </p>
+            </Show>
           </Show>
         </footer>
       </div>
