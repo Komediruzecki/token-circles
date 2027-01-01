@@ -155,6 +155,18 @@
   fill: var(--text);
 }
 
+/* The slider is the whole ring, and a keyboard's mark round all of it would run over the words beside
+   it. So the mark goes round the dot, which is what the keys move. */
+.ring .focus {
+  stroke: var(--primary);
+  stroke-width: 2.5px;
+  opacity: 0;
+  vector-effect: non-scaling-stroke;
+}
+:global([role='slider']):focus-visible .ring .focus {
+  opacity: 1;
+}
+
 /* A large ring keeps its dot, its arrows and its bills to the size of a finger. */
 @container (min-width: 420px) {
   .hand {
@@ -194,7 +206,8 @@
   .track {
     opacity: 0.3;
   }
-  .band {
+  .band,
+  .ring .focus {
     stroke: Highlight;
   }
   .ring .dot,

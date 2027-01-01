@@ -172,9 +172,9 @@
 .ring:active {
   cursor: grabbing;
 }
+/* The mark of the keyboard is round the dot (MonthRing.module.css). */
 .ring:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  outline: none;
 }
 .middle {
   position: absolute;
@@ -501,7 +501,7 @@
     padding-top: 8px;
   }
   .foot {
-    padding-block: 8px 12px;
+    padding-block: 6px 10px;
   }
   .next {
     min-width: 0;

@@ -575,7 +575,8 @@ from two moving designs, because it shows the app itself and the Dashboard after
   to 40%, and the dot has a plain disc round it: a glow of ink would be a smudge.
 - **One turn, one stop.** However far a finger turns the ring, it goes to the next stop or the one before, and
   gives a little past it. A tap goes to the stop nearest to it, a swipe or an arrow key one step, the back
-  gesture one step back. The ring is a slider for a screen reader, which hears the day and what is left.
+  gesture one step back. The ring is a slider for a screen reader, which hears the day and what is left. A
+  keyboard's mark goes round the dot: round the whole ring it would run over the words beside it.
 - **Warm is the next bill due,** and on the last day what was kept. That second one is an exception the owner
   picked: in a chart kept is `--kept`, and its strings are, apart from the month that has just ended.
 - **Sizes off the ramp,** because the screen holds one sentence and one figure: the title is 28 to 35 px on a

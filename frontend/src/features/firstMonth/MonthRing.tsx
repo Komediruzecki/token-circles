@@ -39,6 +39,9 @@ const iconPath = (bill: Payment) =>
 
 const fixed = (value: number) => value.toFixed(2)
 
+/** The arrows that show which way it turns, halfway between two days so that they lie on no day's dot. */
+const HINTS = [3.5, 4.5, 5.5]
+
 function wayGone(piece: number, day: number): string {
   const from = at((day * piece) / PIECES)
   const to = at((day * (piece + 1)) / PIECES)
@@ -169,10 +172,10 @@ export default function MonthRing(props: MonthRingProps) {
 
       <Show when={props.hint}>
         <g class={styles.hint}>
-          <For each={[2.1, 3.05, 4]}>
-            {(ahead, index) => (
+          <For each={HINTS}>
+            {(day, index) => (
               <g
-                transform={`translate(${fixed(at(props.day + ahead).x)} ${fixed(at(props.day + ahead).y)}) rotate(${fixed(((props.day + ahead) / DAYS) * 360)})`}
+                transform={`translate(${fixed(at(day).x)} ${fixed(at(day).y)}) rotate(${fixed((day / DAYS) * 360)})`}
               >
                 <path class={styles.hand} d="M-3-5 3 0-3 5" opacity={0.7 - index() * 0.18} />
               </g>
@@ -184,6 +187,7 @@ export default function MonthRing(props: MonthRingProps) {
         <g class={styles.hand}>
           <circle class={styles.halo} r="32" style={{ '--glow': `url(#${id}-halo)` }} />
           <circle class={styles.dot} r="10" />
+          <circle class={styles.focus} r="20" />
         </g>
       </g>
     </svg>
