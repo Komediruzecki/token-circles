@@ -34,6 +34,10 @@ All notable changes to Token Circles are documented here. The format is based on
   row now at that place, or of the one before it, and to the file input once the list is empty. The removed row's DOM
   went with it and focus fell to `<body>`. It never lands on another Remove, so Enter pressed twice takes one file
   away; the button is `type="button"` too. `importStatementAccount.test.tsx` fails without it.
+- **`AccountSelect`'s new account takes the statement row's width on a phone** (`.wrap:has(> .create-card)`,
+  `flex-basis: 100%`, under the same query that sets a field's text to 16 px in `styles/index.css`). The card was as wide
+  as the menu, so the opening balance's placeholder needed 193 px in 174 at 320 to 768 px. "Account name" had room at every
+  width. `tests/import-statement-new-account.spec.ts` measures each placeholder against its box at 320, 390 and 430 px.
 
 ## [6.2.1] — 2026-12-27
 
