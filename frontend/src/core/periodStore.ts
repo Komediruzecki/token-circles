@@ -77,18 +77,45 @@ export function usePeriod() {
   }
 }
 
+const RETURN_KEY = 'tc_period_for_return'
+
+/**
+ * Keep the period while this tab is away at Stripe: the address it comes back to is the Worker's,
+ * and has none.
+ */
+export function keepPeriodForReturn(): void {
+  try {
+    sessionStorage.setItem(RETURN_KEY, JSON.stringify(periodUtils.serializePeriod(period())))
+  } catch {
+    /* no storage: the period starts over, as on any first open */
+  }
+}
+
+/** The period kept by keepPeriodForReturn, once. */
+function takeKeptPeriod(): Period | null {
+  try {
+    const kept = sessionStorage.getItem(RETURN_KEY)
+    sessionStorage.removeItem(RETURN_KEY)
+    return kept === null ? null : periodUtils.parsePeriod(JSON.parse(kept))
+  } catch {
+    return null
+  }
+}
+
 /**
  * Wire hash ↔ period. Call once from App (inside onMount); returns a disposer.
- * - On start: adopt a period from the initial hash, else stamp the default in.
+ * - On start: adopt a period from the initial hash, else the one kept for a return from Stripe,
+ *   else stamp the default in.
  * - On hashchange: adopt a period the new hash carries (back/forward, deep links),
  *   or re-stamp the in-memory period when navigation dropped it.
  */
 export function initPeriodSync(): () => void {
   const { params } = readHash()
   const flat = Object.fromEntries(params.entries())
+  const kept = takeKeptPeriod()
   const initial = periodUtils.parsePeriod(flat)
   if (initial) setPeriodRaw(initial)
-  else writePeriodToHash(period())
+  else setPeriod(kept ?? period())
 
   const onHashChange = () => {
     const parts = readHash()
