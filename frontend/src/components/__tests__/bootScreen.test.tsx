@@ -52,6 +52,15 @@ function showFailure(error: unknown, onRetry = vi.fn()) {
 }
 
 describe('while it loads', () => {
+  it('has a name for who cannot see it turn', () => {
+    const heard = () => host.querySelector('[role="status"]')?.getAttribute('aria-label')
+    dispose = render(() => <spinner.OrbitSpinner />, host)
+    expect(heard()).toBe('Loading')
+    dispose()
+    dispose = render(() => <spinner.OrbitBootScreen />, host)
+    expect(heard()).toBe('Preparing your orbit…')
+  })
+
   it('says nothing more for the first 8 s, then that it is still loading and what it waits for', async () => {
     dispose = render(
       () => (
@@ -108,6 +117,12 @@ describe('when the load fails', () => {
       }),
       "Can't open your data on this device",
       'Close Token Circles in your other tabs.',
+    ],
+    [
+      'broken',
+      new Error('Something nobody has words for'),
+      "Token Circles didn't load",
+      'Something went wrong showing this. Try again.',
     ],
   ])('says why for %s, and offers Try again and Reload', async (kind, error, title, body) => {
     const onRetry = showFailure(error)
@@ -172,6 +187,7 @@ describe('too many requests', () => {
 
     await vi.advanceTimersByTimeAsync(1_000)
     expect(onRetry).toHaveBeenCalledTimes(1)
+    expect(line()).toBe('Trying again…')
     await vi.advanceTimersByTimeAsync(5_000)
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
@@ -240,7 +256,10 @@ describe('a tab whose local data another tab took over', () => {
     expect(byTestId('storage-released')?.querySelector('h1')?.textContent).toBe(
       'A newer Token Circles is open in another tab'
     )
-    expect(text()).toContain('Reload this tab to keep working with your data.')
+    expect(byTestId('storage-released')?.querySelector('p')?.textContent).toBe(
+      'Reload this tab to keep working with your data.'
+    )
+    expect(byTestId('storage-released-reload')?.textContent).toBe('Reload')
     byTestId('storage-released-reload')!.click()
     expect(reloadToLatest).toHaveBeenCalledTimes(1)
   })
