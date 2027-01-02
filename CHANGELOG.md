@@ -8,29 +8,29 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.3.0] — 2027-01-01
+
 ### Added
 
 - **See a month before you start your own.** Your first visit opens on an example month you turn day by day. The money leaves as you go, and on the way you see a bank statement sorted, the bills of every month, a reminder mail, what's left each day, what a car costs and what stays at the end. "Not now" leaves it from any step, and "Show me a month" on the Dashboard opens it again while only the example data is there.
 - **Start with no account.** At the end of that month, one press opens your own empty profile in this browser. Basic is beside it, by the month or the year, and goes on to making an account. The note over the example data has the same button.
 - **Sign in is there on a new device.** It's on the first step of the example month, and in the note over the example data. "Create account" in that note, and in Settings under Household, now opens the form for a new account.
 
+### Changed
+
+- **Billing has its own place in Settings.** Your plan and its payments were a page inside Account. About, with the version and the tours, is at the end of General now, and a reload keeps you in the section you were in.
+- **The list of plans says what Basic adds.** Receipts are kept on your account, and the number is for each profile. Without an account they stay free and in your browser. "Cloud sync" is off the list, and your account syncs as before.
+
 ### Fixed
 
-- **A slow new device says what it's doing.** If the first start takes longer than two seconds, you read that Token Circles is being set up on this device.
-- **No badge messages over the example data.** "23 badges and 27 prints from your history so far" spoke of an example as your history. The example profiles keep the badges they earn, and your own profile tells you about yours as before.
-- **A new browser no longer says it's updating your data.** That message came up the first time anyone opened the app, when there was nothing to update. It shows only while data of an older version is brought up.
 - **The human check comes back after your network changes.** Move from Wi-Fi to mobile data while you sign in, and the check loads again by itself. When it can't, the form says so once, with a Retry button, and keeps what you typed.
-- **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
-- **The list of what Basic adds no longer has "Cloud sync" on it.** Only the list changes, and your account syncs as before.
-- **The plans say what they do for receipts.** They're kept on your account, and the number is for each profile. Without an account, receipts stay free and in your browser.
-- **Coming back from paying for a plan, you're in the month you had chosen.** It jumped to this month.
-- **A link to a household leaves you alone while you type.** When your households were slow to load, it took you out of the field you were in.
 - **Cancelling an entry while it adds someone new no longer costs you an entry.** If the connection dropped just then as well, the next one you saved took its place, and one of the two was missing.
-- **Remove on a statement in Import leaves the keyboard where you were.** It goes to the next statement, or to the file picker once none are left, where it used to drop to the top of the page.
-- **A new account made on a statement in Import has room for its words on a phone or a tablet.** "Opening balance (optional)" was cut off at its end.
-- **"Owed" and "Overdrawn" stay in sight in a balance check with a phone on its side.** With the keyboard up and a word under the balance, the button slid under the keys. It stands beside the balance now.
-- **The wait after too many attempts counts one second as one.** Its last second said "1 seconds".
-- **Undo on a remembered word is read aloud.** While you sort an import, a screen reader heard that the word was remembered, and nothing when you took it back.
+- **Coming back from paying for a plan, you're in the month you had chosen.** It jumped to this month.
+- **Back in Settings takes one press.** After a link to a section, or after Billing, Back could show the section you were already in. Now it goes to the place before it.
+- **A new device says what it's doing.** The first start said it was updating your data, when there was none yet. If it takes longer than two seconds, you read that Token Circles is being set up on this device.
+- **No badge messages over the example data.** "23 badges and 27 prints from your history so far" spoke of an example as your history. Your own profile tells you about yours as before.
+- **"Owed" and "Overdrawn" stay in sight in a balance check with a phone on its side.** With the keyboard up and a word under the balance, the button slid under the keys.
+- **Remove on a statement in Import leaves the keyboard where you were.** It goes to the next statement, or to the file picker once none are left, where it used to drop to the top of the page. While you sort an import, a screen reader now also hears when you take a remembered word back.
 
 ## [6.2.1] — 2026-12-27
 
